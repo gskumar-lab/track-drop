@@ -1,69 +1,55 @@
 # TrackDrop
 
-Paste a public Spotify song, album, or playlist link and save the tracks to your computer as tagged `.m4a`, `.mp3`, or `.opus` audio files — no Spotify account or API keys needed.
+Paste any public Spotify song, album, or playlist link and save the music to your computer as `.m4a`, `.mp3`, or `.opus` files — no Spotify login or API keys needed.
 
 ![TrackDrop main window](docs/screenshot.png)
 
-## How it works
+## One-step install
 
-1. You paste a public Spotify link (single song, album, or playlist).
-2. TrackDrop reads the track list from Spotify's public embed page.
-3. For each track, it finds the best matching recording on YouTube Music (or YouTube) by title, artist, and duration.
-4. Matching and downloading run in parallel, and each file is saved with metadata and cover art into a folder named after the playlist/album (or directly into your chosen folder for a single song).
+Open your terminal, copy-paste this single command, and press **Enter**:
 
-## Quick start (for beginners)
-
-### 1. Install what you need
-
-TrackDrop needs three small tools on your computer:
-- `python3`
-- `yt-dlp`
-- `ffmpeg`
-
-**On Arch Linux / Omarchy:**
 ```sh
-sudo pacman -S python yt-dlp ffmpeg
+git clone https://github.com/gskumar-lab/track-drop.git && cd track-drop && ./bin/install
 ```
 
-**On Ubuntu / Debian:**
+That's it! TrackDrop will build and appear in your app launcher (or run `~/.local/bin/trackdrop`).
+
+> **First time?** TrackDrop needs `python3`, `yt-dlp`, and `ffmpeg` to download audio. If any of them are missing when you open the app, just click **Install missing** right inside the window (or in **Settings**).
+
+<details>
+<summary>Manual dependency install commands (optional)</summary>
+
+**Arch Linux / Omarchy:**
 ```sh
-sudo apt install python3 ffmpeg
+sudo pacman -S python yt-dlp ffmpeg qt6-base qt6-declarative cmake
+```
+
+**Ubuntu / Debian:**
+```sh
+sudo apt install python3 ffmpeg qt6-base-dev qt6-declarative-dev cmake
 pip3 install --user yt-dlp
 ```
 
-> **Tip:** If you open TrackDrop and any of those are missing, a banner will show up right inside the app with an **Install missing** button.
+</details>
 
-### 2. Build and run TrackDrop
+## How to use it
 
-From inside this project folder:
-
-```sh
-./bin/build
-./build/trackdrop
-```
-
-To install it into your user app launcher (`~/.local`):
-```sh
-cmake --install build --prefix ~/.local
-```
-
-### 3. Download your music
-
-1. Copy a public **song**, **album**, or **playlist** link from Spotify.
-2. Paste it into the top bar and click **Load** (or press `Ctrl+Return`).
+1. Open **TrackDrop**.
+2. Copy a public **song**, **album**, or **playlist** link from Spotify.
+3. Paste it into the top box and click **Load** (or press `Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
-3. Pick your **Output folder** (defaults to `~/Music/TrackDrop`) and audio **Format** (`m4a`, `mp3`, or `opus`).
-4. Click **Download** (`Ctrl+S`).
-   - Playlists and albums are saved inside a new subfolder named after the playlist/album.
-   - Already-downloaded files are automatically skipped.
+4. Choose your **Output folder** (default: `~/Music/TrackDrop`) and **Format** (`m4a`, `mp3`, or `opus`).
+5. Click **Download** (`Ctrl+S`).
+   - Playlists and albums are saved inside their own subfolder.
+   - Songs you already downloaded are skipped automatically.
 
 ## Settings & Dependency Check
 
-Click **Settings** (or press `Ctrl+,`) to configure:
-- **Parallel matching**: How many tracks are searched on YouTube at the same time.
-- **Parallel downloading**: How many matched tracks download at the same time.
-- **Use Spotify cover art**: Embeds Spotify's square album/playlist cover art when available (for `m4a`/`mp3`), or falls back to the YouTube thumbnail when off.
-- **Dependencies**: Live status of `python3`, `yt-dlp`, and `ffmpeg`, with **Recheck** and **Install missing** buttons.
+Click **Settings** (or press `Ctrl+,`) to adjust:
+- **Parallel matching**: How many songs are searched on YouTube at once.
+- **Parallel downloading**: How many matched songs download at once.
+- **Use Spotify cover art**: Embeds Spotify's square cover art when available (`m4a`/`mp3`), or uses the YouTube thumbnail when off.
+- **Dependencies**: Shows whether `python3`, `yt-dlp`, and `ffmpeg` are installed, with **Recheck** and **Install missing** buttons.
 
 ![TrackDrop settings popup](docs/settings.png)
 
@@ -83,9 +69,9 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 | `F1` / `Ctrl+?` | Show or hide shortcuts |
 | `Ctrl+Q` | Quit |
 
-## Command line usage
+## Terminal (CLI) usage
 
-You can also use TrackDrop from the terminal without opening a window:
+You can also run TrackDrop from the terminal:
 
 ```sh
 trackdrop doctor
@@ -95,11 +81,11 @@ trackdrop --help
 trackdrop --version
 ```
 
-Running `trackdrop <spotify-url>` opens the window with that link already filled in.
+Running `trackdrop <spotify-url>` opens the window with that link ready to load.
 
 ## Good to know
 
-- **50-track limit**: Spotify's public embed page only exposes up to 50 tracks per playlist.
+- **50-track limit**: Spotify's public link preview only includes up to 50 tracks per playlist.
 - **Public links only**: Private playlists and personalized mixes (like Discover Weekly) require a logged-in Spotify session and won't load here.
-- **Matching**: Songs are matched on YouTube Music / YouTube, so availability depends on what is published there.
+- **YouTube matching**: Songs are matched on YouTube Music / YouTube, so availability depends on what is published there.
 - Use only with music you are entitled to download.

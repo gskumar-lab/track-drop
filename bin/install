@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+"$root/bin/build"
+cmake --install "$root/build" --prefix "$HOME/.local"
+
+echo ""
+echo "TrackDrop is installed!"
+echo "Open it from your app launcher, or run: $HOME/.local/bin/trackdrop"
+
+missing=()
+for cmd in python3 yt-dlp ffmpeg; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    missing+=("$cmd")
+  fi
+done
+
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo ""
+  echo "Note: missing runtime tools: ${missing[*]}"
+  echo "You can install them inside the app (Settings -> Install missing)"
+  echo "or via your package manager before downloading audio."
+fi
