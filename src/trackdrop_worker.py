@@ -81,9 +81,15 @@ def parse_embed(html, embed_url):
     sources = (entity.get("coverArt") or {}).get("sources") or []
     if sources:
         cover = sources[0].get("url", "")
+    if not cover:
+        images = (entity.get("visualIdentity") or {}).get("image") or []
+        if images:
+            best = max(images, key=lambda img: img.get("maxWidth") or 0)
+            cover = best.get("url", "")
 
     entries = entity.get("trackList")
-    if entries is None and entity.get("entityType") == "track":
+    entity_type = (entity.get("type") or entity.get("entityType") or "").lower()
+    if entries is None and entity_type == "track":
         entries = [entity]
     entries = entries or []
 

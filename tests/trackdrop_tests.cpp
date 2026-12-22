@@ -206,6 +206,29 @@ private slots:
         QCOMPARE(tracks.size(), 2);
         QCOMPARE(tracks[0].toObject().value("artist").toString(), QString("Artist A & Artist B"));
         QCOMPARE(tracks[0].toObject().value("duration_ms").toInt(), 180000);
+
+        QTemporaryDir dir;
+        const QString trackHtml = dir.filePath("track.html");
+        QVERIFY(write(trackHtml,
+                      R"(<html><script id="__NEXT_DATA__" type="application/json">)"
+                      R"({"props":{"pageProps":{"state":{"data":{"entity":{)"
+                      R"("type":"track","title":"Solo Song","duration":215000,)"
+                      R"("artists":[{"name":"First Artist"},{"name":"Second Artist"}],)"
+                      R"("visualIdentity":{"image":[{"url":"https://i.scdn.co/small","maxWidth":64},)"
+                      R"({"url":"https://i.scdn.co/large","maxWidth":640}]}}}}}}})"
+                      R"(</script></html>)"));
+        const auto single = run("python3", {m_worker, "fetch",
+                                            "https://open.spotify.com/track/7aYW9bfmULF9q2hwe2HtpU",
+                                            "--html", trackHtml});
+        QCOMPARE(single.code, 0);
+        const QJsonObject singleData = QJsonDocument::fromJson(single.out.toUtf8()).object();
+        QCOMPARE(singleData.value("type").toString(), QString("track"));
+        QCOMPARE(singleData.value("cover").toString(), QString("https://i.scdn.co/large"));
+        const QJsonArray singleTracks = singleData.value("tracks").toArray();
+        QCOMPARE(singleTracks.size(), 1);
+        QCOMPARE(singleTracks[0].toObject().value("title").toString(), QString("Solo Song"));
+        QCOMPARE(singleTracks[0].toObject().value("artist").toString(), QString("First Artist, Second Artist"));
+        QCOMPARE(singleTracks[0].toObject().value("duration_ms").toInt(), 215000);
     }
 
     void workerMatchingSelfTest() {
