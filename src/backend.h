@@ -1,0 +1,136 @@
+#pragma once
+
+#include <QDir>
+#include <QEventLoopLocker>
+#include <QJsonObject>
+#include <QObject>
+#include <QProcess>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+class FilePicker;
+class QTemporaryDir;
+
+// Owns the app's state and runs the Python worker off the GUI thread.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString playlistUrl READ playlistUrl WRITE setPlaylistUrl NOTIFY playlistUrlChanged)
+    Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY outputDirChanged)
+    Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
+    Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY limitChanged)
+    Q_PROPERTY(QString playlistTitle READ playlistTitle NOTIFY playlistChanged)
+    Q_PROPERTY(QString playlistSubtitle READ playlistSubtitle NOTIFY playlistChanged)
+    Q_PROPERTY(QString playlistCover READ playlistCover NOTIFY playlistChanged)
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(QString statusCode READ statusCode NOTIFY statusChanged)
+    Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusChanged)
+    Q_PROPERTY(int progress READ progress NOTIFY progressChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(QString toolError READ toolError NOTIFY readyChanged)
+    Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY countsChanged)
+    Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
+    Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
+
+public:
+    explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
+    ~Backend() override;
+
+    QString playlistUrl() const { return m_playlistUrl; }
+    void setPlaylistUrl(const QString &url);
+    QString outputDir() const { return m_outputDir; }
+    void setOutputDir(const QString &dir);
+    QString format() const { return m_format; }
+    void setFormat(const QString &format);
+    int limit() const { return m_limit; }
+    void setLimit(int limit);
+    QString playlistTitle() const { return m_playlistTitle; }
+    QString playlistSubtitle() const { return m_playlistSubtitle; }
+    QString playlistCover() const { return m_playlistCover; }
+    QVariantList tracks() const { return m_tracks; }
+    QString statusCode() const { return m_statusCode; }
+    QString statusDetail() const { return m_statusDetail; }
+    int progress() const { return m_progress; }
+    bool busy() const { return m_busy; }
+    bool ready() const { return m_ready; }
+    QString toolError() const { return m_toolError; }
+    int downloadedCount() const { return m_downloaded; }
+    int failedCount() const { return m_failed; }
+    int skippedCount() const { return m_skipped; }
+
+    // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
+    void setYtDlp(const QString &path);
+    void setFilePicker(FilePicker *picker);
+    // Seeds made-up tracks for offscreen visual checks (SPOOL_DEMO=1).
+    void loadDemo();
+
+    Q_INVOKABLE void fetchPlaylist();
+    Q_INVOKABLE void downloadAll();
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void clear();
+    Q_INVOKABLE void chooseOutputDir();
+    Q_INVOKABLE void openOutputFolder();
+
+signals:
+    void playlistUrlChanged();
+    void outputDirChanged();
+    void formatChanged();
+    void limitChanged();
+    void playlistChanged();
+    void tracksChanged();
+    void statusChanged();
+    void progressChanged();
+    void busyChanged();
+    void readyChanged();
+    void countsChanged();
+
+private slots:
+    void onProcessOutput();
+    void onProcessFinished(int exitCode, QProcess::ExitStatus status);
+    void onProcessError(QProcess::ProcessError error);
+    void onDirectorySelected(const QString &path);
+    void onPickerFailed(const QString &message);
+
+private:
+    enum class Mode { None, Fetch, Download };
+
+    void checkTools();
+    void startWorker(Mode mode, const QStringList &args);
+    void handleLine(const QString &line);
+    void handleFetchLine(const QJsonObject &object);
+    void handleDownloadLine(const QJsonObject &object);
+    void updateTrack(const QJsonObject &object);
+    void setStatus(const QString &code, const QString &detail = {});
+    void finishJob();
+    QString workerPath();
+    QString writeTracksFile();
+
+    QString m_playlistUrl;
+    QString m_outputDir = QDir::homePath() + "/Music/Spool";
+    QString m_format = "m4a";
+    int m_limit = 0;
+    QString m_playlistTitle;
+    QString m_playlistSubtitle;
+    QString m_playlistCover;
+    QVariantList m_tracks;
+    QString m_statusCode = "idle";
+    QString m_statusDetail;
+    int m_progress = 0;
+    bool m_busy = false;
+    bool m_ready = false;
+    QString m_toolError;
+    int m_downloaded = 0, m_failed = 0, m_skipped = 0;
+
+    QString m_workerScript;
+    QString m_ytDlp = "yt-dlp";
+    QString m_python = "python3";
+    FilePicker *m_picker = nullptr;
+    QProcess m_process;
+    Mode m_mode = Mode::None;
+    bool m_cancelled = false;
+    QString m_lineBuffer;
+    QEventLoopLocker *m_locker = nullptr;
+    QTemporaryDir *m_tmp = nullptr;
+};

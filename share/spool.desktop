@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Spool
+Name[da]=Spool
+Comment=Turn a Spotify playlist into tagged local audio files
+Comment[da]=Gør en Spotify-spilleliste til mærkede lokale lydfiler
+Exec=spool %f
+Icon=spool
+Terminal=false
+Categories=Utility;AudioVideo;
+StartupWMClass=spool
