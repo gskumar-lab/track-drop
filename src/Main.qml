@@ -10,7 +10,7 @@ ApplicationWindow {
     minimumWidth: 780
     minimumHeight: 540
     visible: true
-    title: qsTr("Spool")
+    title: qsTr("TrackDrop")
     color: theme.background
 
     Material.theme: theme.light ? Material.Light : Material.Dark
@@ -19,6 +19,46 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
+    property real zoomFactor: 1.0
+
+    function zoomIn() {
+        zoomFactor = Math.min(1.75, Math.round((zoomFactor + 0.1) * 10) / 10)
+    }
+
+    function zoomOut() {
+        zoomFactor = Math.max(0.75, Math.round((zoomFactor - 0.1) * 10) / 10)
+    }
+
+    function resetZoom() {
+        zoomFactor = 1.0
+    }
+
+    component ActionButton: Button {
+        id: actionBtn
+        Material.roundedScale: theme.radius
+        focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1.0 : 0.45
+        background: Rectangle {
+            implicitWidth: Math.max(76, actionBtn.implicitContentWidth + 24)
+            implicitHeight: 36
+            radius: Math.min(4, theme.radius)
+            color: {
+                const base = theme.colors.lighter_background || theme.colors.selection
+                if (actionBtn.down) return Qt.darker(base, 1.15)
+                if (actionBtn.hovered) return Qt.lighter(base, 1.15)
+                return base
+            }
+            border.color: theme.colors.selection
+            border.width: 1
+        }
+        contentItem: Label {
+            text: actionBtn.text
+            font: actionBtn.font
+            color: theme.foreground
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
 
     function load() {
         if (urlField.text.trim() !== "")
@@ -33,7 +73,9 @@ ApplicationWindow {
         case "downloading":
             return qsTr("Downloading… %1 of %2 finished")
                 .arg(backend.downloadedCount + backend.skippedCount + backend.failedCount)
-                .arg(backend.limit > 0 ? Math.min(backend.limit, backend.tracks.length) : backend.tracks.length)
+                .arg(backend.limit > 0 && backend.linkType !== "track"
+                     ? Math.min(backend.limit, backend.tracks.length)
+                     : backend.tracks.length)
         case "done":
             return qsTr("Finished: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
@@ -78,19 +120,69 @@ ApplicationWindow {
         }
     }
 
+    Connections {
+        target: backend
+        function onPlaylistUrlChanged() {
+            if (urlField.text !== backend.playlistUrl)
+                urlField.text = backend.playlistUrl
+        }
+        function onOutputDirChanged() {
+            if (dirField.text !== backend.outputDir)
+                dirField.text = backend.outputDir
+        }
+        function onFormatChanged() {
+            const idx = ["m4a", "mp3", "opus"].indexOf(backend.format)
+            if (idx >= 0 && formatBox.currentIndex !== idx)
+                formatBox.currentIndex = idx
+        }
+        function onLimitChanged() {
+            if (limitBox.value !== backend.limit)
+                limitBox.value = backend.limit
+        }
+        function onMatchJobsChanged() {
+            if (matchJobsBox.value !== backend.matchJobs)
+                matchJobsBox.value = backend.matchJobs
+        }
+        function onDownloadJobsChanged() {
+            if (downloadJobsBox.value !== backend.downloadJobs)
+                downloadJobsBox.value = backend.downloadJobs
+        }
+        function onUseSpotifyCoverChanged() {
+            if (coverSwitch.checked !== backend.useSpotifyCover)
+                coverSwitch.checked = backend.useSpotifyCover
+        }
+    }
+
+    function linkTypeLabel() {
+        switch (backend.linkType) {
+        case "track": return qsTr("Single song")
+        case "album": return qsTr("Album")
+        case "playlist": return qsTr("Playlist")
+        default: return ""
+        }
+    }
+
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Ctrl+?"; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Ctrl+,"; onActivated: settingsPopup.opened ? settingsPopup.close() : settingsPopup.open() }
+    Shortcut { sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Num++"]; onActivated: win.zoomIn() }
+    Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; onActivated: win.zoomOut() }
+    Shortcut { sequences: ["Ctrl+0", "Ctrl+Num+0"]; onActivated: win.resetZoom() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+L"; onActivated: { urlField.forceActiveFocus(); urlField.selectAll() } }
     Shortcut { sequence: "Ctrl+Return"; onActivated: win.load() }
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || backend.busy;
-               onActivated: help.opened ? help.close() : backend.cancel() }
+    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : backend.cancel()) }
 
     Item {
-        anchors.fill: parent
+        objectName: "rootContent"
+        width: parent.width / win.zoomFactor
+        height: parent.height / win.zoomFactor
+        scale: win.zoomFactor
+        transformOrigin: Item.TopLeft
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
@@ -106,29 +198,33 @@ ApplicationWindow {
                     id: urlField
                     objectName: "urlField"
                     Layout.fillWidth: true
+                    enabled: !backend.busy
                     placeholderText: qsTr("Spotify playlist, album, or track link")
                     text: backend.playlistUrl
-                    onTextChanged: backend.playlistUrl = text
+                    onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()
                     selectByMouse: true
                 }
 
-                Button {
+                ActionButton {
                     id: loadButton
                     objectName: "loadButton"
                     text: qsTr("Load")
                     enabled: !backend.busy && urlField.text.trim() !== ""
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
                     onClicked: win.load()
                 }
 
-                Button {
+                ActionButton {
                     text: backend.busy ? qsTr("Cancel") : qsTr("Clear")
                     enabled: backend.busy || urlField.text !== "" || backend.tracks.length > 0
-                    Material.roundedScale: theme.radius
-                    focusPolicy: Qt.NoFocus
                     onClicked: backend.busy ? backend.cancel() : backend.clear()
+                }
+
+                ActionButton {
+                    id: settingsButton
+                    objectName: "settingsButton"
+                    text: qsTr("Settings")
+                    onClicked: settingsPopup.open()
                 }
             }
 
@@ -152,6 +248,15 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: 10
+                            Image {
+                                Layout.preferredWidth: 40
+                                Layout.preferredHeight: 40
+                                visible: backend.playlistCover !== "" && status === Image.Ready
+                                source: backend.playlistCover
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectCrop
+                            }
                             Label {
                                 Layout.fillWidth: true
                                 objectName: "playlistTitle"
@@ -159,6 +264,21 @@ ApplicationWindow {
                                 font.bold: true
                                 font.pixelSize: 16
                                 elide: Text.ElideRight
+                            }
+                            Rectangle {
+                                objectName: "linkTypeBadge"
+                                visible: backend.linkType !== ""
+                                implicitWidth: linkTypeText.implicitWidth + 14
+                                implicitHeight: linkTypeText.implicitHeight + 6
+                                radius: Math.min(4, theme.radius)
+                                color: theme.colors.selection
+                                Label {
+                                    id: linkTypeText
+                                    anchors.centerIn: parent
+                                    text: win.linkTypeLabel()
+                                    color: theme.foreground
+                                    font.pixelSize: 11
+                                }
                             }
                             Label {
                                 text: qsTr("%Ln tracks", "", backend.tracks.length)
@@ -219,11 +339,13 @@ ApplicationWindow {
                                     }
 
                                     ColumnLayout {
-                                        Layout.preferredWidth: 88
+                                        Layout.preferredWidth: 112
                                         spacing: 2
                                         Label {
                                             Layout.alignment: Qt.AlignRight
-                                            text: win.trackStatusText(modelData.status)
+                                            text: modelData.status === "downloading" && (modelData.progress || 0) > 0
+                                                  ? win.trackStatusText(modelData.status) + " " + modelData.progress + "%"
+                                                  : win.trackStatusText(modelData.status)
                                             color: win.trackColor(modelData.status)
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
@@ -234,6 +356,25 @@ ApplicationWindow {
                                             color: theme.colors.muted || theme.foreground
                                             font.pixelSize: 11
                                         }
+                                    }
+                                }
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    height: 2
+                                    radius: 1
+                                    visible: modelData.status === "downloading"
+                                    color: theme.colors.selection
+
+                                    Rectangle {
+                                        height: parent.height
+                                        radius: parent.radius
+                                        width: parent.width * Math.max(0, Math.min(100, modelData.progress || 0)) / 100.0
+                                        color: theme.accent
                                     }
                                 }
                             }
@@ -270,20 +411,18 @@ ApplicationWindow {
                             id: dirField
                             objectName: "dirField"
                             Layout.fillWidth: true
+                            enabled: !backend.busy
                             text: backend.outputDir
-                            onTextChanged: backend.outputDir = text
+                            onTextChanged: if (backend.outputDir !== text) backend.outputDir = text
                             selectByMouse: true
                         }
-                        Button {
+                        ActionButton {
                             text: qsTr("Browse…")
-                            Material.roundedScale: theme.radius
-                            focusPolicy: Qt.NoFocus
+                            enabled: !backend.busy
                             onClicked: backend.chooseOutputDir()
                         }
-                        Button {
+                        ActionButton {
                             text: qsTr("Open")
-                            Material.roundedScale: theme.radius
-                            focusPolicy: Qt.NoFocus
                             onClicked: backend.openOutputFolder()
                         }
                     }
@@ -296,9 +435,10 @@ ApplicationWindow {
                         ComboBox {
                             id: formatBox
                             objectName: "formatBox"
+                            enabled: !backend.busy
                             model: ["m4a", "mp3", "opus"]
                             currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
-                            onCurrentIndexChanged: if (currentIndex >= 0) backend.format = formatBox.currentText
+                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
                             Material.roundedScale: theme.radius
                         }
 
@@ -306,11 +446,12 @@ ApplicationWindow {
                         SpinBox {
                             id: limitBox
                             objectName: "limitBox"
+                            enabled: !backend.busy && backend.linkType !== "track"
                             from: 0
                             to: 1000
                             stepSize: 1
                             value: backend.limit
-                            onValueChanged: backend.limit = value
+                            onValueChanged: if (backend.limit !== value) backend.limit = value
                             ToolTip.text: qsTr("0 downloads every track")
                             ToolTip.visible: hovered
                         }
@@ -323,9 +464,17 @@ ApplicationWindow {
                             text: qsTr("Download")
                             highlighted: true
                             enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                            opacity: enabled ? 1.0 : 0.45
                             Material.roundedScale: theme.radius
                             focusPolicy: Qt.NoFocus
                             onClicked: backend.downloadAll()
+                            background: Rectangle {
+                                implicitWidth: 96
+                                implicitHeight: 36
+                                radius: Math.min(4, theme.radius)
+                                color: downloadButton.down ? Qt.darker(theme.accent, 1.15)
+                                     : (downloadButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+                            }
                             contentItem: Label {
                                 text: downloadButton.text
                                 font: downloadButton.font
@@ -339,6 +488,7 @@ ApplicationWindow {
                     ProgressBar {
                         objectName: "progressBar"
                         Layout.fillWidth: true
+                        indeterminate: backend.statusCode === "fetching"
                         value: backend.progress / 100.0
                         visible: backend.busy || backend.progress > 0
                         Material.accent: theme.accent
@@ -352,12 +502,55 @@ ApplicationWindow {
                         color: win.statusColor()
                     }
 
-                    Label {
+                    Rectangle {
+                        objectName: "dependencyBanner"
                         Layout.fillWidth: true
-                        visible: !backend.ready
-                        wrapMode: Text.Wrap
-                        text: backend.toolError
-                        color: theme.colors.red || theme.foreground
+                        visible: !backend.ready || backend.installingDeps || backend.installStatus !== ""
+                        implicitHeight: depCol.implicitHeight + 20
+                        radius: Math.min(4, theme.radius)
+                        color: theme.colors.lighter_background || theme.background
+                        border.color: !backend.ready ? (theme.colors.red || theme.colors.selection) : theme.colors.selection
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: depCol
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 8
+
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: backend.installStatus !== "" ? backend.installStatus : backend.toolError
+                                color: !backend.ready ? (theme.colors.red || theme.foreground) : theme.foreground
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Repeater {
+                                    model: backend.dependencies
+                                    delegate: Label {
+                                        required property var modelData
+                                        text: modelData.name + ": " + (modelData.installed ? qsTr("Installed") : qsTr("Missing"))
+                                        color: modelData.installed ? (theme.colors.green || theme.foreground) : (theme.colors.red || theme.foreground)
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
+                                ActionButton {
+                                    text: qsTr("Recheck")
+                                    enabled: !backend.installingDeps
+                                    onClicked: backend.checkTools()
+                                }
+                                ActionButton {
+                                    text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
+                                    visible: !backend.ready || backend.installingDeps
+                                    enabled: !backend.installingDeps
+                                    onClicked: backend.installDependencies()
+                                }
+                            }
+                        }
                     }
 
                     Item { Layout.fillHeight: true }
@@ -408,6 +601,9 @@ ApplicationWindow {
                     { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
                     { keys: "Ctrl+E", action: qsTr("Open the output folder") },
                     { keys: "Escape", action: qsTr("Cancel the current job") },
+                    { keys: "Ctrl+,", action: qsTr("Open settings") },
+                    { keys: "Ctrl++ / Ctrl+-", action: qsTr("Zoom in / out") },
+                    { keys: "Ctrl+0", action: qsTr("Reset zoom") },
                     { keys: "F1 / Ctrl+?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Ctrl+Q", action: qsTr("Quit") }
                 ]
@@ -421,6 +617,133 @@ ApplicationWindow {
                         font.bold: true
                     }
                     Label { Layout.fillWidth: true; text: modelData.action; wrapMode: Text.Wrap }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: settingsPopup
+        objectName: "settingsPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        width: 440
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Settings")
+                font.bold: true
+                font.pixelSize: 18
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Parallel matching")
+                }
+                SpinBox {
+                    id: matchJobsBox
+                    objectName: "matchJobsBox"
+                    enabled: !backend.busy
+                    from: 1
+                    to: 16
+                    stepSize: 1
+                    value: backend.matchJobs
+                    onValueChanged: if (backend.matchJobs !== value) backend.matchJobs = value
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Parallel downloading")
+                }
+                SpinBox {
+                    id: downloadJobsBox
+                    objectName: "downloadJobsBox"
+                    enabled: !backend.busy
+                    from: 1
+                    to: 16
+                    stepSize: 1
+                    value: backend.downloadJobs
+                    onValueChanged: if (backend.downloadJobs !== value) backend.downloadJobs = value
+                }
+            }
+
+            Switch {
+                id: coverSwitch
+                objectName: "coverSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Use Spotify cover art")
+                checked: backend.useSpotifyCover
+                onToggled: if (backend.useSpotifyCover !== checked) backend.useSpotifyCover = checked
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: theme.colors.selection
+            }
+
+            Label {
+                text: qsTr("Dependencies")
+                font.bold: true
+            }
+
+            Repeater {
+                model: backend.dependencies
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.name
+                    }
+                    Label {
+                        text: modelData.installed ? qsTr("Installed") : qsTr("Missing")
+                        color: modelData.installed ? (theme.colors.green || theme.foreground) : (theme.colors.red || theme.foreground)
+                        font.pixelSize: 12
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: backend.installStatus !== ""
+                wrapMode: Text.Wrap
+                text: backend.installStatus
+                color: theme.colors.muted || theme.foreground
+                font.pixelSize: 12
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Recheck")
+                    enabled: !backend.installingDeps
+                    onClicked: backend.checkTools()
+                }
+                ActionButton {
+                    text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
+                    enabled: !backend.ready && !backend.installingDeps
+                    onClicked: backend.installDependencies()
                 }
             }
         }

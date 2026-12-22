@@ -1,46 +1,105 @@
-# Spool
+# TrackDrop
 
-Paste a Spotify playlist link and save its tracks as tagged local audio files.
+Paste a public Spotify song, album, or playlist link and save the tracks to your computer as tagged `.m4a`, `.mp3`, or `.opus` audio files — no Spotify account or API keys needed.
 
-![Spool](docs/screenshot.png)
+![TrackDrop main window](docs/screenshot.png)
 
-Spool reads public metadata from Spotify's embed page (no Spotify account or API keys), finds the closest matching recordings on YouTube Music by title, artist and duration, and downloads them with `yt-dlp` as tagged M4A, MP3 or Opus with embedded cover art.
+## How it works
 
-## Requirements
+1. You paste a public Spotify link (single song, album, or playlist).
+2. TrackDrop reads the track list from Spotify's public embed page.
+3. For each track, it finds the best matching recording on YouTube Music (or YouTube) by title, artist, and duration.
+4. Matching and downloading run in parallel, and each file is saved with metadata and cover art into a folder named after the playlist/album (or directly into your chosen folder for a single song).
 
+## Quick start (for beginners)
+
+### 1. Install what you need
+
+TrackDrop needs three small tools on your computer:
 - `python3`
 - `yt-dlp`
 - `ffmpeg`
 
-Run `spool doctor` to check them.
+**On Arch Linux / Omarchy:**
+```sh
+sudo pacman -S python yt-dlp ffmpeg
+```
 
-## Shortcuts
+**On Ubuntu / Debian:**
+```sh
+sudo apt install python3 ffmpeg
+pip3 install --user yt-dlp
+```
+
+> **Tip:** If you open TrackDrop and any of those are missing, a banner will show up right inside the app with an **Install missing** button.
+
+### 2. Build and run TrackDrop
+
+From inside this project folder:
+
+```sh
+./bin/build
+./build/trackdrop
+```
+
+To install it into your user app launcher (`~/.local`):
+```sh
+cmake --install build --prefix ~/.local
+```
+
+### 3. Download your music
+
+1. Copy a public **song**, **album**, or **playlist** link from Spotify.
+2. Paste it into the top bar and click **Load** (or press `Ctrl+Return`).
+   - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
+3. Pick your **Output folder** (defaults to `~/Music/TrackDrop`) and audio **Format** (`m4a`, `mp3`, or `opus`).
+4. Click **Download** (`Ctrl+S`).
+   - Playlists and albums are saved inside a new subfolder named after the playlist/album.
+   - Already-downloaded files are automatically skipped.
+
+## Settings & Dependency Check
+
+Click **Settings** (or press `Ctrl+,`) to configure:
+- **Parallel matching**: How many tracks are searched on YouTube at the same time.
+- **Parallel downloading**: How many matched tracks download at the same time.
+- **Use Spotify cover art**: Embeds Spotify's square album/playlist cover art when available (for `m4a`/`mp3`), or falls back to the YouTube thumbnail when off.
+- **Dependencies**: Live status of `python3`, `yt-dlp`, and `ffmpeg`, with **Recheck** and **Install missing** buttons.
+
+![TrackDrop settings popup](docs/settings.png)
+
+## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
-| `Ctrl+L` | Focus the Spotify link |
-| `Ctrl+Return` | Load the playlist |
+| `Ctrl+L` | Focus the Spotify link box |
+| `Ctrl+Return` | Load the link |
 | `Ctrl+S` | Start downloading |
 | `Ctrl+O` | Choose the output folder |
 | `Ctrl+E` | Open the output folder |
-| `Escape` | Cancel the current job |
-| `F1` / `Ctrl+?` | Show or hide the shortcuts |
+| `Ctrl+,` | Open settings |
+| `Ctrl++` / `Ctrl+-` | Zoom in / out (works with keypad `+` / `-` too) |
+| `Ctrl+0` | Reset zoom |
+| `Escape` | Close popup or cancel the current job |
+| `F1` / `Ctrl+?` | Show or hide shortcuts |
 | `Ctrl+Q` | Quit |
 
-## Command line
+## Command line usage
+
+You can also use TrackDrop from the terminal without opening a window:
 
 ```sh
-spool doctor
-spool fetch <spotify-url>
-spool download <spotify-url> --out DIR [--format m4a|mp3|opus] [--limit N]
-spool --help
-spool --version
+trackdrop doctor
+trackdrop fetch <spotify-url>
+trackdrop download <spotify-url> --out DIR [--format m4a|mp3|opus] [--limit N] [--jobs N] [--match-jobs N] [--no-spotify-cover]
+trackdrop --help
+trackdrop --version
 ```
 
-`spool <spotify-url>` also opens the window with that link prefilled.
+Running `trackdrop <spotify-url>` opens the window with that link already filled in.
 
-## Notes
+## Good to know
 
-- Spotify's public embed page exposes up to 50 tracks per playlist; longer playlists are read up to that limit.
-- Matching happens on YouTube Music, so availability and exact versions depend on what is published there. Existing files are skipped.
+- **50-track limit**: Spotify's public embed page only exposes up to 50 tracks per playlist.
+- **Public links only**: Private playlists and personalized mixes (like Discover Weekly) require a logged-in Spotify session and won't load here.
+- **Matching**: Songs are matched on YouTube Music / YouTube, so availability depends on what is published there.
 - Use only with music you are entitled to download.

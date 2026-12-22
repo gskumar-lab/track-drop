@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Spool
-Name[da]=Spool
+Name=TrackDrop
+Name[da]=TrackDrop
 Comment=Turn a Spotify playlist into tagged local audio files
 Comment[da]=Gør en Spotify-spilleliste til mærkede lokale lydfiler
-Exec=spool %f
-Icon=spool
+Exec=trackdrop %f
+Icon=trackdrop
 Terminal=false
 Categories=Utility;AudioVideo;
-StartupWMClass=spool
+StartupWMClass=trackdrop

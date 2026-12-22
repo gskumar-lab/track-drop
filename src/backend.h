@@ -20,6 +20,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY outputDirChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
     Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY limitChanged)
+    Q_PROPERTY(int matchJobs READ matchJobs WRITE setMatchJobs NOTIFY matchJobsChanged)
+    Q_PROPERTY(int downloadJobs READ downloadJobs WRITE setDownloadJobs NOTIFY downloadJobsChanged)
+    Q_PROPERTY(bool useSpotifyCover READ useSpotifyCover WRITE setUseSpotifyCover NOTIFY useSpotifyCoverChanged)
+    Q_PROPERTY(QString linkType READ linkType NOTIFY linkTypeChanged)
     Q_PROPERTY(QString playlistTitle READ playlistTitle NOTIFY playlistChanged)
     Q_PROPERTY(QString playlistSubtitle READ playlistSubtitle NOTIFY playlistChanged)
     Q_PROPERTY(QString playlistCover READ playlistCover NOTIFY playlistChanged)
@@ -30,6 +34,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString toolError READ toolError NOTIFY readyChanged)
+    Q_PROPERTY(QVariantList dependencies READ dependencies NOTIFY readyChanged)
+    Q_PROPERTY(bool installingDeps READ installingDeps NOTIFY installingDepsChanged)
+    Q_PROPERTY(QString installStatus READ installStatus NOTIFY installingDepsChanged)
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY countsChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
@@ -46,6 +53,13 @@ public:
     void setFormat(const QString &format);
     int limit() const { return m_limit; }
     void setLimit(int limit);
+    int matchJobs() const { return m_matchJobs; }
+    void setMatchJobs(int jobs);
+    int downloadJobs() const { return m_downloadJobs; }
+    void setDownloadJobs(int jobs);
+    bool useSpotifyCover() const { return m_useSpotifyCover; }
+    void setUseSpotifyCover(bool enabled);
+    QString linkType() const { return m_linkType; }
     QString playlistTitle() const { return m_playlistTitle; }
     QString playlistSubtitle() const { return m_playlistSubtitle; }
     QString playlistCover() const { return m_playlistCover; }
@@ -56,6 +70,9 @@ public:
     bool busy() const { return m_busy; }
     bool ready() const { return m_ready; }
     QString toolError() const { return m_toolError; }
+    QVariantList dependencies() const { return m_dependencies; }
+    bool installingDeps() const { return m_installingDeps; }
+    QString installStatus() const { return m_installStatus; }
     int downloadedCount() const { return m_downloaded; }
     int failedCount() const { return m_failed; }
     int skippedCount() const { return m_skipped; }
@@ -63,8 +80,9 @@ public:
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
     void setFilePicker(FilePicker *picker);
-    // Seeds made-up tracks for offscreen visual checks (SPOOL_DEMO=1).
+    // Seeds made-up tracks for offscreen visual checks (TRACKDROP_DEMO=1).
     void loadDemo();
+    static QString extractWorkerScript(QString *error = nullptr);
 
     Q_INVOKABLE void fetchPlaylist();
     Q_INVOKABLE void downloadAll();
@@ -72,18 +90,25 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void chooseOutputDir();
     Q_INVOKABLE void openOutputFolder();
+    Q_INVOKABLE void checkTools();
+    Q_INVOKABLE void installDependencies();
 
 signals:
     void playlistUrlChanged();
     void outputDirChanged();
     void formatChanged();
     void limitChanged();
+    void matchJobsChanged();
+    void downloadJobsChanged();
+    void useSpotifyCoverChanged();
+    void linkTypeChanged();
     void playlistChanged();
     void tracksChanged();
     void statusChanged();
     void progressChanged();
     void busyChanged();
     void readyChanged();
+    void installingDepsChanged();
     void countsChanged();
 
 private slots:
@@ -96,7 +121,6 @@ private slots:
 private:
     enum class Mode { None, Fetch, Download };
 
-    void checkTools();
     void startWorker(Mode mode, const QStringList &args);
     void handleLine(const QString &line);
     void handleFetchLine(const QJsonObject &object);
@@ -108,12 +132,17 @@ private:
     QString writeTracksFile();
 
     QString m_playlistUrl;
-    QString m_outputDir = QDir::homePath() + "/Music/Spool";
+    QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QString m_format = "m4a";
     int m_limit = 0;
+    int m_matchJobs = 4;
+    int m_downloadJobs = 4;
+    bool m_useSpotifyCover = true;
+    QString m_linkType;
     QString m_playlistTitle;
     QString m_playlistSubtitle;
     QString m_playlistCover;
+    QString m_playlistType;
     QVariantList m_tracks;
     QString m_statusCode = "idle";
     QString m_statusDetail;
@@ -121,7 +150,12 @@ private:
     bool m_busy = false;
     bool m_ready = false;
     QString m_toolError;
+    QVariantList m_dependencies;
+    bool m_installingDeps = false;
+    QString m_installStatus;
+    QProcess *m_installProcess = nullptr;
     int m_downloaded = 0, m_failed = 0, m_skipped = 0;
+    int m_jobTotal = 0;
 
     QString m_workerScript;
     QString m_ytDlp = "yt-dlp";

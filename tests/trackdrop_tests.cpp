@@ -182,16 +182,16 @@ private:
 
 } // namespace
 
-class SpoolTests : public QObject {
+class TrackDropTests : public QObject {
     Q_OBJECT
 
 private slots:
     void initTestCase() {
         QQuickStyle::setStyle("Material");
-        m_worker = QFileInfo(QFINDTESTDATA("../src/spool_worker.py")).absoluteFilePath();
+        m_worker = QFileInfo(QFINDTESTDATA("../src/trackdrop_worker.py")).absoluteFilePath();
         m_fixtures = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath()
                      + QStringLiteral("/../tests/fixtures");
-        m_binary = QDir(QCoreApplication::applicationDirPath()).filePath("spool");
+        m_binary = QDir(QCoreApplication::applicationDirPath()).filePath("trackdrop");
     }
 
     void workerParsesSpotifyEmbed() {
@@ -227,6 +227,87 @@ private slots:
         QCOMPARE(backend.progress(), 100);
         QVERIFY(!backend.busy());
         QCOMPARE(backend.tracks().first().toMap().value("duration").toString(), QString("3:00"));
+        QCOMPARE(backend.tracks().first().toMap().value("duration_ms").toInt(), 180000);
+    }
+
+    void workerSkipsExistingFilesAndParsesIntlLinks() {
+        const auto intl = run("python3", {m_worker, "fetch",
+                                          "https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M",
+                                          "--html", m_fixtures + "/embed.html"});
+        QCOMPARE(intl.code, 0);
+        QCOMPARE(QJsonDocument::fromJson(intl.out.toUtf8()).object().value("title").toString(), QString("My Mix"));
+
+        QTemporaryDir dir;
+        QVERIFY(write(dir.filePath("tracks.json"),
+                      R"({"title":"My Mix","type":"playlist","tracks":[{"index":1,"title":"Track A","artist":"Artist A","duration_ms":180000}]})"));
+        QVERIFY(QDir(dir.path()).mkpath("My Mix"));
+        QVERIFY(write(dir.filePath("My Mix/01 - Artist A - Track A.m4a"), "audio"));
+
+        QProcess process;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("TRACKDROP_YTDLP"), QStringLiteral("/nonexistent/yt-dlp"));
+        process.setProcessEnvironment(env);
+        process.start(QStringLiteral("python3"),
+                      {m_worker, QStringLiteral("download"), QStringLiteral("--tracks"),
+                       dir.filePath("tracks.json"), QStringLiteral("--out"), dir.path(),
+                       QStringLiteral("--jobs"), QStringLiteral("2")});
+        QVERIFY(process.waitForFinished(10000));
+        QCOMPARE(process.exitCode(), 0);
+        const QString out = QString::fromUtf8(process.readAllStandardOutput());
+        QVERIFY2(out.contains(QStringLiteral("\"status\": \"skipped\"")), qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("My Mix/01 - Artist A - Track A.m4a")), qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("\"skipped\": 1")), qPrintable(out));
+    }
+
+    void backendPassesDurationMsAndResetsTracks() {
+        QTemporaryDir dir;
+        const QString worker = dir.filePath("inspect_worker.py");
+        QVERIFY(write(worker,
+                      "import json, sys\n"
+                      "cmd = sys.argv[1]\n"
+                      "if cmd == 'fetch':\n"
+                      "    print(json.dumps({'title': 'P', 'subtitle': '', 'cover': '', 'tracks': [\n"
+                      "        {'index': 1, 'title': 'A', 'artist': 'X', 'duration_ms': 123000},\n"
+                      "        {'index': 2, 'title': 'B', 'artist': 'Y', 'duration_ms': 234000},\n"
+                      "    ]}), flush=True)\n"
+                      "elif cmd == 'download':\n"
+                      "    tracks_path = sys.argv[sys.argv.index('--tracks') + 1]\n"
+                      "    with open(tracks_path) as f:\n"
+                      "        data = json.load(f)\n"
+                      "    with open('" + dir.filePath("tracks_seen.json").toUtf8() + "', 'w') as f:\n"
+                      "        json.dump(data, f)\n"
+                      "    print(json.dumps({'type': 'track', 'index': 1, 'status': 'done', 'file': '/tmp/a.m4a'}), flush=True)\n"
+                      "    print(json.dumps({'type': 'track', 'index': 1, 'status': 'check'}), flush=True)\n"
+                      "    print(json.dumps({'type': 'done', 'done': 1, 'skipped': 0, 'error': 0}), flush=True)\n"));
+
+        Backend backend(worker);
+        backend.setOutputDir(dir.path());
+        backend.setLimit(1);
+        backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
+        backend.fetchPlaylist();
+        QTRY_COMPARE(backend.statusCode(), QString("fetched"));
+
+        backend.downloadAll();
+        QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QCOMPARE(backend.progress(), 100);
+
+        QFile seen(dir.filePath("tracks_seen.json"));
+        QVERIFY(seen.open(QIODevice::ReadOnly));
+        const QJsonObject seenObj = QJsonDocument::fromJson(seen.readAll()).object();
+        QCOMPARE(seenObj.value("title").toString(), QString("P"));
+        const QJsonArray sent = seenObj.value("tracks").toArray();
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent[0].toObject().value("duration_ms").toInt(), 123000);
+        QCOMPARE(sent[0].toObject().value("status").toString(), QString("pending"));
+
+        // Running downloadAll a second time resets previous per-track status before sending tracks.
+        QVERIFY(QFile::remove(dir.filePath("tracks_seen.json")));
+        backend.downloadAll();
+        QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QFile seenAgain(dir.filePath("tracks_seen.json"));
+        QVERIFY(seenAgain.open(QIODevice::ReadOnly));
+        const QJsonArray sentAgain = QJsonDocument::fromJson(seenAgain.readAll()).object().value("tracks").toArray();
+        QCOMPARE(sentAgain[0].toObject().value("status").toString(), QString("pending"));
     }
 
     void backendDownloadsAndReportsProgress() {
@@ -237,7 +318,11 @@ private slots:
         backend.setOutputDir(dir.path());
         backend.setFormat("mp3");
         backend.setLimit(1);
+        backend.setMatchJobs(6);
+        backend.setDownloadJobs(2);
+        backend.setUseSpotifyCover(false);
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
+        QCOMPARE(backend.linkType(), QString("playlist"));
         backend.fetchPlaylist();
         QTRY_COMPARE(backend.statusCode(), QString("fetched"));
 
@@ -252,6 +337,9 @@ private slots:
         const QString args = QString::fromUtf8(argsFile.readAll());
         QVERIFY2(args.contains("--format mp3"), qPrintable(args));
         QVERIFY(args.contains("--limit 1"));
+        QVERIFY(args.contains("--match-jobs 6"));
+        QVERIFY(args.contains("--jobs 2"));
+        QVERIFY(args.contains("--no-spotify-cover"));
         QVERIFY(args.contains("--out " + dir.path()));
     }
 
@@ -289,10 +377,19 @@ private slots:
 
     void backendChecksForTools() {
         Backend backend;
+        QCOMPARE(backend.dependencies().size(), 3);
         backend.setYtDlp("/nonexistent/yt-dlp");
         QVERIFY(!backend.ready());
         QVERIFY(backend.toolError().contains("yt-dlp"));
+        bool foundMissing = false;
+        for (const QVariant &v : backend.dependencies()) {
+            const QVariantMap dep = v.toMap();
+            if (dep.value("name").toString() == "yt-dlp")
+                foundMissing = !dep.value("installed").toBool();
+        }
+        QVERIFY(foundMissing);
         backend.setYtDlp("yt-dlp");
+        backend.checkTools();
         QVERIFY(backend.ready());
     }
 
@@ -518,6 +615,57 @@ private slots:
         QVERIFY(field->property("activeFocus").toBool());
         field->setProperty("text", "https://open.spotify.com/playlist/abc");
         QCOMPARE(backend.playlistUrl(), QString("https://open.spotify.com/playlist/abc"));
+        QCOMPARE(backend.linkType(), QString("playlist"));
+        auto *limitBox = item(window->contentItem(), "limitBox");
+        QVERIFY(limitBox);
+        QVERIFY(limitBox->property("enabled").toBool());
+
+        field->setProperty("text", "https://open.spotify.com/track/xyz");
+        QCOMPARE(backend.linkType(), QString("track"));
+        QVERIFY(!limitBox->property("enabled").toBool());
+
+        auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
+        QVERIFY(settingsPopup);
+        QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+        QTRY_VERIFY(settingsPopup->property("opened").toBool());
+        auto *matchJobsBox = settingsPopup->findChild<QObject *>("matchJobsBox");
+        auto *downloadJobsBox = settingsPopup->findChild<QObject *>("downloadJobsBox");
+        auto *coverSwitch = settingsPopup->findChild<QObject *>("coverSwitch");
+        QVERIFY(matchJobsBox && downloadJobsBox && coverSwitch);
+        matchJobsBox->setProperty("value", 3);
+        downloadJobsBox->setProperty("value", 2);
+        QCOMPARE(backend.matchJobs(), 3);
+        QCOMPARE(backend.downloadJobs(), 2);
+        backend.setUseSpotifyCover(false);
+        QCOMPARE(coverSwitch->property("checked").toBool(), false);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!settingsPopup->property("visible").toBool());
+
+        // Zoom in/out with Ctrl+=, Ctrl++, Ctrl+-, Ctrl+0, and keypad +/-.
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.0);
+        QTest::keyClick(window, Qt::Key_Equal, Qt::ControlModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.1);
+        QTest::keyClick(window, Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.2);
+        QTest::keyClick(window, Qt::Key_Minus, Qt::ControlModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.1);
+        QTest::keyClick(window, Qt::Key_Minus, Qt::ControlModifier | Qt::KeypadModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.0);
+        QTest::keyClick(window, Qt::Key_Minus, Qt::ControlModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 0.9);
+        QTest::keyClick(window, Qt::Key_0, Qt::ControlModifier);
+        QCOMPARE(window->property("zoomFactor").toReal(), 1.0);
+
+        backend.clear();
+        QCOMPARE(field->property("text").toString(), QString(""));
+        QCOMPARE(backend.linkType(), QString(""));
+
+        auto *dirField = item(window->contentItem(), "dirField");
+        QVERIFY(dirField);
+        dirField->setProperty("text", dir.path() + "/one");
+        QCOMPARE(backend.outputDir(), dir.path() + "/one");
+        backend.setOutputDir(dir.path() + "/two");
+        QCOMPARE(dirField->property("text").toString(), dir.path() + "/two");
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
@@ -530,6 +678,9 @@ private slots:
         const auto doctor = run(m_binary, {QStringLiteral("doctor")});
         QCOMPARE(doctor.code, 0);
         QVERIFY(doctor.out.contains(QStringLiteral("OK       python3")));
+        const auto unknown = run(m_binary, {QStringLiteral("not-a-command")});
+        QCOMPARE(unknown.code, 1);
+        QVERIFY(unknown.err.contains(QStringLiteral("unknown command")));
     }
 
 private:
@@ -538,5 +689,5 @@ private:
     QString m_binary;
 };
 
-QTEST_MAIN(SpoolTests)
-#include "spool_tests.moc"
+QTEST_MAIN(TrackDropTests)
+#include "trackdrop_tests.moc"

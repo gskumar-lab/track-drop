@@ -6,7 +6,7 @@ cmd = sys.argv[1]
 if cmd == "fetch":
     print(json.dumps({
         "title": "Fake Playlist",
-        "subtitle": "Spool",
+        "subtitle": "TrackDrop",
         "cover": "",
         "tracks": [
             {"index": 1, "title": "First Song", "artist": "One", "duration_ms": 180000},

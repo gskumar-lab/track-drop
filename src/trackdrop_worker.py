@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spool's worker: reads Spotify playlist metadata and fetches audio with yt-dlp.
+"""TrackDrop's worker: reads Spotify playlist metadata and fetches audio with yt-dlp.
 
 Everything on stdout is one JSON object per line so the Qt app (and the CLI)
 can show progress without parsing human-readable tool output. Diagnostics from
@@ -7,21 +7,24 @@ yt-dlp go to stderr.
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
 import unicodedata
 import urllib.parse
 import urllib.request
 
-YTDLP = os.environ.get("SPOOL_YTDLP") or shutil.which("yt-dlp") or "yt-dlp"
+YTDLP = os.environ.get("TRACKDROP_YTDLP") or shutil.which("yt-dlp") or "yt-dlp"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 
 SPOTIFY_PATTERN = re.compile(
-    r"(?:https?://open\.spotify\.com/(?:embed/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
+    r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
     re.IGNORECASE,
 )
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
@@ -30,8 +33,12 @@ BAD_WORDS = ("lyrics", "karaoke", "cover", "live at", "reaction", "tutorial", "i
 ALLOWED_BAD_WORDS = ("live", "remix", "cover", "karaoke", "instrumental")
 
 
+_emit_lock = threading.Lock()
+
+
 def emit(obj):
-    print(json.dumps(obj, ensure_ascii=False), flush=True)
+    with _emit_lock:
+        print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
 def normalize_spotify_url(url):
@@ -61,7 +68,15 @@ def parse_embed(html, embed_url):
     if not match:
         raise RuntimeError("Spotify's embed page did not contain playlist data")
     data = json.loads(match.group(1))
-    entity = data["props"]["pageProps"]["state"]["data"]["entity"]
+    entity = (
+        data.get("props", {})
+        .get("pageProps", {})
+        .get("state", {})
+        .get("data", {})
+        .get("entity")
+    )
+    if not isinstance(entity, dict):
+        raise RuntimeError("Spotify's embed page did not contain playlist data")
     cover = ""
     sources = (entity.get("coverArt") or {}).get("sources") or []
     if sources:
@@ -75,6 +90,12 @@ def parse_embed(html, embed_url):
     tracks = []
     for i, entry in enumerate(entries, 1):
         artist = (entry.get("subtitle") or "").replace("\xa0", " ").strip()
+        if not artist and isinstance(entry.get("artists"), list):
+            artist = ", ".join(
+                a.get("name", "").strip()
+                for a in entry["artists"]
+                if isinstance(a, dict) and a.get("name")
+            )
         tracks.append({
             "index": i,
             "title": (entry.get("title") or "").strip(),
@@ -120,10 +141,20 @@ def run_ytdlp(args, timeout=120):
     )
 
 
+def iter_entries(entries):
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("entries"):
+            yield from iter_entries(entry["entries"])
+        else:
+            yield entry
+
+
 def candidate_urls(track):
     """Ask YouTube Music first, then plain YouTube as a fallback."""
-    lead = track["artist"].split(",")[0].strip()
-    query = f"{lead} - {track['title']}".strip(" -")
+    lead = (track.get("artist") or "").split(",")[0].strip()
+    query = f"{lead} - {track.get('title', '')}".strip(" -")
     found = []
 
     ytm = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query)
@@ -131,10 +162,13 @@ def candidate_urls(track):
     if result.returncode == 0 and result.stdout.strip():
         try:
             entries = json.loads(result.stdout).get("entries") or []
-            for entry in entries:
+            for entry in iter_entries(entries):
                 identifier = entry.get("id")
-                if entry.get("ie_key") == "Youtube" and identifier and entry.get("url", "").find("/watch?v=") >= 0:
-                    found.append("https://www.youtube.com/watch?v=" + identifier)
+                entry_url = entry.get("url") or ""
+                if entry.get("ie_key") == "Youtube" and identifier and "/watch?v=" in entry_url:
+                    url = "https://www.youtube.com/watch?v=" + identifier
+                    if url not in found:
+                        found.append(url)
         except json.JSONDecodeError:
             pass
 
@@ -143,7 +177,7 @@ def candidate_urls(track):
         if result.returncode == 0 and result.stdout.strip():
             try:
                 entries = json.loads(result.stdout).get("entries") or []
-                for entry in entries:
+                for entry in iter_entries(entries):
                     identifier = entry.get("id")
                     if identifier:
                         url = "https://www.youtube.com/watch?v=" + identifier
@@ -156,8 +190,8 @@ def candidate_urls(track):
 
 def score_candidate(track, candidate):
     """Score a YouTube result against Spotify's title, artist and duration."""
-    title = clean_text(track["title"])
-    artist = clean_text(track["artist"].split(",")[0])
+    title = clean_text(track.get("title") or "")
+    artist = clean_text((track.get("artist") or "").split(",")[0])
     cand_title = clean_text(candidate.get("title") or "")
     cand_channel = clean_text(candidate.get("channel") or "")
     description = (candidate.get("description") or "").lower()
@@ -181,12 +215,15 @@ def score_candidate(track, candidate):
     if bad:
         score -= 70
 
-    target = track["duration_ms"] / 1000.0
+    target = (track.get("duration_ms") or 0) / 1000.0
     duration = candidate.get("duration") or 0
-    diff = abs(duration - target) if duration else 999
-    score -= min(80, diff * 3.5)
-    if diff > 12:
-        score -= 40
+    if target > 0:
+        diff = abs(duration - target) if duration else 999
+        score -= min(80, diff * 3.5)
+        if diff > 12:
+            score -= 40
+    else:
+        diff = 0
     return score, diff
 
 
@@ -208,10 +245,61 @@ def fetch_candidate_metadata(urls):
     return candidates
 
 
-def download_track(track, match, out_dir, audio_format, embed_art=True, force=False):
-    lead = track["artist"].split(",")[0].strip() or "Unknown"
-    stem = f"{track['index']:02d} - {sanitize_filename(lead)} - {sanitize_filename(track['title'])}"
-    final = os.path.join(out_dir, stem + "." + audio_format)
+def track_output_path(track, out_dir, audio_format):
+    lead = (track.get("artist") or "").split(",")[0].strip() or "Unknown"
+    index = int(track.get("index") or 1)
+    stem = f"{index:02d} - {sanitize_filename(lead)} - {sanitize_filename(track.get('title') or '')}"
+    return stem, os.path.join(out_dir, stem + "." + audio_format)
+
+
+def fetch_cover_art(cover_url, tmp_dir):
+    if not cover_url:
+        return None
+    try:
+        request = urllib.request.Request(cover_url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            data = response.read()
+        if not data:
+            return None
+        path = os.path.join(tmp_dir, "cover.jpg")
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+    except Exception:
+        return None
+
+
+def embed_cover_ffmpeg(audio_path, cover_path):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not cover_path or not os.path.exists(cover_path):
+        return False
+    base, ext = os.path.splitext(audio_path)
+    tmp_out = f"{base}.cover{ext}"
+    try:
+        result = subprocess.run(
+            [
+                ffmpeg, "-y", "-v", "error",
+                "-i", audio_path, "-i", cover_path,
+                "-map", "0:a", "-map", "1:v",
+                "-c", "copy", "-disposition:v", "attached_pic",
+                tmp_out,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=30,
+        )
+        if result.returncode == 0 and os.path.exists(tmp_out):
+            os.replace(tmp_out, audio_path)
+            return True
+    except Exception:
+        pass
+    if os.path.exists(tmp_out):
+        os.remove(tmp_out)
+    return False
+
+
+def download_track(track, match, out_dir, audio_format, embed_art=True, force=False, cover_path=None):
+    stem, final = track_output_path(track, out_dir, audio_format)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
 
@@ -221,50 +309,59 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
         "-x", "--audio-format", audio_format, "--audio-quality", "0",
         "--add-metadata", "--newline",
     ]
-    if embed_art:
+    if force:
+        base_args.append("--force-overwrites")
+    use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3"))
+    if embed_art and not use_spotify_cover:
         base_args += ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
 
     # YouTube sometimes refuses the first player client with a 403; try the
     # others before giving up on a well-matched video.
     clients = (None, "web_safari", "tv_embedded", "android_vr")
     last_error = ""
+    last_code = 1
     for client in clients:
         args = list(base_args)
         if client:
             args += ["--extractor-args", "youtube:player_client=" + client]
         args += ["-o", outtmpl, match["url"]]
-        process = subprocess.Popen(
+        with subprocess.Popen(
             [YTDLP, "--no-warnings", "--no-playlist", *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-        )
-        last_error, percent = "", 0
-        for line in process.stdout:
-            line = line.rstrip()
-            if line.startswith("ERROR:"):
-                last_error = line
-            p = PERCENT.search(line)
-            if p:
-                value = int(float(p.group(1)))
-                if value >= percent + 10:
-                    percent = value
-                    emit({"type": "progress", "index": track["index"], "percent": value})
-        process.wait()
-        if process.returncode == 0:
+        ) as process:
+            percent = 0
+            for line in process.stdout:
+                line = line.rstrip()
+                if line.startswith("ERROR:"):
+                    last_error = line
+                p = PERCENT.search(line)
+                if p:
+                    value = int(float(p.group(1)))
+                    if value >= percent + 5:
+                        percent = value
+                        emit({"type": "progress", "index": track["index"], "percent": value})
+            last_code = process.wait()
+        if last_code == 0:
+            if percent < 100:
+                emit({"type": "progress", "index": track["index"], "percent": 100})
             break
     else:
-        return "error", "", last_error or f"yt-dlp exited with status {process.returncode}"
+        return "error", "", last_error or f"yt-dlp exited with status {last_code}"
 
     if not os.path.exists(final):
+        ignored = (".webp", ".jpg", ".jpeg", ".png", ".part", ".ytdl", ".temp")
         found = [
             os.path.join(out_dir, name) for name in os.listdir(out_dir)
-            if name.startswith(stem + ".") and not name.endswith((".webp", ".jpg", ".part"))
+            if name.startswith(stem + ".") and not name.endswith(ignored)
         ]
         if found:
             final = found[0]
         else:
             return "error", "", "Download finished but no audio file was written"
+    if use_spotify_cover:
+        embed_cover_ffmpeg(final, cover_path)
     return "done", final, ""
 
 
@@ -286,57 +383,113 @@ def ranked_matches(track, candidates):
     return [match for _, match in scored]
 
 
-def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False):
+def match_track(track):
+    index = track["index"]
+    emit({"type": "track", "index": index, "status": "searching"})
+    try:
+        query, urls = candidate_urls(track)
+        candidates = fetch_candidate_metadata(urls)
+        matches = ranked_matches(track, candidates)
+    except Exception as exc:
+        return track, None, str(exc)
+    if not matches:
+        return track, None, f"No YouTube match for {query}"
+    return track, matches, ""
+
+
+def download_matched_track(track, matches, out_dir, audio_format, embed_art, force, cover_path=None):
+    index = track["index"]
+    match = matches[0]
+    error, status, filename = "", "error", ""
+    for attempt in matches[:3]:
+        if attempt is not match:
+            emit({"type": "track", "index": index, "status": "matched", "match": attempt})
+        try:
+            status, filename, error = download_track(
+                track, attempt, out_dir, audio_format, embed_art, force, cover_path=cover_path
+            )
+        except Exception as exc:
+            status, filename, error = "error", "", str(exc)
+        if status in ("done", "skipped"):
+            match = attempt
+            break
+    emit({
+        "type": "track", "index": index, "status": status,
+        "file": filename, "error": error, "match": match,
+    })
+    return status
+
+
+def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
+                 jobs=4, match_jobs=None, use_spotify_cover=True):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
-    tracks = data["tracks"] if isinstance(data, dict) else data
+    cover_url = ""
+    if isinstance(data, dict):
+        tracks = data["tracks"]
+        playlist_title = (data.get("title") or "").strip()
+        entity_type = (data.get("type") or "").strip().lower()
+        cover_url = (data.get("cover") or "").strip()
+        if "use_spotify_cover" in data:
+            use_spotify_cover = use_spotify_cover and bool(data.get("use_spotify_cover"))
+        if playlist_title and entity_type != "track":
+            out_dir = os.path.join(out_dir, sanitize_filename(playlist_title))
+    else:
+        tracks = data
     if limit > 0:
         tracks = tracks[:limit]
     os.makedirs(out_dir, exist_ok=True)
 
     counts = {"done": 0, "skipped": 0, "error": 0}
-    for track in tracks:
-        index = track["index"]
-        emit({"type": "track", "index": index, "status": "searching"})
-        try:
-            query, urls = candidate_urls(track)
-            candidates = fetch_candidate_metadata(urls)
-            matches = ranked_matches(track, candidates)
-        except Exception as exc:
-            emit({"type": "track", "index": index, "status": "error", "error": str(exc)})
-            counts["error"] += 1
-            continue
-        if not matches:
-            emit({"type": "track", "index": index, "status": "error",
-                  "error": f"No YouTube match for {query}"})
-            counts["error"] += 1
-            continue
-        match = matches[0]
-        emit({"type": "track", "index": index, "status": "matched", "match": match})
-        emit({"type": "track", "index": index, "status": "downloading"})
-        error, status, filename = "", "error", ""
-        for attempt in matches[:3]:
-            if attempt is not match:
-                emit({"type": "track", "index": index, "status": "matched", "match": attempt})
-            try:
-                status, filename, error = download_track(
-                    track, attempt, out_dir, audio_format, embed_art, force
-                )
-            except Exception as exc:
-                status, filename, error = "error", "", str(exc)
-            if status in ("done", "skipped"):
-                match = attempt
-                break
-        counts[status] += 1
-        emit({
-            "type": "track", "index": index, "status": status,
-            "file": filename, "error": error, "match": match,
-        })
+    download_workers = max(1, jobs)
+    match_workers = max(1, match_jobs if match_jobs is not None else jobs)
+    with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
+        cover_path = (
+            fetch_cover_art(cover_url, cover_dir)
+            if embed_art and use_spotify_cover and cover_url
+            else None
+        )
+        match_futures = []
+        download_futures = []
+        with (
+            concurrent.futures.ThreadPoolExecutor(max_workers=match_workers) as match_pool,
+            concurrent.futures.ThreadPoolExecutor(max_workers=download_workers) as download_pool,
+        ):
+            for track in tracks:
+                index = track["index"]
+                _, existing = track_output_path(track, out_dir, audio_format)
+                if os.path.exists(existing) and not force:
+                    counts["skipped"] += 1
+                    emit({"type": "track", "index": index, "status": "skipped", "file": existing, "error": ""})
+                    continue
+                match_futures.append(match_pool.submit(match_track, track))
+
+            for future in concurrent.futures.as_completed(match_futures):
+                track, matches, error = future.result()
+                index = track["index"]
+                if not matches:
+                    emit({"type": "track", "index": index, "status": "error", "error": error})
+                    counts["error"] += 1
+                    continue
+                emit({"type": "track", "index": index, "status": "matched", "match": matches[0]})
+                emit({"type": "track", "index": index, "status": "downloading"})
+                download_futures.append(download_pool.submit(
+                    download_matched_track, track, matches, out_dir, audio_format, embed_art, force, cover_path
+                ))
+
+            for future in concurrent.futures.as_completed(download_futures):
+                try:
+                    status = future.result()
+                except Exception:
+                    status = "error"
+                counts[status] += 1
     emit({"type": "done", **counts})
 
 
 def selftest():
     assert normalize_spotify_url("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc")[2] \
+        == "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    assert normalize_spotify_url("https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M")[2] \
         == "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"
     assert normalize_spotify_url("spotify:track:3zOYmiNOuyDL0ClxJcEJ0T")[0] == "track"
     assert normalize_spotify_url("https://example.com/song") is None
@@ -352,11 +505,12 @@ def selftest():
     assert score_candidate(track, official)[0] > score_candidate(track, live)[0]
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
+    assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
     print("selftest ok")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Spool worker")
+    parser = argparse.ArgumentParser(description="TrackDrop worker")
     sub = parser.add_subparsers(dest="command", required=True)
 
     fetch = sub.add_parser("fetch")
@@ -368,7 +522,10 @@ def main():
     download.add_argument("--out", required=True)
     download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus"))
     download.add_argument("--limit", type=int, default=0)
+    download.add_argument("--jobs", type=int, default=4)
+    download.add_argument("--match-jobs", type=int, default=None)
     download.add_argument("--no-art", action="store_true")
+    download.add_argument("--no-spotify-cover", action="store_true")
     download.add_argument("--force", action="store_true")
 
     sub.add_parser("selftest")
@@ -379,7 +536,8 @@ def main():
             emit(fetch_playlist(args.url, args.html))
         elif args.command == "download":
             download_all(args.tracks, args.out, args.format, args.limit,
-                         embed_art=not args.no_art, force=args.force)
+                         embed_art=not args.no_art, force=args.force, jobs=args.jobs,
+                         match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

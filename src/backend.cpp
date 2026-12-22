@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -15,6 +16,14 @@
 #include "portalfilepicker.h"
 
 namespace {
+QString detectLinkType(const QString &url) {
+    static const QRegularExpression pattern(
+        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/][A-Za-z0-9]+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = pattern.match(url.trimmed());
+    return match.hasMatch() ? match.captured(1).toLower() : QString();
+}
+
 QString formatDuration(int milliseconds) {
     const int seconds = milliseconds / 1000;
     return QStringLiteral("%1:%2")
@@ -45,6 +54,13 @@ Backend::~Backend() {
         m_process.kill();
         m_process.waitForFinished(1000);
     }
+    if (m_installProcess) {
+        m_installProcess->disconnect();
+        if (m_installProcess->state() != QProcess::NotRunning) {
+            m_installProcess->kill();
+            m_installProcess->waitForFinished(1000);
+        }
+    }
     delete m_locker;
     delete m_tmp;
 }
@@ -61,18 +77,21 @@ void Backend::loadDemo() {
         QVariantMap{{QStringLiteral("index"), 1}, {QStringLiteral("title"), QStringLiteral("Morning Light")},
                     {QStringLiteral("artist"), QStringLiteral("North Harbor")},
                     {QStringLiteral("duration"), QStringLiteral("3:24")},
+                    {QStringLiteral("duration_ms"), 204000},
                     {QStringLiteral("status"), QStringLiteral("done")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Morning Light")},
                     {QStringLiteral("matchChannel"), QStringLiteral("North Harbor - Topic")}},
         QVariantMap{{QStringLiteral("index"), 2}, {QStringLiteral("title"), QStringLiteral("Paper Planes (feat. Juniper)")},
                     {QStringLiteral("artist"), QStringLiteral("The Long Way")},
                     {QStringLiteral("duration"), QStringLiteral("4:02")},
+                    {QStringLiteral("duration_ms"), 242000},
                     {QStringLiteral("status"), QStringLiteral("done")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Paper Planes")},
                     {QStringLiteral("matchChannel"), QStringLiteral("The Long Way - Topic")}},
         QVariantMap{{QStringLiteral("index"), 3}, {QStringLiteral("title"), QStringLiteral("Slow Motion")},
                     {QStringLiteral("artist"), QStringLiteral("Vera Sol")},
                     {QStringLiteral("duration"), QStringLiteral("2:58")},
+                    {QStringLiteral("duration_ms"), 178000},
                     {QStringLiteral("status"), QStringLiteral("downloading")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Slow Motion")},
                     {QStringLiteral("matchChannel"), QStringLiteral("Vera Sol - Topic")},
@@ -80,6 +99,7 @@ void Backend::loadDemo() {
         QVariantMap{{QStringLiteral("index"), 4}, {QStringLiteral("title"), QStringLiteral("Afterglow")},
                     {QStringLiteral("artist"), QStringLiteral("Kite & Compass")},
                     {QStringLiteral("duration"), QStringLiteral("3:47")},
+                    {QStringLiteral("duration_ms"), 227000},
                     {QStringLiteral("status"), QStringLiteral("pending")}},
     };
     m_downloaded = 2;
@@ -108,10 +128,22 @@ void Backend::checkTools() {
     const QString ytdlp = m_ytDlp == QStringLiteral("yt-dlp")
                               ? QStandardPaths::findExecutable(m_ytDlp)
                               : (QFileInfo::exists(m_ytDlp) ? m_ytDlp : QString());
+    m_dependencies = {
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("python3")},
+                    {QStringLiteral("installed"), !python.isEmpty()},
+                    {QStringLiteral("path"), python}},
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("yt-dlp")},
+                    {QStringLiteral("installed"), !ytdlp.isEmpty()},
+                    {QStringLiteral("path"), ytdlp}},
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("ffmpeg")},
+                    {QStringLiteral("installed"), !ffmpeg.isEmpty()},
+                    {QStringLiteral("path"), ffmpeg}},
+    };
     QStringList missing;
     if (python.isEmpty()) missing << QStringLiteral("python3");
     if (ytdlp.isEmpty()) missing << QStringLiteral("yt-dlp");
     if (ffmpeg.isEmpty()) missing << QStringLiteral("ffmpeg");
+    m_python = python;
     m_ready = missing.isEmpty();
     m_toolError = m_ready ? QString()
                           : tr("Missing %1 — install yt-dlp and ffmpeg to download audio.")
@@ -119,11 +151,93 @@ void Backend::checkTools() {
     emit readyChanged();
 }
 
-void Backend::setPlaylistUrl(const QString &url) {
-    if (m_playlistUrl == url)
+void Backend::installDependencies() {
+    if (m_installingDeps)
         return;
-    m_playlistUrl = url.trimmed();
-    emit playlistUrlChanged();
+    checkTools();
+    if (m_ready) {
+        m_installStatus = tr("All dependencies are installed.");
+        emit installingDepsChanged();
+        return;
+    }
+
+    QStringList missingPkgs;
+    for (const QVariant &entry : m_dependencies) {
+        const QVariantMap map = entry.toMap();
+        if (!map.value(QStringLiteral("installed")).toBool())
+            missingPkgs << map.value(QStringLiteral("name")).toString();
+    }
+
+    QString program;
+    QStringList args;
+    const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
+    const QString pacman = QStandardPaths::findExecutable(QStringLiteral("pacman"));
+    const QString aptGet = QStandardPaths::findExecutable(QStringLiteral("apt-get"));
+    const QString dnf = QStandardPaths::findExecutable(QStringLiteral("dnf"));
+    const QString pip3 = QStandardPaths::findExecutable(QStringLiteral("pip3"));
+
+    if (!pkexec.isEmpty() && !pacman.isEmpty()) {
+        QStringList archPkgs;
+        for (const QString &name : missingPkgs)
+            archPkgs << (name == QStringLiteral("python3") ? QStringLiteral("python") : name);
+        program = pkexec;
+        args = QStringList{pacman, QStringLiteral("-S"), QStringLiteral("--noconfirm"), QStringLiteral("--needed")} + archPkgs;
+    } else if (!pkexec.isEmpty() && !aptGet.isEmpty()) {
+        program = pkexec;
+        args = QStringList{aptGet, QStringLiteral("install"), QStringLiteral("-y")} + missingPkgs;
+    } else if (!pkexec.isEmpty() && !dnf.isEmpty()) {
+        program = pkexec;
+        args = QStringList{dnf, QStringLiteral("install"), QStringLiteral("-y")} + missingPkgs;
+    } else if (!pip3.isEmpty() && missingPkgs == QStringList{QStringLiteral("yt-dlp")}) {
+        program = pip3;
+        args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
+    } else {
+        m_installStatus = tr("No supported package installer found (tried pacman, apt-get, dnf, pip3).");
+        emit installingDepsChanged();
+        return;
+    }
+
+    m_installingDeps = true;
+    m_installStatus = tr("Installing…");
+    emit installingDepsChanged();
+
+    delete m_installProcess;
+    m_installProcess = new QProcess(this);
+    connect(m_installProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this](int exitCode, QProcess::ExitStatus status) {
+        m_installingDeps = false;
+        checkTools();
+        if (exitCode == 0 && status == QProcess::NormalExit && m_ready) {
+            m_installStatus = tr("All dependencies are installed.");
+        } else {
+            const QString err = QString::fromUtf8(m_installProcess->readAllStandardError()).trimmed();
+            m_installStatus = err.isEmpty()
+                                  ? tr("Installation failed (exit code %1).").arg(exitCode)
+                                  : err.section('\n', -1).trimmed();
+        }
+        emit installingDepsChanged();
+    });
+    connect(m_installProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_installingDeps = false;
+        m_installStatus = m_installProcess->errorString();
+        emit installingDepsChanged();
+    });
+    m_installProcess->start(program, args);
+}
+
+void Backend::setPlaylistUrl(const QString &url) {
+    const QString trimmed = url.trimmed();
+    const QString detected = detectLinkType(trimmed);
+    const bool urlChanged = m_playlistUrl != trimmed;
+    const bool typeChanged = m_linkType != detected;
+    if (!urlChanged && !typeChanged)
+        return;
+    m_playlistUrl = trimmed;
+    m_linkType = detected;
+    if (urlChanged)
+        emit playlistUrlChanged();
+    if (typeChanged)
+        emit linkTypeChanged();
 }
 
 void Backend::setOutputDir(const QString &dir) {
@@ -154,44 +268,85 @@ void Backend::setLimit(int limit) {
     emit limitChanged();
 }
 
+void Backend::setMatchJobs(int jobs) {
+    jobs = std::clamp(jobs, 1, 16);
+    if (m_matchJobs == jobs)
+        return;
+    m_matchJobs = jobs;
+    emit matchJobsChanged();
+}
+
+void Backend::setDownloadJobs(int jobs) {
+    jobs = std::clamp(jobs, 1, 16);
+    if (m_downloadJobs == jobs)
+        return;
+    m_downloadJobs = jobs;
+    emit downloadJobsChanged();
+}
+
+void Backend::setUseSpotifyCover(bool enabled) {
+    if (m_useSpotifyCover == enabled)
+        return;
+    m_useSpotifyCover = enabled;
+    emit useSpotifyCoverChanged();
+}
+
 void Backend::setStatus(const QString &code, const QString &detail) {
     m_statusCode = code;
     m_statusDetail = detail;
     emit statusChanged();
 }
 
-QString Backend::workerPath() {
-    if (!m_workerScript.isEmpty())
-        return m_workerScript;
+QString Backend::extractWorkerScript(QString *error) {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if (!QDir().mkpath(dir)) {
-        setStatus(QStringLiteral("error"), tr("Could not create the app data folder."));
+        if (error)
+            *error = tr("Could not create the app data folder.");
         return {};
     }
-    const QString path = dir + QStringLiteral("/spool_worker.py");
-    QFile source(QStringLiteral(":/spool_worker.py"));
+    const QString path = dir + QStringLiteral("/trackdrop_worker.py");
+    QFile source(QStringLiteral(":/trackdrop_worker.py"));
     if (!source.open(QIODevice::ReadOnly)) {
-        setStatus(QStringLiteral("error"), tr("The bundled worker script is missing."));
+        if (error)
+            *error = tr("The bundled worker script is missing.");
         return {};
     }
     QSaveFile target(path);
     if (!target.open(QIODevice::WriteOnly) || target.write(source.readAll()) < 0 || !target.commit()) {
-        setStatus(QStringLiteral("error"), tr("Could not write the worker script to %1.").arg(path));
+        if (error)
+            *error = tr("Could not write the worker script to %1.").arg(path);
         return {};
     }
     return path;
 }
 
+QString Backend::workerPath() {
+    if (!m_workerScript.isEmpty())
+        return m_workerScript;
+    QString error;
+    const QString path = extractWorkerScript(&error);
+    if (path.isEmpty())
+        setStatus(QStringLiteral("error"), error);
+    return path;
+}
+
 QString Backend::writeTracksFile() {
     delete m_tmp;
-    m_tmp = new QTemporaryDir(QDir::tempPath() + QStringLiteral("/spool-XXXXXX"));
+    m_tmp = new QTemporaryDir(QDir::tempPath() + QStringLiteral("/trackdrop-XXXXXX"));
     if (!m_tmp->isValid())
         return {};
     const QString path = m_tmp->path() + QStringLiteral("/tracks.json");
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return {};
-    const QJsonObject payload{{QStringLiteral("tracks"), QJsonArray::fromVariantList(m_tracks)}};
+    QJsonObject payload{{QStringLiteral("tracks"), QJsonArray::fromVariantList(m_tracks)}};
+    if (!m_playlistTitle.isEmpty())
+        payload.insert(QStringLiteral("title"), m_playlistTitle);
+    if (!m_playlistType.isEmpty())
+        payload.insert(QStringLiteral("type"), m_playlistType);
+    if (!m_playlistCover.isEmpty())
+        payload.insert(QStringLiteral("cover"), m_playlistCover);
+    payload.insert(QStringLiteral("use_spotify_cover"), m_useSpotifyCover);
     if (file.write(QJsonDocument(payload).toJson(QJsonDocument::Compact)) < 0 || !file.commit())
         return {};
     return path;
@@ -206,7 +361,7 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     QStringList command{QStringLiteral("-u"), script};
     command += args;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("SPOOL_YTDLP"), m_ytDlp);
+    env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
     m_process.setProcessEnvironment(env);
 
     m_mode = mode;
@@ -229,6 +384,7 @@ void Backend::fetchPlaylist() {
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
     m_playlistCover.clear();
+    m_playlistType.clear();
     emit tracksChanged();
     emit playlistChanged();
     emit countsChanged();
@@ -237,8 +393,21 @@ void Backend::fetchPlaylist() {
 }
 
 void Backend::downloadAll() {
-    if (m_busy || m_tracks.isEmpty() || !m_ready)
+    if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
         return;
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+        track.insert(QStringLiteral("matchTitle"), QString());
+        track.insert(QStringLiteral("matchChannel"), QString());
+        track.insert(QStringLiteral("confidence"), QString());
+        track.insert(QStringLiteral("file"), QString());
+        track.insert(QStringLiteral("error"), QString());
+        track.insert(QStringLiteral("progress"), 0);
+        m_tracks[i] = track;
+    }
+    emit tracksChanged();
+
     const QString tracksFile = writeTracksFile();
     if (tracksFile.isEmpty()) {
         setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
@@ -246,14 +415,21 @@ void Backend::downloadAll() {
     }
     QDir().mkpath(m_outputDir);
     m_downloaded = m_failed = m_skipped = 0;
+    m_jobTotal = m_limit > 0
+                     ? std::min(m_limit, static_cast<int>(m_tracks.size()))
+                     : static_cast<int>(m_tracks.size());
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
     QStringList args{QStringLiteral("download"),
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
-                     QStringLiteral("--format"), m_format};
-    if (m_limit > 0)
+                     QStringLiteral("--format"), m_format,
+                     QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
+                     QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
+    if (m_limit > 0 && m_linkType != QStringLiteral("track"))
         args += {QStringLiteral("--limit"), QString::number(m_limit)};
+    if (!m_useSpotifyCover)
+        args += QStringLiteral("--no-spotify-cover");
     startWorker(Mode::Download, args);
 }
 
@@ -274,10 +450,13 @@ void Backend::clear() {
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
     m_playlistCover.clear();
+    m_playlistType.clear();
+    m_linkType.clear();
     m_tracks.clear();
     m_downloaded = m_failed = m_skipped = 0;
     m_progress = 0;
     emit playlistUrlChanged();
+    emit linkTypeChanged();
     emit playlistChanged();
     emit tracksChanged();
     emit countsChanged();
@@ -326,16 +505,23 @@ void Backend::handleFetchLine(const QJsonObject &object) {
     m_playlistTitle = object.value(QStringLiteral("title")).toString();
     m_playlistSubtitle = object.value(QStringLiteral("subtitle")).toString();
     m_playlistCover = object.value(QStringLiteral("cover")).toString();
+    m_playlistType = object.value(QStringLiteral("type")).toString();
+    if (!m_playlistType.isEmpty() && m_linkType != m_playlistType) {
+        m_linkType = m_playlistType;
+        emit linkTypeChanged();
+    }
     emit playlistChanged();
 
     m_tracks.clear();
     for (const QJsonValue &value : entries) {
         const QJsonObject track = value.toObject();
+        const int durationMs = track.value(QStringLiteral("duration_ms")).toInt();
         m_tracks.append(QVariantMap{
             {QStringLiteral("index"), track.value(QStringLiteral("index")).toInt()},
             {QStringLiteral("title"), track.value(QStringLiteral("title")).toString()},
             {QStringLiteral("artist"), track.value(QStringLiteral("artist")).toString()},
-            {QStringLiteral("duration"), formatDuration(track.value(QStringLiteral("duration_ms")).toInt())},
+            {QStringLiteral("duration"), formatDuration(durationMs)},
+            {QStringLiteral("duration_ms"), durationMs},
             {QStringLiteral("status"), QStringLiteral("pending")},
             {QStringLiteral("matchTitle"), QString()},
             {QStringLiteral("matchChannel"), QString()},
@@ -396,7 +582,7 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
             if (status == QStringLiteral("done") || status == QStringLiteral("skipped")
                 || status == QStringLiteral("error")) {
                 emit countsChanged();
-                const int total = std::max(1, static_cast<int>(m_tracks.size()));
+                const int total = std::max(1, m_jobTotal > 0 ? m_jobTotal : static_cast<int>(m_tracks.size()));
                 m_progress = std::min(100, static_cast<int>(
                     (m_downloaded + m_skipped + m_failed) * 100.0 / total));
                 emit progressChanged();
@@ -416,6 +602,13 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
 }
 
 void Backend::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
+    if (!m_cancelled) {
+        onProcessOutput();
+        const QString trailing = m_lineBuffer.trimmed();
+        m_lineBuffer.clear();
+        if (!trailing.isEmpty())
+            handleLine(trailing);
+    }
     const bool cancelled = m_cancelled;
     const Mode mode = m_mode;
     finishJob();
@@ -433,8 +626,13 @@ void Backend::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
                   ? tr("The helper exited unexpectedly.") : detail);
         return;
     }
-    if (mode == Mode::Fetch)
+    if (mode == Mode::Fetch) {
         setStatus(QStringLiteral("error"), tr("No playlist data was returned."));
+    } else if (mode == Mode::Download) {
+        m_progress = 100;
+        emit progressChanged();
+        setStatus(m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done"));
+    }
 }
 
 void Backend::onProcessError(QProcess::ProcessError error) {
@@ -459,6 +657,8 @@ void Backend::onPickerFailed(const QString &message) {
 }
 
 void Backend::openOutputFolder() {
+    if (m_outputDir.trimmed().isEmpty())
+        return;
     QDir().mkpath(m_outputDir);
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_outputDir));
 }

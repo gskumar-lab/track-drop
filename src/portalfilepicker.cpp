@@ -17,7 +17,7 @@
 
 namespace {
 QString portalToken() {
-    return QStringLiteral("spool_%1").arg(QRandomGenerator::global()->generate());
+    return QStringLiteral("trackdrop_%1").arg(QRandomGenerator::global()->generate());
 }
 
 QByteArray portalPathBytes(const QString &path) {
@@ -121,7 +121,9 @@ void PortalFilePicker::handleResponse(uint response, const QVariantMap &results)
     const QStringList uris = results.value(QStringLiteral("uris")).toStringList();
     if (uris.isEmpty())
         return;
-    emit directorySelected(QUrl(uris.first()).toLocalFile());
+    const QString local = QUrl(uris.first()).toLocalFile();
+    if (!local.isEmpty())
+        emit directorySelected(local);
 }
 
 void PortalFilePicker::clearPending() {
