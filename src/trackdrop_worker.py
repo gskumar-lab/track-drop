@@ -313,10 +313,21 @@ def parse_youtube_json(data, source_url):
 def fetch_youtube(url):
     cleaned = url.strip()
     is_pl = "/playlist" in cleaned and "list=" in cleaned
-    args = [YTDLP, "--no-warnings", "--dump-single-json"]
+    args = ["--dump-single-json"]
     args.append("--flat-playlist" if is_pl else "--no-playlist")
     args.append(cleaned)
-    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+    result = subprocess.run(
+        [YTDLP, "--no-warnings", "--force-ipv4", *args],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+    )
+    if result.returncode != 0 and any(
+        msg in (result.stderr or "").lower()
+        for msg in ("network is unreachable", "address family not supported", "no route to host")
+    ):
+        result = subprocess.run(
+            [YTDLP, "--no-warnings", *args],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+        )
     if result.returncode != 0 or not result.stdout.strip():
         err = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not read YouTube link"
         raise RuntimeError(err)
@@ -357,13 +368,25 @@ def fetch_playlist(url, html_file=None):
 
 
 def run_ytdlp(args, timeout=120):
-    return subprocess.run(
-        [YTDLP, "--no-warnings", "--no-playlist", *args],
+    res = subprocess.run(
+        [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         timeout=timeout,
     )
+    if res.returncode != 0 and any(
+        msg in (res.stderr or "").lower()
+        for msg in ("network is unreachable", "address family not supported", "no route to host")
+    ):
+        return subprocess.run(
+            [YTDLP, "--no-warnings", "--no-playlist", *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+        )
+    return res
 
 
 def iter_entries(entries):
@@ -398,7 +421,7 @@ def candidate_urls(track):
             pass
 
     if len(found) < 2:
-        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "ytsearch6:" + query], timeout=60)
+        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "ytsearch4:" + query], timeout=60)
         if result.returncode == 0 and result.stdout.strip():
             try:
                 entries = json.loads(result.stdout).get("entries") or []
@@ -410,7 +433,7 @@ def candidate_urls(track):
                             found.append(url)
             except json.JSONDecodeError:
                 pass
-    return query, found[:6]
+    return query, found[:4]
 
 
 def score_candidate(track, candidate):
@@ -622,7 +645,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             args += ["--extractor-args", "youtube:player_client=" + client]
         args += ["-o", outtmpl, match["url"]]
         with subprocess.Popen(
-            [YTDLP, "--no-warnings", "--no-playlist", *args],
+            [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
