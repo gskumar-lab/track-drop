@@ -1,29 +1,20 @@
 # TrackDrop Roadmap
 
-Planned and potential features for future releases:
+All **v0.2.0** roadmap items have been completed. Planned and potential features for future releases:
 
-## 1. Tagging & Metadata
-- **Full Spotify tags**: Embed Spotify's album name, release year, track number, and full artist list instead of relying on YouTube's video metadata.
-- **Spotify cover art for Opus**: Embed Spotify cover art into `.opus` files (e.g. via `mutagen` / `METADATA_BLOCK_PICTURE`) just like `.m4a` and `.mp3`.
-- **Lyrics support**: Optionally fetch and save `.lrc` synced lyrics alongside downloaded tracks.
+## 1. Private Playlists & Personal Mixes
+- **Spotify OAuth (PKCE) login**: Add browser-based OAuth PKCE sign-in to unlock private playlists, Liked Songs, Discover Weekly, and Release Radar (while keeping zero-setup embed mode and Client Credentials as options).
 
-## 2. Playlist & Link Support
-- **Optional Spotify OAuth / API mode**: Keep the zero-setup public embed mode as default, with optional Spotify sign-in (PKCE) or API credentials in **Settings** to load 50+ track playlists, private playlists, and Liked Songs / Discover Weekly.
-- **Short link support**: Resolve `spotify.link/...` share URLs automatically.
+## 2. Smarter Matching & In-App Preview
+- **Play audio preview**: Add a play button on each track row to preview Spotify's 30s `audioPreview` clip before downloading.
+- **Candidate picker**: Let users click a track (especially `low` confidence matches) to choose from the top 4 YouTube results with duration and channel details.
+- **SponsorBlock music-offtopic trimming**: Optional `yt-dlp --sponsorblock-remove music_offtopic` toggle to trim spoken intros/outros from music videos.
 
-## 3. Matching & Recovery
-- **Retry failed only**: Button to retry only tracks that ended in `error` without re-checking already saved tracks.
-- **Match confidence & manual override**: Highlight `low` confidence matches in the UI, allow picking from top YouTube candidates or pasting a custom YouTube URL, and support previewing Spotify's `audioPreview` clip.
-- **Track selection**: Checkboxes to include/exclude individual tracks before downloading.
+## 3. Audio & Library Polish
+- **Loudness / ReplayGain normalization**: Optional volume normalization across a playlist so tracks play at a consistent level.
+- **Duplicate detection by Spotify URI**: Track downloaded Spotify track IDs so re-downloading with a different filename template still skips already-saved songs.
+- **Download speed limit**: Optional `yt-dlp --limit-rate` setting to cap bandwidth usage on large playlists.
 
-## 4. Download & File Management
-- **Expose existing worker flags**: Add **Overwrite existing files** (`--force`) and **Disable cover art** (`--no-art`) toggles to **Settings** and the CLI.
-- **Filename templates**: Configurable output naming (e.g. `{index} - {artist} - {title}`, `{artist} - {title}`, `{title}`).
-- **Playlist export**: Generate a `.m3u8` playlist file inside the downloaded playlist folder.
-- **Cancel cleanup**: Remove partial `.part`, `.webp`, and `.jpg` temporary files automatically when a job is cancelled.
-- **Quality & format options**: Bitrate presets (`320k`, `192k`, `128k`) and additional formats (`flac`, `ogg`).
-
-## 5. App Polish & Persistence
-- **Remember settings**: Persist `outputDir`, `format`, `matchJobs`, `downloadJobs`, `useSpotifyCover`, and `zoomFactor` across restarts via `QSettings`.
-- **Drag-and-drop links**: Drop Spotify URLs directly onto the window to load them.
-- **Completion notifications**: Desktop notification when a batch download finishes.
+## 4. More Sources & Distribution
+- **Additional sources**: Support **Apple Music** links (metadata matched to YouTube Music) and **SoundCloud** / **Bandcamp** links (direct via `yt-dlp`).
+- **Automated GitHub Releases & Packaging**: GitHub Actions release workflow on `v*` tags attaching prebuilt binaries / AppImage / Arch `PKGBUILD`.
