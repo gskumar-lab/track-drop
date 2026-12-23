@@ -164,6 +164,15 @@ ApplicationWindow {
             if (forceSwitch.checked !== backend.forceOverwrite)
                 forceSwitch.checked = backend.forceOverwrite
         }
+        function onFilenameTemplateChanged() {
+            const idx = templateBox.model.indexOf(backend.filenameTemplate)
+            if (idx >= 0 && templateBox.currentIndex !== idx)
+                templateBox.currentIndex = idx
+        }
+        function onExportPlaylistChanged() {
+            if (m3u8Switch.checked !== backend.exportPlaylist)
+                m3u8Switch.checked = backend.exportPlaylist
+        }
     }
 
     function linkTypeLabel() {
@@ -737,6 +746,34 @@ ApplicationWindow {
                 text: qsTr("Overwrite existing files")
                 checked: backend.forceOverwrite
                 onToggled: if (backend.forceOverwrite !== checked) backend.forceOverwrite = checked
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Filename format")
+                }
+                ComboBox {
+                    id: templateBox
+                    objectName: "templateBox"
+                    enabled: !backend.busy
+                    Layout.preferredWidth: 220
+                    model: ["{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
+                    currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
+                    onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
+                    Material.roundedScale: theme.radius
+                }
+            }
+
+            Switch {
+                id: m3u8Switch
+                objectName: "m3u8Switch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Export .m3u8 playlist")
+                checked: backend.exportPlaylist
+                onToggled: if (backend.exportPlaylist !== checked) backend.exportPlaylist = checked
             }
 
             Rectangle {

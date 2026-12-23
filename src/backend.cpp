@@ -274,6 +274,21 @@ void Backend::setQuality(const QString &quality) {
     emit qualityChanged();
 }
 
+void Backend::setFilenameTemplate(const QString &tmpl) {
+    const QString cleaned = tmpl.trimmed();
+    if (cleaned.isEmpty() || m_filenameTemplate == cleaned)
+        return;
+    m_filenameTemplate = cleaned;
+    emit filenameTemplateChanged();
+}
+
+void Backend::setExportPlaylist(bool enabled) {
+    if (m_exportPlaylist == enabled)
+        return;
+    m_exportPlaylist = enabled;
+    emit exportPlaylistChanged();
+}
+
 void Backend::setLimit(int limit) {
     limit = std::max(0, limit);
     if (m_limit == limit)
@@ -453,6 +468,7 @@ void Backend::downloadAll() {
                      QStringLiteral("--out"), m_outputDir,
                      QStringLiteral("--format"), m_format,
                      QStringLiteral("--quality"), m_quality,
+                     QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
     if (m_limit > 0 && m_linkType != QStringLiteral("track"))
@@ -463,6 +479,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--no-spotify-cover");
     if (m_forceOverwrite)
         args += QStringLiteral("--force");
+    if (m_exportPlaylist)
+        args += QStringLiteral("--m3u8");
     startWorker(Mode::Download, args);
 }
 

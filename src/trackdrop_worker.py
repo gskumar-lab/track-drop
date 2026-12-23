@@ -278,10 +278,22 @@ def fetch_candidate_metadata(urls):
     return candidates
 
 
-def track_output_path(track, out_dir, audio_format):
+DEFAULT_TEMPLATE = "{index} - {artist} - {title}"
+
+
+def track_output_path(track, out_dir, audio_format, template=DEFAULT_TEMPLATE):
     lead = (track.get("artist") or "").split(",")[0].strip() or "Unknown"
     index = int(track.get("index") or 1)
-    stem = f"{index:02d} - {sanitize_filename(lead)} - {sanitize_filename(track.get('title') or '')}"
+    title = sanitize_filename(track.get("title") or "")
+    artist = sanitize_filename(lead)
+    album = sanitize_filename(track.get("album") or "")
+    stem = (template or DEFAULT_TEMPLATE).format(
+        index=f"{index:02d}",
+        artist=artist,
+        title=title,
+        album=album,
+    )
+    stem = sanitize_filename(stem, max_length=160)
     return stem, os.path.join(out_dir, stem + "." + audio_format)
 
 
@@ -350,8 +362,9 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
     return False
 
 
-def download_track(track, match, out_dir, audio_format, embed_art=True, force=False, cover_path=None, quality="0"):
-    stem, final = track_output_path(track, out_dir, audio_format)
+def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
+                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE):
+    stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
 
@@ -449,7 +462,8 @@ def match_track(track):
     return track, matches, ""
 
 
-def download_matched_track(track, matches, out_dir, audio_format, embed_art, force, cover_path=None, quality="0"):
+def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
+                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -458,7 +472,8 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
             emit({"type": "track", "index": index, "status": "matched", "match": attempt})
         try:
             status, filename, error = download_track(
-                track, attempt, out_dir, audio_format, embed_art, force, cover_path=cover_path, quality=quality
+                track, attempt, out_dir, audio_format, embed_art, force,
+                cover_path=cover_path, quality=quality, template=template,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -469,14 +484,38 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         "type": "track", "index": index, "status": status,
         "file": filename, "error": error, "match": match,
     })
-    return status
+    return index, status, filename
+
+
+def write_m3u8(out_dir, tracks, files_by_index, title=""):
+    name = sanitize_filename(title) if title else "playlist"
+    m3u_path = os.path.join(out_dir, f"{name}.m3u8")
+    lines = ["#EXTM3U"]
+    for track in tracks:
+        idx = track["index"]
+        filepath = files_by_index.get(idx)
+        if not filepath or not os.path.exists(filepath):
+            continue
+        seconds = int((track.get("duration_ms") or 0) / 1000)
+        artist = (track.get("artist") or "").strip()
+        track_title = (track.get("title") or "").strip()
+        label = f"{artist} - {track_title}".strip(" -")
+        lines.append(f"#EXTINF:{seconds},{label}")
+        lines.append(os.path.basename(filepath))
+    if len(lines) > 1:
+        with open(m3u_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    return m3u_path
 
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
-                 jobs=4, match_jobs=None, use_spotify_cover=True, quality="0"):
+                 jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
+                 template=DEFAULT_TEMPLATE, m3u8=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
+    playlist_title = ""
+    entity_type = ""
     if isinstance(data, dict):
         tracks = data["tracks"]
         playlist_title = (data.get("title") or "").strip()
@@ -493,6 +532,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
     os.makedirs(out_dir, exist_ok=True)
 
     counts = {"done": 0, "skipped": 0, "error": 0}
+    files_by_index = {}
     download_workers = max(1, jobs)
     match_workers = max(1, match_jobs if match_jobs is not None else jobs)
     with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
@@ -509,9 +549,10 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
         ):
             for track in tracks:
                 index = track["index"]
-                _, existing = track_output_path(track, out_dir, audio_format)
+                _, existing = track_output_path(track, out_dir, audio_format, template)
                 if os.path.exists(existing) and not force:
                     counts["skipped"] += 1
+                    files_by_index[index] = existing
                     emit({"type": "track", "index": index, "status": "skipped", "file": existing, "error": ""})
                     continue
                 match_futures.append(match_pool.submit(match_track, track))
@@ -526,15 +567,20 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "matched", "match": matches[0]})
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
-                    download_matched_track, track, matches, out_dir, audio_format, embed_art, force, cover_path, quality
+                    download_matched_track, track, matches, out_dir, audio_format, embed_art,
+                    force, cover_path, quality, template,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
                 try:
-                    status = future.result()
+                    idx, status, filename = future.result()
                 except Exception:
-                    status = "error"
+                    idx, status, filename = None, "error", ""
                 counts[status] += 1
+                if idx is not None and status in ("done", "skipped") and filename:
+                    files_by_index[idx] = filename
+    if m3u8 and entity_type != "track":
+        write_m3u8(out_dir, tracks, files_by_index, playlist_title)
     emit({"type": "done", **counts})
 
 
@@ -578,12 +624,14 @@ def main():
     download.add_argument("--out", required=True)
     download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus", "flac", "ogg"))
     download.add_argument("--quality", default="0", choices=("0", "320K", "192K", "128K"))
+    download.add_argument("--template", default=DEFAULT_TEMPLATE)
     download.add_argument("--limit", type=int, default=0)
     download.add_argument("--jobs", type=int, default=4)
     download.add_argument("--match-jobs", type=int, default=None)
     download.add_argument("--no-art", action="store_true")
     download.add_argument("--no-spotify-cover", action="store_true")
     download.add_argument("--force", action="store_true")
+    download.add_argument("--m3u8", action="store_true")
 
     sub.add_parser("selftest")
 
@@ -595,7 +643,7 @@ def main():
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
-                         quality=args.quality)
+                         quality=args.quality, template=args.template, m3u8=args.m3u8)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

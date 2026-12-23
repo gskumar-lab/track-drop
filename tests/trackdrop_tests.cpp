@@ -267,7 +267,7 @@ private slots:
         QVERIFY(write(dir.filePath("tracks.json"),
                       R"({"title":"My Mix","type":"playlist","tracks":[{"index":1,"title":"Track A","artist":"Artist A","duration_ms":180000}]})"));
         QVERIFY(QDir(dir.path()).mkpath("My Mix"));
-        QVERIFY(write(dir.filePath("My Mix/01 - Artist A - Track A.m4a"), "audio"));
+        QVERIFY(write(dir.filePath("My Mix/Artist A - Track A.m4a"), "audio"));
 
         QProcess process;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -276,13 +276,19 @@ private slots:
         process.start(QStringLiteral("python3"),
                       {m_worker, QStringLiteral("download"), QStringLiteral("--tracks"),
                        dir.filePath("tracks.json"), QStringLiteral("--out"), dir.path(),
-                       QStringLiteral("--jobs"), QStringLiteral("2")});
+                       QStringLiteral("--template"), QStringLiteral("{artist} - {title}"),
+                       QStringLiteral("--m3u8"), QStringLiteral("--jobs"), QStringLiteral("2")});
         QVERIFY(process.waitForFinished(10000));
         QCOMPARE(process.exitCode(), 0);
         const QString out = QString::fromUtf8(process.readAllStandardOutput());
         QVERIFY2(out.contains(QStringLiteral("\"status\": \"skipped\"")), qPrintable(out));
-        QVERIFY2(out.contains(QStringLiteral("My Mix/01 - Artist A - Track A.m4a")), qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("My Mix/Artist A - Track A.m4a")), qPrintable(out));
         QVERIFY2(out.contains(QStringLiteral("\"skipped\": 1")), qPrintable(out));
+        QFile m3u(dir.filePath("My Mix/My Mix.m3u8"));
+        QVERIFY(m3u.open(QIODevice::ReadOnly));
+        const QString m3uText = QString::fromUtf8(m3u.readAll());
+        QVERIFY(m3uText.contains(QStringLiteral("#EXTM3U")));
+        QVERIFY(m3uText.contains(QStringLiteral("Artist A - Track A.m4a")));
     }
 
     void backendPassesDurationMsAndResetsTracks() {

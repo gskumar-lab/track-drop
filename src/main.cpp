@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <spotify-url>            Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print playlist metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus|flac|ogg] [--quality 0|320K|192K|128K] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus|flac|ogg] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -106,10 +106,11 @@ int runCli(const QStringList &args) {
         return runProcess(python, {QStringLiteral("-u"), script, QStringLiteral("fetch"), url});
     }
 
-    QString url, outDir, format, quality, limit, jobs, matchJobs;
+    QString url, outDir, format, quality, tmpl, limit, jobs, matchJobs;
     bool noArt = false;
     bool noSpotifyCover = false;
     bool force = false;
+    bool m3u8 = false;
     for (int i = 1; i < args.size(); ++i) {
         const QString &arg = args[i];
         if (arg == QStringLiteral("--out") && i + 1 < args.size()) {
@@ -118,6 +119,8 @@ int runCli(const QStringList &args) {
             format = args[++i];
         } else if (arg == QStringLiteral("--quality") && i + 1 < args.size()) {
             quality = args[++i];
+        } else if (arg == QStringLiteral("--template") && i + 1 < args.size()) {
+            tmpl = args[++i];
         } else if (arg == QStringLiteral("--limit") && i + 1 < args.size()) {
             limit = args[++i];
         } else if (arg == QStringLiteral("--jobs") && i + 1 < args.size()) {
@@ -130,6 +133,8 @@ int runCli(const QStringList &args) {
             noSpotifyCover = true;
         } else if (arg == QStringLiteral("--force")) {
             force = true;
+        } else if (arg == QStringLiteral("--m3u8")) {
+            m3u8 = true;
         } else if (arg.startsWith(QLatin1Char('-'))) {
             fprintf(stderr, "trackdrop: unknown or incomplete option '%s'\n", qPrintable(arg));
             return 1;
@@ -217,6 +222,8 @@ int runCli(const QStringList &args) {
         downloadArgs += {QStringLiteral("--format"), format};
     if (!quality.isEmpty())
         downloadArgs += {QStringLiteral("--quality"), quality};
+    if (!tmpl.isEmpty())
+        downloadArgs += {QStringLiteral("--template"), tmpl};
     if (!limit.isEmpty())
         downloadArgs += {QStringLiteral("--limit"), limit};
     if (!jobs.isEmpty())
@@ -229,6 +236,8 @@ int runCli(const QStringList &args) {
         downloadArgs += QStringLiteral("--no-spotify-cover");
     if (force)
         downloadArgs += QStringLiteral("--force");
+    if (m3u8)
+        downloadArgs += QStringLiteral("--m3u8");
     return runProcess(python, downloadArgs);
 }
 
