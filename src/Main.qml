@@ -19,18 +19,18 @@ ApplicationWindow {
     Material.foreground: theme.foreground
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-    property real zoomFactor: 1.0
+    readonly property real zoomFactor: backend.zoomFactor
 
     function zoomIn() {
-        zoomFactor = Math.min(1.75, Math.round((zoomFactor + 0.1) * 10) / 10)
+        backend.zoomFactor = Math.min(1.75, Math.round((backend.zoomFactor + 0.1) * 10) / 10)
     }
 
     function zoomOut() {
-        zoomFactor = Math.max(0.75, Math.round((zoomFactor - 0.1) * 10) / 10)
+        backend.zoomFactor = Math.max(0.75, Math.round((backend.zoomFactor - 0.1) * 10) / 10)
     }
 
     function resetZoom() {
-        zoomFactor = 1.0
+        backend.zoomFactor = 1.0
     }
 
     component ActionButton: Button {
@@ -211,6 +211,25 @@ ApplicationWindow {
         transformOrigin: Item.TopLeft
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
+
+        DropArea {
+            anchors.fill: parent
+            onDropped: function(drop) {
+                if (backend.busy)
+                    return
+                let candidate = ""
+                if (drop.hasUrls && drop.urls.length > 0)
+                    candidate = drop.urls[0].toString()
+                else if (drop.hasText)
+                    candidate = drop.text.trim()
+                if (candidate !== "" && (candidate.indexOf("spotify.com") >= 0
+                                         || candidate.indexOf("spotify.link") >= 0
+                                         || candidate.indexOf("spotify:") === 0)) {
+                    backend.playlistUrl = candidate
+                    backend.fetchPlaylist()
+                }
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent

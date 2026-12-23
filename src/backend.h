@@ -23,6 +23,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate WRITE setFilenameTemplate NOTIFY filenameTemplateChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
+    Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
     Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY limitChanged)
     Q_PROPERTY(int matchJobs READ matchJobs WRITE setMatchJobs NOTIFY matchJobsChanged)
     Q_PROPERTY(int downloadJobs READ downloadJobs WRITE setDownloadJobs NOTIFY downloadJobsChanged)
@@ -65,6 +66,8 @@ public:
     void setExportPlaylist(bool enabled);
     bool saveLyrics() const { return m_saveLyrics; }
     void setSaveLyrics(bool enabled);
+    double zoomFactor() const { return m_zoomFactor; }
+    void setZoomFactor(double factor);
     int limit() const { return m_limit; }
     void setLimit(int limit);
     int matchJobs() const { return m_matchJobs; }
@@ -123,6 +126,7 @@ signals:
     void filenameTemplateChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
+    void zoomFactorChanged();
     void limitChanged();
     void matchJobsChanged();
     void downloadJobsChanged();
@@ -150,12 +154,15 @@ private:
     enum class Mode { None, Fetch, Download };
 
     void startWorker(Mode mode, const QStringList &args);
+    void finishJob();
     void handleLine(const QString &line);
     void handleFetchLine(const QJsonObject &object);
     void handleDownloadLine(const QJsonObject &object);
     void updateTrack(const QJsonObject &object);
     void setStatus(const QString &code, const QString &detail = {});
-    void finishJob();
+    void loadSettings();
+    void saveSettings() const;
+    void notifyFinished() const;
     QString workerPath();
     QString writeTracksFile(const QVariantList &tracks);
 
@@ -166,6 +173,7 @@ private:
     QString m_filenameTemplate = "{index} - {artist} - {title}";
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;
+    double m_zoomFactor = 1.0;
     int m_limit = 0;
     int m_matchJobs = 4;
     int m_downloadJobs = 4;

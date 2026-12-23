@@ -1,7 +1,11 @@
 #include "backend.h"
 
 #include <algorithm>
+#include <cmath>
 
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
@@ -9,6 +13,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -45,6 +50,7 @@ Backend::Backend(QString workerScript, QObject *parent)
     connect(&m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Backend::onProcessFinished);
     connect(&m_process, &QProcess::errorOccurred, this, &Backend::onProcessError);
+    loadSettings();
     checkTools();
 }
 
@@ -250,6 +256,7 @@ void Backend::setOutputDir(const QString &dir) {
     if (m_outputDir == cleaned)
         return;
     m_outputDir = cleaned;
+    saveSettings();
     emit outputDirChanged();
 }
 
@@ -261,6 +268,7 @@ void Backend::setFormat(const QString &format) {
     if (m_format == format)
         return;
     m_format = format;
+    saveSettings();
     emit formatChanged();
 }
 
@@ -271,6 +279,7 @@ void Backend::setQuality(const QString &quality) {
     if (m_quality == quality)
         return;
     m_quality = quality;
+    saveSettings();
     emit qualityChanged();
 }
 
@@ -279,6 +288,7 @@ void Backend::setFilenameTemplate(const QString &tmpl) {
     if (cleaned.isEmpty() || m_filenameTemplate == cleaned)
         return;
     m_filenameTemplate = cleaned;
+    saveSettings();
     emit filenameTemplateChanged();
 }
 
@@ -286,6 +296,7 @@ void Backend::setExportPlaylist(bool enabled) {
     if (m_exportPlaylist == enabled)
         return;
     m_exportPlaylist = enabled;
+    saveSettings();
     emit exportPlaylistChanged();
 }
 
@@ -293,7 +304,17 @@ void Backend::setSaveLyrics(bool enabled) {
     if (m_saveLyrics == enabled)
         return;
     m_saveLyrics = enabled;
+    saveSettings();
     emit saveLyricsChanged();
+}
+
+void Backend::setZoomFactor(double factor) {
+    factor = std::clamp(std::round(factor * 10.0) / 10.0, 0.75, 1.75);
+    if (qFuzzyCompare(m_zoomFactor, factor))
+        return;
+    m_zoomFactor = factor;
+    saveSettings();
+    emit zoomFactorChanged();
 }
 
 void Backend::setLimit(int limit) {
@@ -309,6 +330,7 @@ void Backend::setMatchJobs(int jobs) {
     if (m_matchJobs == jobs)
         return;
     m_matchJobs = jobs;
+    saveSettings();
     emit matchJobsChanged();
 }
 
@@ -317,6 +339,7 @@ void Backend::setDownloadJobs(int jobs) {
     if (m_downloadJobs == jobs)
         return;
     m_downloadJobs = jobs;
+    saveSettings();
     emit downloadJobsChanged();
 }
 
@@ -324,6 +347,7 @@ void Backend::setEmbedArt(bool enabled) {
     if (m_embedArt == enabled)
         return;
     m_embedArt = enabled;
+    saveSettings();
     emit embedArtChanged();
 }
 
@@ -331,6 +355,7 @@ void Backend::setUseSpotifyCover(bool enabled) {
     if (m_useSpotifyCover == enabled)
         return;
     m_useSpotifyCover = enabled;
+    saveSettings();
     emit useSpotifyCoverChanged();
 }
 
@@ -338,7 +363,72 @@ void Backend::setForceOverwrite(bool enabled) {
     if (m_forceOverwrite == enabled)
         return;
     m_forceOverwrite = enabled;
+    saveSettings();
     emit forceOverwriteChanged();
+}
+
+void Backend::loadSettings() {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
+    const QString out = settings.value(QStringLiteral("outputDir")).toString().trimmed();
+    if (!out.isEmpty())
+        m_outputDir = out;
+    const QString fmt = settings.value(QStringLiteral("format")).toString();
+    if (fmt == QStringLiteral("m4a") || fmt == QStringLiteral("mp3")
+        || fmt == QStringLiteral("opus") || fmt == QStringLiteral("flac")
+        || fmt == QStringLiteral("ogg"))
+        m_format = fmt;
+    const QString qual = settings.value(QStringLiteral("quality")).toString();
+    if (qual == QStringLiteral("0") || qual == QStringLiteral("320K")
+        || qual == QStringLiteral("192K") || qual == QStringLiteral("128K"))
+        m_quality = qual;
+    const QString tmpl = settings.value(QStringLiteral("filenameTemplate")).toString().trimmed();
+    if (!tmpl.isEmpty())
+        m_filenameTemplate = tmpl;
+    m_matchJobs = std::clamp(settings.value(QStringLiteral("matchJobs"), m_matchJobs).toInt(), 1, 16);
+    m_downloadJobs = std::clamp(settings.value(QStringLiteral("downloadJobs"), m_downloadJobs).toInt(), 1, 16);
+    m_embedArt = settings.value(QStringLiteral("embedArt"), m_embedArt).toBool();
+    m_useSpotifyCover = settings.value(QStringLiteral("useSpotifyCover"), m_useSpotifyCover).toBool();
+    m_forceOverwrite = settings.value(QStringLiteral("forceOverwrite"), m_forceOverwrite).toBool();
+    m_exportPlaylist = settings.value(QStringLiteral("exportPlaylist"), m_exportPlaylist).toBool();
+    m_saveLyrics = settings.value(QStringLiteral("saveLyrics"), m_saveLyrics).toBool();
+    m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
+}
+
+void Backend::saveSettings() const {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
+    settings.setValue(QStringLiteral("outputDir"), m_outputDir);
+    settings.setValue(QStringLiteral("format"), m_format);
+    settings.setValue(QStringLiteral("quality"), m_quality);
+    settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
+    settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
+    settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
+    settings.setValue(QStringLiteral("embedArt"), m_embedArt);
+    settings.setValue(QStringLiteral("useSpotifyCover"), m_useSpotifyCover);
+    settings.setValue(QStringLiteral("forceOverwrite"), m_forceOverwrite);
+    settings.setValue(QStringLiteral("exportPlaylist"), m_exportPlaylist);
+    settings.setValue(QStringLiteral("saveLyrics"), m_saveLyrics);
+    settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
+}
+
+void Backend::notifyFinished() const {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
+    const QString body = tr("Finished: %1 downloaded, %2 already present, %3 failed")
+                             .arg(m_downloaded)
+                             .arg(m_skipped)
+                             .arg(m_failed);
+    msg << QStringLiteral("TrackDrop") << uint(0) << QStringLiteral("trackdrop")
+        << QStringLiteral("TrackDrop") << body << QStringList{} << QVariantMap{} << int(5000);
+    QDBusConnection::sessionBus().send(msg);
 }
 
 void Backend::setStatus(const QString &code, const QString &detail) {
@@ -770,6 +860,7 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
         m_progress = 100;
         emit progressChanged();
         setStatus(m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done"));
+        notifyFinished();
     }
 }
 
