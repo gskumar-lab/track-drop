@@ -52,7 +52,7 @@ def emit(obj):
         print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
-def urlopen_with_fallback(request, timeout=15):
+def urlopen_with_fallback(request, timeout=10):
     try:
         return urllib.request.urlopen(request, timeout=timeout)
     except Exception:
@@ -67,6 +67,24 @@ def urlopen_with_fallback(request, timeout=15):
             return urllib.request.urlopen(request, timeout=timeout)
         finally:
             socket.getaddrinfo = orig_getaddrinfo
+
+
+def fetch_html_curl(url):
+    curl = shutil.which("curl")
+    if not curl:
+        return ""
+    for extra in ([], ["-4"]):
+        try:
+            res = subprocess.run(
+                [curl, "-fsSL", *extra, "--max-time", "12", "-A", USER_AGENT,
+                 "-H", "Accept-Language: en", url],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15,
+            )
+            if res.returncode == 0 and res.stdout:
+                return res.stdout
+        except Exception:
+            continue
+    return ""
 
 
 def resolve_short_url(url):
@@ -323,11 +341,17 @@ def fetch_playlist(url, html_file=None):
         with open(html_file, encoding="utf-8") as f:
             html = f.read()
     else:
-        request = urllib.request.Request(
-            embed_url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
-        )
-        with urlopen_with_fallback(request, timeout=20) as response:
-            html = response.read().decode("utf-8", "replace")
+        html = ""
+        try:
+            request = urllib.request.Request(
+                embed_url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
+            )
+            with urlopen_with_fallback(request, timeout=10) as response:
+                html = response.read().decode("utf-8", "replace")
+        except Exception:
+            html = fetch_html_curl(embed_url)
+            if not html:
+                raise
     return parse_embed(html, embed_url)
 
 

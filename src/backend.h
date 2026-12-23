@@ -211,7 +211,7 @@ private:
     FilePicker *m_picker = nullptr;
     QProcess m_process;
     QTimer m_fetchTimer;
-    int m_fetchTimeoutMs = 35000;
+    int m_fetchTimeoutMs = 45000;
     Mode m_mode = Mode::None;
     bool m_cancelled = false;
     QString m_lineBuffer;
