@@ -566,9 +566,15 @@ def score_candidate(track, candidate):
     duration = candidate.get("duration") or 0
     if target > 0:
         diff = abs(duration - target) if duration else 999
-        score -= min(80, diff * 3.5)
-        if diff > 12:
-            score -= 40
+        if diff <= 2:
+            score += 25
+        elif diff <= 5:
+            score += 12
+        score -= min(90, diff * 4.5)
+        if diff > 10:
+            score -= 35
+        if diff > 20:
+            score -= 30
     else:
         diff = 0
     return score, diff
@@ -836,9 +842,9 @@ def ranked_matches(track, candidates):
             "url": "https://www.youtube.com/watch?v=" + candidate.get("id", ""),
             "score": round(score, 1),
             "diff": round(diff, 1),
-            "confidence": "low" if diff > 12 or score < 55 else "good",
+            "confidence": "low" if diff > 10 or score < 55 else "good",
         }))
-    scored.sort(key=lambda item: item[0], reverse=True)
+    scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
 
 
@@ -1052,6 +1058,9 @@ def selftest():
     yt_video = {"title": "Ashe - Stop The Wedding! (Official Music Video)", "channel": "Ashe", "duration": 199}
     ytm_song = {"title": "Stop The Wedding!", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert score_candidate(track, ytm_song)[0] > score_candidate(track, yt_video)[0]
+    close_dur = {"title": "Stop The Wedding!", "channel": "Ashe - Topic", "duration": 199}
+    far_dur = {"title": "Stop The Wedding!", "channel": "Ashe - Topic", "duration": 212}
+    assert score_candidate(track, close_dur)[0] > score_candidate(track, far_dur)[0]
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
