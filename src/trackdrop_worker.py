@@ -1068,12 +1068,22 @@ def main():
     download.add_argument("--lyrics", action="store_true")
     download.add_argument("--sponsorblock", action="store_true")
 
+    cands = sub.add_parser("candidates")
+    cands.add_argument("--title", required=True)
+    cands.add_argument("--artist", default="")
+    cands.add_argument("--duration-ms", type=int, default=0)
+
     sub.add_parser("selftest")
 
     args = parser.parse_args()
     try:
         if args.command == "fetch":
             emit(fetch_playlist(args.url, args.html))
+        elif args.command == "candidates":
+            tr_obj = {"title": args.title, "artist": args.artist, "duration_ms": args.duration_ms}
+            _, urls = candidate_urls(tr_obj)
+            candidates = fetch_candidate_metadata(urls)
+            emit({"candidates": ranked_matches(tr_obj, candidates)[:4]})
         elif args.command == "download":
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,

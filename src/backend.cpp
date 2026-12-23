@@ -86,6 +86,22 @@ Backend::Backend(QString workerScript, QObject *parent)
             emit previewChanged();
         }
     });
+    connect(&m_candidateProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this](int exitCode, QProcess::ExitStatus status) {
+        m_candidateMatches.clear();
+        if (status == QProcess::NormalExit && exitCode == 0) {
+            const auto doc = QJsonDocument::fromJson(m_candidateProcess.readAllStandardOutput());
+            const auto arr = doc.object().value(QStringLiteral("candidates")).toArray();
+            for (const auto &val : arr) {
+                QVariantMap m = val.toObject().toVariantMap();
+                const int secs = m.value(QStringLiteral("duration")).toInt();
+                m.insert(QStringLiteral("durationText"), secs > 0 ? formatDuration(secs * 1000) : QString{});
+                m_candidateMatches.append(m);
+            }
+        }
+        m_loadingCandidates = false;
+        emit candidatesChanged();
+    });
     m_fetchTimer.setSingleShot(true);
     connect(&m_fetchTimer, &QTimer::timeout, this, [this] {
         if (m_mode != Mode::Fetch || m_process.state() == QProcess::NotRunning)
@@ -105,6 +121,14 @@ Backend::Backend(QString workerScript, QObject *parent)
 }
 
 Backend::~Backend() {
+    m_candidateProcess.disconnect();
+    if (m_candidateProcess.state() != QProcess::NotRunning) {
+        m_candidateProcess.terminate();
+        if (!m_candidateProcess.waitForFinished(300)) {
+            m_candidateProcess.kill();
+            m_candidateProcess.waitForFinished(500);
+        }
+    }
     m_previewProcess.disconnect();
     if (m_previewProcess.state() != QProcess::NotRunning) {
         m_previewProcess.terminate();
@@ -856,7 +880,54 @@ void Backend::togglePreview(const QString &uri, const QString &previewUrl) {
     }
 }
 
+void Backend::clearCandidates() {
+    if (m_candidateProcess.state() != QProcess::NotRunning) {
+        m_candidateProcess.terminate();
+        if (!m_candidateProcess.waitForFinished(300)) {
+            m_candidateProcess.kill();
+            m_candidateProcess.waitForFinished(500);
+        }
+    }
+    if (!m_candidateMatches.isEmpty() || m_loadingCandidates) {
+        m_candidateMatches.clear();
+        m_loadingCandidates = false;
+        emit candidatesChanged();
+    }
+}
+
+void Backend::fetchCandidates(int trackIndex) {
+    QVariantMap foundTrack;
+    for (const auto &entry : m_tracks) {
+        const auto map = entry.toMap();
+        if (map.value(QStringLiteral("index")).toInt() == trackIndex) {
+            foundTrack = map;
+            break;
+        }
+    }
+    if (foundTrack.isEmpty() || m_python.isEmpty())
+        return;
+    const QString script = workerPath();
+    if (script.isEmpty())
+        return;
+    clearCandidates();
+    m_loadingCandidates = true;
+    emit candidatesChanged();
+
+    auto env = QProcessEnvironment::systemEnvironment();
+    if (!m_ytDlp.isEmpty() && m_ytDlp != QStringLiteral("yt-dlp"))
+        env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
+    m_candidateProcess.setProcessEnvironment(env);
+    m_candidateProcess.start(m_python, {
+        script,
+        QStringLiteral("candidates"),
+        QStringLiteral("--title"), foundTrack.value(QStringLiteral("title")).toString(),
+        QStringLiteral("--artist"), foundTrack.value(QStringLiteral("artist")).toString(),
+        QStringLiteral("--duration-ms"), QString::number(foundTrack.value(QStringLiteral("duration_ms")).toInt()),
+    });
+}
+
 void Backend::clear() {
+    clearCandidates();
     stopPreview();
     if (m_busy)
         cancel();

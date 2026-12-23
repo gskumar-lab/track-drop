@@ -726,6 +726,10 @@ private slots:
         backend.stopPreview();
         QCOMPARE(backend.previewingUri(), QString(""));
 
+        QCOMPARE(backend.candidateMatches().size(), 0);
+        backend.clearCandidates();
+        QVERIFY(!backend.loadingCandidates());
+
         auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
         QVERIFY(settingsPopup);
         QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);

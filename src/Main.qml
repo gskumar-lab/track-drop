@@ -477,6 +477,7 @@ ApplicationWindow {
                                         implicitHeight: 28
                                         text: "URL"
                                         onClicked: {
+                                            backend.clearCandidates()
                                             overridePopup.trackIndex = modelData.index
                                             overridePopup.trackTitle = modelData.title || ""
                                             overrideField.text = modelData.customUrl || ""
@@ -1231,7 +1232,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        width: Math.min(460, win.width - 40)
+        width: Math.min(520, win.width - 40)
         property int trackIndex: 0
         property string trackTitle: ""
         background: Rectangle {
@@ -1259,11 +1260,77 @@ ApplicationWindow {
                 elide: Text.ElideRight
             }
 
-            TextField {
-                id: overrideField
+            RowLayout {
                 Layout.fillWidth: true
-                placeholderText: qsTr("Paste a YouTube link to override automatic matching")
-                selectByMouse: true
+                spacing: 8
+                TextField {
+                    id: overrideField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Paste a YouTube link to override automatic matching")
+                    selectByMouse: true
+                }
+                ActionButton {
+                    text: backend.loadingCandidates ? qsTr("Searching…") : qsTr("Find matches")
+                    enabled: !backend.loadingCandidates
+                    onClicked: backend.fetchCandidates(overridePopup.trackIndex)
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                visible: backend.candidateMatches.length > 0
+                Repeater {
+                    model: backend.candidateMatches
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 46
+                        radius: Math.max(4, theme.radius - 2)
+                        color: candMouse.containsMouse ? theme.colors.selection : "transparent"
+                        border.color: theme.colors.selection
+                        border.width: 1
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.title || ""
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: (modelData.channel || "") + (modelData.durationText ? " · " + modelData.durationText : "")
+                                    color: win.subtleText
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Label {
+                                visible: modelData.confidence === "low"
+                                text: qsTr("Low confidence")
+                                color: theme.colors.yellow || theme.foreground
+                                font.pixelSize: 11
+                            }
+                        }
+                        MouseArea {
+                            id: candMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                overrideField.text = modelData.url || ""
+                                backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
+                                overridePopup.close()
+                            }
+                        }
+                    }
+                }
             }
 
             RowLayout {

@@ -52,6 +52,8 @@ class Backend : public QObject {
     Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
     Q_PROPERTY(QString previewingUri READ previewingUri NOTIFY previewChanged)
+    Q_PROPERTY(QVariantList candidateMatches READ candidateMatches NOTIFY candidatesChanged)
+    Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -109,6 +111,8 @@ public:
     int failedCount() const { return m_failed; }
     int skippedCount() const { return m_skipped; }
     QString previewingUri() const { return m_previewingUri; }
+    QVariantList candidateMatches() const { return m_candidateMatches; }
+    bool loadingCandidates() const { return m_loadingCandidates; }
 
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
@@ -122,6 +126,8 @@ public:
     Q_INVOKABLE void downloadAll();
     Q_INVOKABLE void togglePreview(const QString &uri, const QString &previewUrl);
     Q_INVOKABLE void stopPreview();
+    Q_INVOKABLE void fetchCandidates(int trackIndex);
+    Q_INVOKABLE void clearCandidates();
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
@@ -160,6 +166,7 @@ signals:
     void installingDepsChanged();
     void countsChanged();
     void previewChanged();
+    void candidatesChanged();
 
 private slots:
     void onProcessOutput();
@@ -227,6 +234,9 @@ private:
     QProcess m_process;
     QString m_previewingUri;
     QProcess m_previewProcess;
+    QVariantList m_candidateMatches;
+    bool m_loadingCandidates = false;
+    QProcess m_candidateProcess;
     QTimer m_fetchTimer;
     int m_fetchTimeoutMs = 45000;
     Mode m_mode = Mode::None;
