@@ -245,6 +245,7 @@ private slots:
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         backend.fetchPlaylist();
         QTRY_COMPARE(backend.statusCode(), QString("fetched"));
+        QTRY_VERIFY(!backend.busy());
         QCOMPARE(backend.playlistTitle(), QString("Fake Playlist"));
         QCOMPARE(backend.tracks().size(), 2);
         QCOMPARE(backend.progress(), 100);
@@ -309,6 +310,7 @@ private slots:
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         backend.fetchPlaylist();
         QTRY_COMPARE(backend.statusCode(), QString("fetched"));
+        QTRY_VERIFY(!backend.busy());
 
         backend.downloadAll();
         QTRY_COMPARE(backend.statusCode(), QString("done"));
@@ -348,6 +350,7 @@ private slots:
         QCOMPARE(backend.linkType(), QString("playlist"));
         backend.fetchPlaylist();
         QTRY_COMPARE(backend.statusCode(), QString("fetched"));
+        QTRY_VERIFY(!backend.busy());
 
         backend.downloadAll();
         QTRY_COMPARE(backend.statusCode(), QString("done"));
@@ -379,12 +382,15 @@ private slots:
         slowBackend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         slowBackend.fetchPlaylist();
         QTRY_COMPARE(slowBackend.statusCode(), QString("fetched"));
+        QTRY_VERIFY(!slowBackend.busy());
         slowBackend.setOutputDir(dir.path());
+        QVERIFY(write(dir.filePath("01 - Song.m4a.part"), "partial"));
         slowBackend.downloadAll();
         QTRY_VERIFY(slowBackend.busy());
         slowBackend.cancel();
         QVERIFY(!slowBackend.busy());
         QCOMPARE(slowBackend.statusCode(), QString("cancelled"));
+        QVERIFY(!QFileInfo::exists(dir.filePath("01 - Song.m4a.part")));
     }
 
     void backendUsesFolderPicker() {

@@ -23,6 +23,10 @@ import urllib.request
 YTDLP = os.environ.get("TRACKDROP_YTDLP") or shutil.which("yt-dlp") or "yt-dlp"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 
+SHORT_SPOTIFY_PATTERN = re.compile(
+    r"https?://spotify\.link/[A-Za-z0-9]+",
+    re.IGNORECASE,
+)
 SPOTIFY_PATTERN = re.compile(
     r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
     re.IGNORECASE,
@@ -41,9 +45,24 @@ def emit(obj):
         print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
-def normalize_spotify_url(url):
+def resolve_short_url(url):
+    request = urllib.request.Request(
+        url.strip(), headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
+    )
+    with urllib.request.urlopen(request, timeout=15) as response:
+        return response.geturl()
+
+
+def normalize_spotify_url(url, resolver=resolve_short_url):
     """Turn a Spotify link into (kind, id, embed_url), or None."""
-    match = SPOTIFY_PATTERN.search(url.strip())
+    cleaned = url.strip()
+    match = SPOTIFY_PATTERN.search(cleaned)
+    if not match and SHORT_SPOTIFY_PATTERN.search(cleaned):
+        try:
+            cleaned = resolver(cleaned)
+        except Exception:
+            return None
+        match = SPOTIFY_PATTERN.search(cleaned)
     if not match:
         return None
     kind, identifier = match.group(1).lower(), match.group(2)
@@ -497,6 +516,10 @@ def selftest():
         == "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"
     assert normalize_spotify_url("https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M")[2] \
         == "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    assert normalize_spotify_url(
+        "https://spotify.link/abc123",
+        resolver=lambda _: "https://open.spotify.com/track/7aYW9bfmULF9q2hwe2HtpU",
+    )[2] == "https://open.spotify.com/embed/track/7aYW9bfmULF9q2hwe2HtpU"
     assert normalize_spotify_url("spotify:track:3zOYmiNOuyDL0ClxJcEJ0T")[0] == "track"
     assert normalize_spotify_url("https://example.com/song") is None
     assert clean_text("Stop The Wedding! (feat. Someone)") == "stop the wedding"

@@ -51,8 +51,11 @@ Backend::Backend(QString workerScript, QObject *parent)
 Backend::~Backend() {
     m_process.disconnect();
     if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(1000);
+        m_process.terminate();
+        if (!m_process.waitForFinished(500)) {
+            m_process.kill();
+            m_process.waitForFinished(1000);
+        }
     }
     if (m_installProcess) {
         m_installProcess->disconnect();
@@ -436,10 +439,29 @@ void Backend::downloadAll() {
 void Backend::cancel() {
     if (m_process.state() == QProcess::NotRunning)
         return;
+    const Mode mode = m_mode;
     m_cancelled = true;
-    m_process.kill();
-    m_process.waitForFinished(1000);
+    m_process.terminate();
+    if (!m_process.waitForFinished(500)) {
+        m_process.kill();
+        m_process.waitForFinished(1000);
+    }
     finishJob();
+    if (mode == Mode::Download && !m_outputDir.trimmed().isEmpty()) {
+        const QString targetDir = (!m_playlistTitle.isEmpty() && m_linkType != QStringLiteral("track"))
+                                      ? m_outputDir + QLatin1Char('/') + m_playlistTitle
+                                      : m_outputDir;
+        for (const QString &dirPath : {m_outputDir, targetDir}) {
+            QDir dir(dirPath);
+            if (!dir.exists())
+                continue;
+            const QStringList leftovers = dir.entryList(
+                {QStringLiteral("*.part"), QStringLiteral("*.ytdl"), QStringLiteral("*.temp")},
+                QDir::Files);
+            for (const QString &name : leftovers)
+                dir.remove(name);
+        }
+    }
     setStatus(QStringLiteral("cancelled"), tr("Cancelled."));
 }
 
