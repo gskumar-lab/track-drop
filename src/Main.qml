@@ -311,7 +311,8 @@ ApplicationWindow {
                 spacing: 12
 
                 Rectangle {
-                    Layout.preferredWidth: Math.min(460, Math.max(320, win.width * 0.42))
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 380
                     Layout.fillHeight: true
                     color: theme.colors.lighter_background || theme.background
                     radius: Math.min(4, theme.radius)
@@ -339,20 +340,12 @@ ApplicationWindow {
                                 ToolTip.text: qsTr("Select or deselect all tracks")
                                 ToolTip.visible: hovered
                             }
-                            Image {
-                                Layout.preferredWidth: 40
-                                Layout.preferredHeight: 40
-                                visible: backend.playlistCover !== "" && status === Image.Ready
-                                source: backend.playlistCover
-                                asynchronous: true
-                                fillMode: Image.PreserveAspectCrop
-                            }
                             Label {
                                 Layout.fillWidth: true
                                 objectName: "playlistTitle"
                                 text: backend.playlistTitle || qsTr("Track list")
                                 font.bold: true
-                                font.pixelSize: 16
+                                font.pixelSize: 15
                                 elide: Text.ElideRight
                             }
                             Rectangle {
@@ -392,13 +385,16 @@ ApplicationWindow {
                                 required property var modelData
                                 required property int index
                                 width: ListView.view.width
-                                height: 66
+                                height: 56
                                 radius: Math.min(4, theme.radius)
-                                color: "transparent"
+                                color: index % 2 === 1 ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03) : "transparent"
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 6
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 10
+                                    anchors.topMargin: 4
+                                    anchors.bottomMargin: 6
                                     spacing: 8
 
                                     CheckBox {
@@ -439,15 +435,11 @@ ApplicationWindow {
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
                                         }
-                                        MouseArea {
-                                            Layout.fillWidth: true
-                                            height: 0
-                                        }
                                     }
 
                                     ActionButton {
                                         visible: !backend.busy
-                                        implicitWidth: 44
+                                        implicitWidth: 42
                                         implicitHeight: 28
                                         text: "URL"
                                         onClicked: {
@@ -459,8 +451,8 @@ ApplicationWindow {
                                     }
 
                                     ColumnLayout {
-                                        Layout.preferredWidth: 112
-                                        spacing: 2
+                                        Layout.preferredWidth: 108
+                                        spacing: 1
                                         Label {
                                             Layout.alignment: Qt.AlignRight
                                             text: modelData.status === "downloading" && (modelData.progress || 0) > 0
@@ -484,7 +476,7 @@ ApplicationWindow {
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     anchors.leftMargin: 6
-                                    anchors.rightMargin: 6
+                                    anchors.rightMargin: 10
                                     height: 2
                                     radius: 1
                                     visible: modelData.status === "downloading"
@@ -514,122 +506,222 @@ ApplicationWindow {
                 }
 
                 ColumnLayout {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: Math.min(350, Math.max(290, win.width * 0.33))
                     Layout.fillHeight: true
-                    spacing: 12
+                    spacing: 10
 
-                    Label {
-                        text: qsTr("Output folder")
-                        font.bold: true
-                    }
-
-                    RowLayout {
+                    Rectangle {
                         Layout.fillWidth: true
-                        spacing: 8
+                        visible: backend.tracks.length > 0
+                        implicitHeight: summaryRow.implicitHeight + 20
+                        radius: Math.min(4, theme.radius)
+                        color: theme.colors.lighter_background || theme.background
+                        border.color: theme.colors.selection
+                        border.width: 1
 
-                        TextField {
-                            id: dirField
-                            objectName: "dirField"
-                            Layout.fillWidth: true
-                            enabled: !backend.busy
-                            text: backend.outputDir
-                            onTextChanged: if (backend.outputDir !== text) backend.outputDir = text
-                            selectByMouse: true
-                        }
-                        ActionButton {
-                            text: qsTr("Browse…")
-                            enabled: !backend.busy
-                            onClicked: backend.chooseOutputDir()
-                        }
-                        ActionButton {
-                            text: qsTr("Open")
-                            onClicked: backend.openOutputFolder()
-                        }
-                    }
+                        RowLayout {
+                            id: summaryRow
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 10
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Label { text: qsTr("Format") }
-                        ComboBox {
-                            id: formatBox
-                            objectName: "formatBox"
-                            enabled: !backend.busy
-                            Layout.preferredWidth: 96
-                            model: ["m4a", "mp3", "opus"]
-                            currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
-                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
-                            Material.roundedScale: theme.radius
-                        }
-
-                        Label { text: qsTr("Quality") }
-                        ComboBox {
-                            id: qualityBox
-                            objectName: "qualityBox"
-                            enabled: !backend.busy
-                            Layout.preferredWidth: 96
-                            model: [qsTr("Best"), "320k", "192k", "128k"]
-                            readonly property var values: ["0", "320K", "192K", "128K"]
-                            currentIndex: Math.max(0, values.indexOf(backend.quality))
-                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
-                            Material.roundedScale: theme.radius
-                            ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")
-                            ToolTip.visible: hovered
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        ActionButton {
-                            id: retryButton
-                            objectName: "retryButton"
-                            text: qsTr("Retry failed")
-                            visible: !backend.busy && backend.failedCount > 0 && backend.ready
-                            onClicked: backend.retryFailed()
-                        }
-
-                        Button {
-                            id: downloadButton
-                            objectName: "downloadButton"
-                            text: qsTr("Download")
-                            highlighted: true
-                            enabled: !backend.busy && backend.ready && backend.tracks.length > 0
-                            opacity: enabled ? 1.0 : 0.45
-                            Material.roundedScale: theme.radius
-                            focusPolicy: Qt.NoFocus
-                            onClicked: backend.downloadAll()
-                            background: Rectangle {
-                                implicitWidth: 96
-                                implicitHeight: 36
-                                radius: Math.min(4, theme.radius)
-                                color: downloadButton.down ? Qt.darker(theme.accent, 1.15)
-                                     : (downloadButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+                            Image {
+                                Layout.preferredWidth: 52
+                                Layout.preferredHeight: 52
+                                visible: backend.playlistCover !== "" && status === Image.Ready
+                                source: backend.playlistCover
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectCrop
                             }
-                            contentItem: Label {
-                                text: downloadButton.text
-                                font: downloadButton.font
-                                color: theme.accentForeground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: backend.playlistTitle || qsTr("Track list")
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: backend.playlistSubtitle !== ""
+                                    text: backend.playlistSubtitle
+                                    color: theme.colors.muted || theme.foreground
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                RowLayout {
+                                    spacing: 10
+                                    Label {
+                                        text: qsTr("Saved") + ": " + backend.downloadedCount
+                                        color: theme.colors.green || theme.foreground
+                                        font.pixelSize: 11
+                                    }
+                                    Label {
+                                        visible: backend.skippedCount > 0
+                                        text: qsTr("Already there") + ": " + backend.skippedCount
+                                        color: theme.colors.muted || theme.foreground
+                                        font.pixelSize: 11
+                                    }
+                                    Label {
+                                        visible: backend.failedCount > 0
+                                        text: qsTr("Failed") + ": " + backend.failedCount
+                                        color: theme.colors.red || theme.foreground
+                                        font.pixelSize: 11
+                                    }
+                                }
                             }
                         }
                     }
 
-                    ProgressBar {
-                        objectName: "progressBar"
+                    Rectangle {
                         Layout.fillWidth: true
-                        indeterminate: backend.statusCode === "fetching"
-                        value: backend.progress / 100.0
-                        visible: backend.busy || backend.progress > 0
-                        Material.accent: theme.accent
-                    }
+                        implicitHeight: controlsCol.implicitHeight + 24
+                        radius: Math.min(4, theme.radius)
+                        color: theme.colors.lighter_background || theme.background
+                        border.color: theme.colors.selection
+                        border.width: 1
 
-                    Label {
-                        objectName: "statusLabel"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: win.statusText()
-                        color: win.statusColor()
+                        ColumnLayout {
+                            id: controlsCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 10
+
+                            Label {
+                                text: qsTr("Output folder")
+                                font.bold: true
+                            }
+
+                            TextField {
+                                id: dirField
+                                objectName: "dirField"
+                                Layout.fillWidth: true
+                                enabled: !backend.busy
+                                text: backend.outputDir
+                                onTextChanged: if (backend.outputDir !== text) backend.outputDir = text
+                                selectByMouse: true
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Browse…")
+                                    enabled: !backend.busy
+                                    onClicked: backend.chooseOutputDir()
+                                }
+                                ActionButton {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Open")
+                                    onClicked: backend.openOutputFolder()
+                                }
+                            }
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 10
+                                rowSpacing: 4
+
+                                Label {
+                                    text: qsTr("Format")
+                                    font.pixelSize: 12
+                                    color: theme.colors.muted || theme.foreground
+                                }
+                                Label {
+                                    text: qsTr("Quality")
+                                    font.pixelSize: 12
+                                    color: theme.colors.muted || theme.foreground
+                                }
+
+                                ComboBox {
+                                    id: formatBox
+                                    objectName: "formatBox"
+                                    Layout.fillWidth: true
+                                    enabled: !backend.busy
+                                    model: ["m4a", "mp3", "opus"]
+                                    currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
+                                    onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
+                                    Material.roundedScale: theme.radius
+                                }
+
+                                ComboBox {
+                                    id: qualityBox
+                                    objectName: "qualityBox"
+                                    Layout.fillWidth: true
+                                    enabled: !backend.busy
+                                    model: [qsTr("Best"), "320k", "192k", "128k"]
+                                    readonly property var values: ["0", "320K", "192K", "128K"]
+                                    currentIndex: Math.max(0, values.indexOf(backend.quality))
+                                    onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
+                                    Material.roundedScale: theme.radius
+                                    ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")
+                                    ToolTip.visible: hovered
+                                }
+                            }
+
+                            ProgressBar {
+                                objectName: "progressBar"
+                                Layout.fillWidth: true
+                                indeterminate: backend.statusCode === "fetching"
+                                value: backend.progress / 100.0
+                                visible: backend.busy || backend.progress > 0
+                                Material.accent: theme.accent
+                            }
+
+                            Label {
+                                objectName: "statusLabel"
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 12
+                                text: win.statusText()
+                                color: win.statusColor()
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                ActionButton {
+                                    id: retryButton
+                                    objectName: "retryButton"
+                                    Layout.fillWidth: true
+                                    text: qsTr("Retry failed")
+                                    visible: !backend.busy && backend.failedCount > 0 && backend.ready
+                                    onClicked: backend.retryFailed()
+                                }
+
+                                Button {
+                                    id: downloadButton
+                                    objectName: "downloadButton"
+                                    Layout.fillWidth: true
+                                    text: qsTr("Download")
+                                    highlighted: true
+                                    enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                                    opacity: enabled ? 1.0 : 0.45
+                                    Material.roundedScale: theme.radius
+                                    focusPolicy: Qt.NoFocus
+                                    onClicked: backend.downloadAll()
+                                    background: Rectangle {
+                                        implicitWidth: 96
+                                        implicitHeight: 36
+                                        radius: Math.min(4, theme.radius)
+                                        color: downloadButton.down ? Qt.darker(theme.accent, 1.15)
+                                             : (downloadButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+                                    }
+                                    contentItem: Label {
+                                        text: downloadButton.text
+                                        font: downloadButton.font
+                                        color: theme.accentForeground
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -689,7 +781,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         color: theme.colors.muted || theme.foreground
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         text: qsTr("Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.")
                     }
                 }
