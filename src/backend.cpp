@@ -348,14 +348,6 @@ void Backend::setSpotifyClientSecret(const QString &secret) {
     emit spotifyCredentialsChanged();
 }
 
-void Backend::setLimit(int limit) {
-    limit = std::max(0, limit);
-    if (m_limit == limit)
-        return;
-    m_limit = limit;
-    emit limitChanged();
-}
-
 void Backend::setMatchJobs(int jobs) {
     jobs = std::clamp(jobs, 1, 16);
     if (m_matchJobs == jobs)
@@ -633,9 +625,7 @@ void Backend::downloadAll() {
     }
     QDir().mkpath(m_outputDir);
     m_downloaded = m_failed = m_skipped = 0;
-    m_jobTotal = (m_limit > 0 && m_linkType != QStringLiteral("track"))
-                     ? std::min(m_limit, static_cast<int>(selectedTracks.size()))
-                     : static_cast<int>(selectedTracks.size());
+    m_jobTotal = static_cast<int>(selectedTracks.size());
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
     QStringList args{QStringLiteral("download"),
@@ -646,8 +636,6 @@ void Backend::downloadAll() {
                      QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
-    if (m_limit > 0 && m_linkType != QStringLiteral("track"))
-        args += {QStringLiteral("--limit"), QString::number(m_limit)};
     if (!m_embedArt)
         args += QStringLiteral("--no-art");
     if (!m_useSpotifyCover)

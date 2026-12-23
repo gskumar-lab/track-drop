@@ -314,7 +314,6 @@ private slots:
 
         Backend backend(worker);
         backend.setOutputDir(dir.path());
-        backend.setLimit(1);
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         backend.fetchPlaylist();
         QTRY_COMPARE(backend.statusCode(), QString("fetched"));
@@ -363,7 +362,6 @@ private slots:
         backend.setOutputDir(dir.path());
         backend.setFormat("mp3");
         backend.setQuality("320K");
-        backend.setLimit(1);
         backend.setMatchJobs(6);
         backend.setDownloadJobs(2);
         backend.setEmbedArt(false);
@@ -387,7 +385,6 @@ private slots:
         const QString args = QString::fromUtf8(argsFile.readAll());
         QVERIFY2(args.contains("--format mp3"), qPrintable(args));
         QVERIFY(args.contains("--quality 320K"));
-        QVERIFY(args.contains("--limit 1"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));
         QVERIFY(args.contains("--no-art"));
@@ -652,7 +649,7 @@ private slots:
 
         auto *status = item(window->contentItem(), "statusLabel");
         QVERIFY(status);
-        QCOMPARE(status->property("text").toString(), QString("Paste a Spotify link and press Load"));
+        QCOMPARE(status->property("text").toString(), QString("Paste a Spotify or YouTube link and press Load"));
 
         auto *button = item(window->contentItem(), "downloadButton");
         QVERIFY(button);
@@ -673,21 +670,15 @@ private slots:
         field->setProperty("text", "https://open.spotify.com/playlist/abc");
         QCOMPARE(backend.playlistUrl(), QString("https://open.spotify.com/playlist/abc"));
         QCOMPARE(backend.linkType(), QString("playlist"));
-        auto *limitBox = item(window->contentItem(), "limitBox");
-        QVERIFY(limitBox);
-        QVERIFY(limitBox->property("enabled").toBool());
 
         field->setProperty("text", "https://open.spotify.com/track/xyz");
         QCOMPARE(backend.linkType(), QString("track"));
-        QVERIFY(!limitBox->property("enabled").toBool());
 
         field->setProperty("text", "https://music.youtube.com/playlist?list=PL123");
         QCOMPARE(backend.linkType(), QString("playlist"));
-        QVERIFY(limitBox->property("enabled").toBool());
 
         field->setProperty("text", "https://youtu.be/dQw4w9WgXcQ");
         QCOMPARE(backend.linkType(), QString("track"));
-        QVERIFY(!limitBox->property("enabled").toBool());
 
         auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
         QVERIFY(settingsPopup);

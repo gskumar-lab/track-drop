@@ -73,9 +73,7 @@ ApplicationWindow {
         case "downloading":
             return qsTr("Downloading… %1 of %2 finished")
                 .arg(backend.downloadedCount + backend.skippedCount + backend.failedCount)
-                .arg(backend.limit > 0 && backend.linkType !== "track"
-                     ? Math.min(backend.limit, backend.tracks.length)
-                     : backend.tracks.length)
+                .arg(backend.tracks.length)
         case "done":
             return qsTr("Finished: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
@@ -84,7 +82,7 @@ ApplicationWindow {
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
         case "cancelled": return qsTr("Cancelled.")
-        default: return qsTr("Paste a Spotify link and press Load")
+        default: return qsTr("Paste a Spotify or YouTube link and press Load")
         }
     }
 
@@ -139,10 +137,6 @@ ApplicationWindow {
             const idx = ["0", "320K", "192K", "128K"].indexOf(backend.quality)
             if (idx >= 0 && qualityBox.currentIndex !== idx)
                 qualityBox.currentIndex = idx
-        }
-        function onLimitChanged() {
-            if (limitBox.value !== backend.limit)
-                limitBox.value = backend.limit
         }
         function onMatchJobsChanged() {
             if (matchJobsBox.value !== backend.matchJobs)
@@ -245,6 +239,43 @@ ApplicationWindow {
             spacing: 12
 
             RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Image {
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
+                    source: "qrc:/trackdrop.svg"
+                    sourceSize.width: 28
+                    sourceSize.height: 28
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Label {
+                        text: qsTr("TrackDrop")
+                        font.bold: true
+                        font.pixelSize: 17
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Save songs, albums, and playlists from Spotify and YouTube as tagged audio")
+                        color: theme.colors.muted || theme.foreground
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+                }
+
+                ActionButton {
+                    id: settingsButton
+                    objectName: "settingsButton"
+                    text: qsTr("Settings")
+                    onClicked: settingsPopup.open()
+                }
+            }
+
+            RowLayout {
                 spacing: 8
 
                 TextField {
@@ -271,13 +302,6 @@ ApplicationWindow {
                     text: backend.busy ? qsTr("Cancel") : qsTr("Clear")
                     enabled: backend.busy || urlField.text !== "" || backend.tracks.length > 0
                     onClicked: backend.busy ? backend.cancel() : backend.clear()
-                }
-
-                ActionButton {
-                    id: settingsButton
-                    objectName: "settingsButton"
-                    text: qsTr("Settings")
-                    onClicked: settingsPopup.open()
                 }
             }
 
@@ -361,6 +385,9 @@ ApplicationWindow {
                             clip: true
                             model: backend.tracks
                             spacing: 2
+                            ScrollBar.vertical: ScrollBar {
+                                policy: ScrollBar.AsNeeded
+                            }
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
@@ -481,7 +508,7 @@ ApplicationWindow {
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
                             color: theme.colors.muted || theme.foreground
-                            text: qsTr("Paste a Spotify playlist link above and press Load")
+                            text: qsTr("Paste a link above and press Load")
                         }
                     }
                 }
@@ -548,27 +575,6 @@ ApplicationWindow {
                             onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
                             Material.roundedScale: theme.radius
                             ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")
-                            ToolTip.visible: hovered
-                        }
-
-                        Item { Layout.fillWidth: true }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-
-                        Label { text: qsTr("Max tracks") }
-                        SpinBox {
-                            id: limitBox
-                            objectName: "limitBox"
-                            enabled: !backend.busy && backend.linkType !== "track"
-                            from: 0
-                            to: 1000
-                            stepSize: 1
-                            value: backend.limit
-                            onValueChanged: if (backend.limit !== value) backend.limit = value
-                            ToolTip.text: qsTr("0 downloads every track")
                             ToolTip.visible: hovered
                         }
 
@@ -769,6 +775,7 @@ ApplicationWindow {
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
             ColumnLayout {
                 id: settingsCol
