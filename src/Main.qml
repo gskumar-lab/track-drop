@@ -173,6 +173,10 @@ ApplicationWindow {
             if (m3u8Switch.checked !== backend.exportPlaylist)
                 m3u8Switch.checked = backend.exportPlaylist
         }
+        function onSaveLyricsChanged() {
+            if (lyricsSwitch.checked !== backend.saveLyrics)
+                lyricsSwitch.checked = backend.saveLyrics
+        }
     }
 
     function linkTypeLabel() {
@@ -809,6 +813,16 @@ ApplicationWindow {
                 text: qsTr("Export .m3u8 playlist")
                 checked: backend.exportPlaylist
                 onToggled: if (backend.exportPlaylist !== checked) backend.exportPlaylist = checked
+            }
+
+            Switch {
+                id: lyricsSwitch
+                objectName: "lyricsSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Save .lrc lyrics")
+                checked: backend.saveLyrics
+                onToggled: if (backend.saveLyrics !== checked) backend.saveLyrics = checked
             }
 
             Rectangle {

@@ -289,6 +289,13 @@ void Backend::setExportPlaylist(bool enabled) {
     emit exportPlaylistChanged();
 }
 
+void Backend::setSaveLyrics(bool enabled) {
+    if (m_saveLyrics == enabled)
+        return;
+    m_saveLyrics = enabled;
+    emit saveLyricsChanged();
+}
+
 void Backend::setLimit(int limit) {
     limit = std::max(0, limit);
     if (m_limit == limit)
@@ -521,6 +528,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--force");
     if (m_exportPlaylist)
         args += QStringLiteral("--m3u8");
+    if (m_saveLyrics)
+        args += QStringLiteral("--lyrics");
     startWorker(Mode::Download, args);
 }
 
@@ -567,6 +576,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--force");
     if (m_exportPlaylist)
         args += QStringLiteral("--m3u8");
+    if (m_saveLyrics)
+        args += QStringLiteral("--lyrics");
     startWorker(Mode::Download, args);
 }
 

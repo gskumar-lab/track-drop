@@ -362,8 +362,34 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
     return False
 
 
+def fetch_and_save_lyrics(track, audio_path):
+    title = (track.get("title") or "").strip()
+    artist = (track.get("artist") or "").split(",")[0].strip()
+    if not title or not artist:
+        return False
+    params = {"track_name": title, "artist_name": artist}
+    if track.get("album"):
+        params["album_name"] = track["album"]
+    if track.get("duration_ms"):
+        params["duration"] = str(int(track["duration_ms"] / 1000))
+    url = "https://lrclib.net/api/get?" + urllib.parse.urlencode(params)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "TrackDrop/0.1"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        lyrics = (data.get("syncedLyrics") or data.get("plainLyrics") or "").strip()
+        if not lyrics:
+            return False
+        lrc_path = os.path.splitext(audio_path)[0] + ".lrc"
+        with open(lrc_path, "w", encoding="utf-8") as f:
+            f.write(lyrics + "\n")
+        return True
+    except Exception:
+        return False
+
+
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
-                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE):
+                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
@@ -427,6 +453,8 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
         else:
             return "error", "", "Download finished but no audio file was written"
     embed_metadata_ffmpeg(final, track, audio_format, cover_path=cover_path if use_spotify_cover else None)
+    if save_lyrics:
+        fetch_and_save_lyrics(track, final)
     return "done", final, ""
 
 
@@ -491,7 +519,7 @@ def match_track(track):
 
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
-                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE):
+                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -501,7 +529,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         try:
             status, filename, error = download_track(
                 track, attempt, out_dir, audio_format, embed_art, force,
-                cover_path=cover_path, quality=quality, template=template,
+                cover_path=cover_path, quality=quality, template=template, save_lyrics=save_lyrics,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -538,7 +566,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
-                 template=DEFAULT_TEMPLATE, m3u8=False):
+                 template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -596,7 +624,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, quality, template,
+                    force, cover_path, quality, template, save_lyrics,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -660,6 +688,7 @@ def main():
     download.add_argument("--no-spotify-cover", action="store_true")
     download.add_argument("--force", action="store_true")
     download.add_argument("--m3u8", action="store_true")
+    download.add_argument("--lyrics", action="store_true")
 
     sub.add_parser("selftest")
 
@@ -671,7 +700,8 @@ def main():
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
-                         quality=args.quality, template=args.template, m3u8=args.m3u8)
+                         quality=args.quality, template=args.template, m3u8=args.m3u8,
+                         save_lyrics=args.lyrics)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:
