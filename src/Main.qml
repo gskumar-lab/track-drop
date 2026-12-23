@@ -276,6 +276,13 @@ ApplicationWindow {
                 }
 
                 ActionButton {
+                    id: helpButton
+                    objectName: "helpButton"
+                    text: qsTr("Help")
+                    onClicked: help.open()
+                }
+
+                ActionButton {
                     id: settingsButton
                     objectName: "settingsButton"
                     text: qsTr("Settings")
@@ -831,50 +838,98 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
-        width: 460
+        padding: 20
+        width: Math.min(500, win.width - 40)
+        height: Math.min(win.height - 40, helpCol.implicitHeight + 40)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
             radius: theme.radius
         }
 
-        ColumnLayout {
+        ScrollView {
             anchors.fill: parent
-            spacing: 8
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
-            Label {
-                text: qsTr("Shortcuts")
-                font.bold: true
-                font.pixelSize: 18
-            }
+            ColumnLayout {
+                id: helpCol
+                width: parent.width
+                spacing: 10
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
 
-            Repeater {
-                model: [
-                    { keys: "Ctrl+L", action: qsTr("Focus the Spotify link") },
-                    { keys: "Ctrl+Return", action: qsTr("Load the playlist") },
-                    { keys: "Ctrl+S", action: qsTr("Start downloading") },
-                    { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
-                    { keys: "Ctrl+E", action: qsTr("Open the output folder") },
-                    { keys: "Escape", action: qsTr("Cancel the current job") },
-                    { keys: "Ctrl+,", action: qsTr("Open settings") },
-                    { keys: "Ctrl++ / Ctrl+-", action: qsTr("Zoom in / out") },
-                    { keys: "Ctrl+0", action: qsTr("Reset zoom") },
-                    { keys: "F1 / Ctrl+?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Ctrl+Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 20
-                    Label {
-                        Layout.preferredWidth: 110
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
+                Label {
+                    text: qsTr("Formats & quality")
+                    font.bold: true
+                    font.pixelSize: 16
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 12
+                    color: win.subtleText
+                    text: qsTr("opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 12
+                    color: win.subtleText
+                    text: qsTr("m4a + Best — great balance for iPhone, macOS, and modern players")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 12
+                    color: win.subtleText
+                    text: qsTr("mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)")
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: theme.colors.selection
+                }
+
+                Label {
+                    text: qsTr("Shortcuts")
+                    font.bold: true
+                    font.pixelSize: 16
+                }
+
+                Repeater {
+                    model: [
+                        { keys: "Ctrl+L", action: qsTr("Focus the Spotify link") },
+                        { keys: "Ctrl+Return", action: qsTr("Load the playlist") },
+                        { keys: "Ctrl+S", action: qsTr("Start downloading") },
+                        { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
+                        { keys: "Ctrl+E", action: qsTr("Open the output folder") },
+                        { keys: "Escape", action: qsTr("Cancel the current job") },
+                        { keys: "Ctrl+,", action: qsTr("Open settings") },
+                        { keys: "Ctrl++ / Ctrl+-", action: qsTr("Zoom in / out") },
+                        { keys: "Ctrl+0", action: qsTr("Reset zoom") },
+                        { keys: "F1 / Ctrl+?", action: qsTr("Show or hide the shortcuts") },
+                        { keys: "Ctrl+Q", action: qsTr("Quit") }
+                    ]
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 16
+                        Label {
+                            Layout.preferredWidth: 120
+                            text: modelData.keys
+                            color: theme.accent
+                            font.bold: true
+                        }
+                        Label { Layout.fillWidth: true; text: modelData.action; wrapMode: Text.Wrap }
                     }
-                    Label { Layout.fillWidth: true; text: modelData.action; wrapMode: Text.Wrap }
                 }
             }
         }
