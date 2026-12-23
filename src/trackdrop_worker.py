@@ -7,11 +7,13 @@ yt-dlp go to stderr.
 """
 
 import argparse
+import base64
 import concurrent.futures
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -112,6 +114,9 @@ def parse_embed(html, embed_url):
         entries = [entity]
     entries = entries or []
 
+    release_date = ((entity.get("releaseDate") or {}).get("isoString") or "")[:10]
+    album_name = (entity.get("title") or entity.get("name") or "").strip() if entity_type == "album" else ""
+
     tracks = []
     for i, entry in enumerate(entries, 1):
         artist = (entry.get("subtitle") or "").replace("\xa0", " ").strip()
@@ -121,10 +126,13 @@ def parse_embed(html, embed_url):
                 for a in entry["artists"]
                 if isinstance(a, dict) and a.get("name")
             )
+        entry_date = ((entry.get("releaseDate") or {}).get("isoString") or "")[:10] or release_date
         tracks.append({
             "index": i,
             "title": (entry.get("title") or "").strip(),
             "artist": artist,
+            "album": album_name,
+            "date": entry_date,
             "duration_ms": int(entry.get("duration") or 0),
             "uri": entry.get("uri", ""),
             "preview": (entry.get("audioPreview") or {}).get("url", ""),
@@ -294,25 +302,43 @@ def fetch_cover_art(cover_url, tmp_dir):
         return None
 
 
-def embed_cover_ffmpeg(audio_path, cover_path):
+def vorbis_picture_block(cover_path):
+    with open(cover_path, "rb") as f:
+        img = f.read()
+    mime = b"image/jpeg"
+    header = struct.pack(">II", 3, len(mime)) + mime + struct.pack(">IIIIII", 0, 0, 0, 0, 0, len(img))
+    return base64.b64encode(header + img).decode("ascii")
+
+
+def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
     ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg or not cover_path or not os.path.exists(cover_path):
+    if not ffmpeg or not os.path.exists(audio_path):
         return False
     base, ext = os.path.splitext(audio_path)
-    tmp_out = f"{base}.cover{ext}"
+    tmp_out = f"{base}.tagged{ext}"
+    cmd = [ffmpeg, "-y", "-v", "error", "-i", audio_path]
+    attach_stream = bool(cover_path and os.path.exists(cover_path) and audio_format != "opus")
+    if attach_stream:
+        cmd += ["-i", cover_path, "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic"]
+    else:
+        cmd += ["-map", "0:a", "-c", "copy"]
+
+    if track.get("title"):
+        cmd += ["-metadata", f"title={track['title']}"]
+    if track.get("artist"):
+        cmd += ["-metadata", f"artist={track['artist']}"]
+    if track.get("index"):
+        cmd += ["-metadata", f"track={track['index']}"]
+    if track.get("album"):
+        cmd += ["-metadata", f"album={track['album']}"]
+    if track.get("date"):
+        cmd += ["-metadata", f"date={track['date']}"]
+    if audio_format == "opus" and cover_path and os.path.exists(cover_path):
+        cmd += ["-metadata", f"metadata_block_picture={vorbis_picture_block(cover_path)}"]
+
+    cmd.append(tmp_out)
     try:
-        result = subprocess.run(
-            [
-                ffmpeg, "-y", "-v", "error",
-                "-i", audio_path, "-i", cover_path,
-                "-map", "0:a", "-map", "1:v",
-                "-c", "copy", "-disposition:v", "attached_pic",
-                tmp_out,
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=30,
-        )
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
         if result.returncode == 0 and os.path.exists(tmp_out):
             os.replace(tmp_out, audio_path)
             return True
@@ -336,7 +362,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     ]
     if force:
         base_args.append("--force-overwrites")
-    use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3"))
+    use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3", "opus"))
     if embed_art and not use_spotify_cover:
         base_args += ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
 
@@ -385,8 +411,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             final = found[0]
         else:
             return "error", "", "Download finished but no audio file was written"
-    if use_spotify_cover:
-        embed_cover_ffmpeg(final, cover_path)
+    embed_metadata_ffmpeg(final, track, audio_format, cover_path=cover_path if use_spotify_cover else None)
     return "done", final, ""
 
 
