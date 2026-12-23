@@ -373,7 +373,7 @@ QString Backend::workerPath() {
     return path;
 }
 
-QString Backend::writeTracksFile() {
+QString Backend::writeTracksFile(const QVariantList &tracks) {
     delete m_tmp;
     m_tmp = new QTemporaryDir(QDir::tempPath() + QStringLiteral("/trackdrop-XXXXXX"));
     if (!m_tmp->isValid())
@@ -382,7 +382,7 @@ QString Backend::writeTracksFile() {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return {};
-    QJsonObject payload{{QStringLiteral("tracks"), QJsonArray::fromVariantList(m_tracks)}};
+    QJsonObject payload{{QStringLiteral("tracks"), QJsonArray::fromVariantList(tracks)}};
     if (!m_playlistTitle.isEmpty())
         payload.insert(QStringLiteral("title"), m_playlistTitle);
     if (!m_playlistType.isEmpty())
@@ -435,12 +435,48 @@ void Backend::fetchPlaylist() {
     startWorker(Mode::Fetch, {QStringLiteral("fetch"), m_playlistUrl});
 }
 
+void Backend::setTrackSelected(int index, bool selected) {
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        if (track.value(QStringLiteral("index")).toInt() == index) {
+            track.insert(QStringLiteral("selected"), selected);
+            m_tracks[i] = track;
+            emit tracksChanged();
+            return;
+        }
+    }
+}
+
+void Backend::selectAllTracks(bool selected) {
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        track.insert(QStringLiteral("selected"), selected);
+        m_tracks[i] = track;
+    }
+    emit tracksChanged();
+}
+
+void Backend::setTrackCustomUrl(int index, const QString &url) {
+    const QString cleaned = url.trimmed();
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        if (track.value(QStringLiteral("index")).toInt() == index) {
+            track.insert(QStringLiteral("customUrl"), cleaned);
+            m_tracks[i] = track;
+            emit tracksChanged();
+            return;
+        }
+    }
+}
+
 void Backend::downloadAll() {
     if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
         return;
+    QVariantList selectedTracks;
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {
         QVariantMap track = m_tracks[i].toMap();
-        track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+        const bool isSelected = track.value(QStringLiteral("selected"), true).toBool();
+        track.insert(QStringLiteral("status"), isSelected ? QStringLiteral("pending") : QStringLiteral("skipped"));
         track.insert(QStringLiteral("matchTitle"), QString());
         track.insert(QStringLiteral("matchChannel"), QString());
         track.insert(QStringLiteral("confidence"), QString());
@@ -448,19 +484,23 @@ void Backend::downloadAll() {
         track.insert(QStringLiteral("error"), QString());
         track.insert(QStringLiteral("progress"), 0);
         m_tracks[i] = track;
+        if (isSelected)
+            selectedTracks.append(track);
     }
     emit tracksChanged();
+    if (selectedTracks.isEmpty())
+        return;
 
-    const QString tracksFile = writeTracksFile();
+    const QString tracksFile = writeTracksFile(selectedTracks);
     if (tracksFile.isEmpty()) {
         setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
         return;
     }
     QDir().mkpath(m_outputDir);
     m_downloaded = m_failed = m_skipped = 0;
-    m_jobTotal = m_limit > 0
-                     ? std::min(m_limit, static_cast<int>(m_tracks.size()))
-                     : static_cast<int>(m_tracks.size());
+    m_jobTotal = (m_limit > 0 && m_linkType != QStringLiteral("track"))
+                     ? std::min(m_limit, static_cast<int>(selectedTracks.size()))
+                     : static_cast<int>(selectedTracks.size());
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
     QStringList args{QStringLiteral("download"),
@@ -473,6 +513,52 @@ void Backend::downloadAll() {
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
     if (m_limit > 0 && m_linkType != QStringLiteral("track"))
         args += {QStringLiteral("--limit"), QString::number(m_limit)};
+    if (!m_embedArt)
+        args += QStringLiteral("--no-art");
+    if (!m_useSpotifyCover)
+        args += QStringLiteral("--no-spotify-cover");
+    if (m_forceOverwrite)
+        args += QStringLiteral("--force");
+    if (m_exportPlaylist)
+        args += QStringLiteral("--m3u8");
+    startWorker(Mode::Download, args);
+}
+
+void Backend::retryFailed() {
+    if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
+        return;
+    QVariantList failedTracks;
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        if (track.value(QStringLiteral("status")).toString() != QStringLiteral("error"))
+            continue;
+        track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+        track.insert(QStringLiteral("error"), QString());
+        track.insert(QStringLiteral("progress"), 0);
+        m_tracks[i] = track;
+        failedTracks.append(track);
+    }
+    if (failedTracks.isEmpty())
+        return;
+    emit tracksChanged();
+
+    const QString tracksFile = writeTracksFile(failedTracks);
+    if (tracksFile.isEmpty()) {
+        setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
+        return;
+    }
+    m_downloaded = m_failed = m_skipped = 0;
+    m_jobTotal = static_cast<int>(failedTracks.size());
+    emit countsChanged();
+    setStatus(QStringLiteral("downloading"));
+    QStringList args{QStringLiteral("download"),
+                     QStringLiteral("--tracks"), tracksFile,
+                     QStringLiteral("--out"), m_outputDir,
+                     QStringLiteral("--format"), m_format,
+                     QStringLiteral("--quality"), m_quality,
+                     QStringLiteral("--template"), m_filenameTemplate,
+                     QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
+                     QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
     if (!m_embedArt)
         args += QStringLiteral("--no-art");
     if (!m_useSpotifyCover)
@@ -601,6 +687,8 @@ void Backend::handleFetchLine(const QJsonObject &object) {
             {QStringLiteral("confidence"), QString()},
             {QStringLiteral("file"), QString()},
             {QStringLiteral("error"), QString()},
+            {QStringLiteral("customUrl"), QString()},
+            {QStringLiteral("selected"), true},
             {QStringLiteral("progress"), 0},
         });
     }

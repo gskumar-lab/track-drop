@@ -330,8 +330,14 @@ ApplicationWindow {
                                     anchors.margins: 6
                                     spacing: 8
 
+                                    CheckBox {
+                                        checked: modelData.selected !== false
+                                        enabled: !backend.busy
+                                        onToggled: backend.setTrackSelected(modelData.index, checked)
+                                    }
+
                                     Label {
-                                        Layout.preferredWidth: 28
+                                        Layout.preferredWidth: 24
                                         horizontalAlignment: Text.AlignRight
                                         text: (index + 1) + "."
                                         color: theme.colors.muted || theme.foreground
@@ -350,13 +356,34 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             text: modelData.error ||
-                                                  (modelData.matchTitle && modelData.status !== "pending"
-                                                   ? qsTr("Matched: %1 · %2").arg(modelData.matchTitle).arg(modelData.matchChannel)
-                                                   : (modelData.artist || ""))
+                                                  (modelData.customUrl
+                                                   ? modelData.customUrl
+                                                   : (modelData.matchTitle && modelData.status !== "pending"
+                                                      ? qsTr("Matched: %1 · %2").arg(modelData.matchTitle).arg(modelData.matchChannel)
+                                                      : (modelData.artist || "")))
                                             color: modelData.error ? (theme.colors.red || theme.foreground)
-                                                                   : (theme.colors.muted || theme.foreground)
+                                                                   : (modelData.confidence === "low"
+                                                                      ? (theme.colors.yellow || theme.foreground)
+                                                                      : (theme.colors.muted || theme.foreground))
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
+                                        }
+                                        MouseArea {
+                                            Layout.fillWidth: true
+                                            height: 0
+                                        }
+                                    }
+
+                                    ActionButton {
+                                        visible: !backend.busy
+                                        implicitWidth: 44
+                                        implicitHeight: 28
+                                        text: "URL"
+                                        onClicked: {
+                                            overridePopup.trackIndex = modelData.index
+                                            overridePopup.trackTitle = modelData.title || ""
+                                            overrideField.text = modelData.customUrl || ""
+                                            overridePopup.open()
                                         }
                                     }
 
@@ -491,6 +518,14 @@ ApplicationWindow {
                         }
 
                         Item { Layout.fillWidth: true }
+
+                        ActionButton {
+                            id: retryButton
+                            objectName: "retryButton"
+                            text: qsTr("Retry failed")
+                            visible: !backend.busy && backend.failedCount > 0 && backend.ready
+                            onClicked: backend.retryFailed()
+                        }
 
                         Button {
                             id: downloadButton
@@ -826,6 +861,67 @@ ApplicationWindow {
                     text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
                     enabled: !backend.ready && !backend.installingDeps
                     onClicked: backend.installDependencies()
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: overridePopup
+        objectName: "overridePopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        width: 460
+        property int trackIndex: 0
+        property string trackTitle: ""
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Custom YouTube URL")
+                font.bold: true
+                font.pixelSize: 16
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: overridePopup.trackTitle
+                color: theme.colors.muted || theme.foreground
+                elide: Text.ElideRight
+            }
+
+            TextField {
+                id: overrideField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Paste a YouTube link to override automatic matching")
+                selectByMouse: true
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Cancel")
+                    onClicked: overridePopup.close()
+                }
+                ActionButton {
+                    text: qsTr("Save")
+                    onClicked: {
+                        backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
+                        overridePopup.close()
+                    }
                 }
             }
         }

@@ -451,6 +451,34 @@ def ranked_matches(track, candidates):
 def match_track(track):
     index = track["index"]
     emit({"type": "track", "index": index, "status": "searching"})
+    custom_url = (track.get("customUrl") or "").strip()
+    if custom_url:
+        try:
+            candidates = fetch_candidate_metadata([custom_url])
+            if candidates:
+                c = candidates[0]
+                return track, [{
+                    "id": c.get("id", ""),
+                    "title": c.get("title", track.get("title", "")),
+                    "channel": c.get("channel", ""),
+                    "duration": c.get("duration") or 0,
+                    "url": custom_url,
+                    "score": 100.0,
+                    "diff": 0.0,
+                    "confidence": "good",
+                }], ""
+        except Exception:
+            pass
+        return track, [{
+            "id": "",
+            "title": track.get("title", ""),
+            "channel": "Custom URL",
+            "duration": 0,
+            "url": custom_url,
+            "score": 100.0,
+            "diff": 0.0,
+            "confidence": "good",
+        }], ""
     try:
         query, urls = candidate_urls(track)
         candidates = fetch_candidate_metadata(urls)

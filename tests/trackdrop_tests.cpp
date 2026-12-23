@@ -341,6 +341,18 @@ private slots:
         QVERIFY(seenAgain.open(QIODevice::ReadOnly));
         const QJsonArray sentAgain = QJsonDocument::fromJson(seenAgain.readAll()).object().value("tracks").toArray();
         QCOMPARE(sentAgain[0].toObject().value("status").toString(), QString("pending"));
+
+        // Unselecting track 2 and setting a custom URL on track 1 only sends track 1 with customUrl.
+        backend.setTrackSelected(2, false);
+        backend.setTrackCustomUrl(1, "https://www.youtube.com/watch?v=custom123");
+        QVERIFY(QFile::remove(dir.filePath("tracks_seen.json")));
+        backend.downloadAll();
+        QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QFile seenFiltered(dir.filePath("tracks_seen.json"));
+        QVERIFY(seenFiltered.open(QIODevice::ReadOnly));
+        const QJsonArray sentFiltered = QJsonDocument::fromJson(seenFiltered.readAll()).object().value("tracks").toArray();
+        QCOMPARE(sentFiltered.size(), 1);
+        QCOMPARE(sentFiltered[0].toObject().value("customUrl").toString(), QString("https://www.youtube.com/watch?v=custom123"));
     }
 
     void backendDownloadsAndReportsProgress() {
