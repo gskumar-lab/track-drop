@@ -668,6 +668,10 @@ ApplicationWindow {
                                     enabled: !backend.busy
                                     model: ["m4a", "mp3", "opus"]
                                     currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
+                                    onActivated: function(index) {
+                                        if (index >= 0)
+                                            backend.format = model[index]
+                                    }
                                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
                                     Material.roundedScale: theme.radius
                                 }
@@ -681,6 +685,10 @@ ApplicationWindow {
                                     model: [qsTr("Best"), "320k", "192k", "128k"]
                                     readonly property var values: ["0", "320K", "192K", "128K"]
                                     currentIndex: Math.max(0, values.indexOf(backend.quality))
+                                    onActivated: function(index) {
+                                        if (index >= 0)
+                                            backend.quality = values[index]
+                                    }
                                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
                                     Material.roundedScale: theme.radius
                                     ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")

@@ -616,6 +616,28 @@ def fetch_and_save_lyrics(track, audio_path):
         return False
 
 
+def convert_audio_ffmpeg(src_path, dst_path, audio_format, quality="0"):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not os.path.exists(src_path):
+        return False
+    codec_map = {
+        "m4a": ["-c:a", "aac"],
+        "mp3": ["-c:a", "libmp3lame"],
+        "opus": ["-c:a", "libopus"],
+    }
+    cmd = [ffmpeg, "-y", "-v", "error", "-i", src_path, "-vn", *codec_map.get(audio_format, [])]
+    if quality and quality != "0":
+        cmd += ["-b:a", quality]
+    else:
+        cmd += ["-q:a", "0"]
+    cmd.append(dst_path)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        return res.returncode == 0 and os.path.exists(dst_path)
+    except Exception:
+        return False
+
+
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
@@ -628,6 +650,9 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
         "-x", "--audio-format", audio_format, "--audio-quality", quality or "0",
         "--add-metadata", "--newline",
     ]
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        base_args += ["--ffmpeg-location", ffmpeg]
     if force:
         base_args.append("--force-overwrites")
     use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3", "opus"))
@@ -676,7 +701,14 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             if name.startswith(stem + ".") and not name.endswith(ignored)
         ]
         if found:
-            final = found[0]
+            src = found[0]
+            if convert_audio_ffmpeg(src, final, audio_format, quality):
+                try:
+                    os.remove(src)
+                except OSError:
+                    pass
+            else:
+                return "error", "", f"Could not convert audio to {audio_format}"
         else:
             return "error", "", "Download finished but no audio file was written"
     embed_metadata_ffmpeg(final, track, audio_format, cover_path=cover_path if use_spotify_cover else None)
