@@ -171,6 +171,11 @@ ApplicationWindow {
             if (idx >= 0 && templateBox.currentIndex !== idx)
                 templateBox.currentIndex = idx
         }
+        function onRateLimitChanged() {
+            const idx = rateLimitBox.values.indexOf(backend.rateLimit)
+            if (idx >= 0 && rateLimitBox.currentIndex !== idx)
+                rateLimitBox.currentIndex = idx
+        }
         function onExportPlaylistChanged() {
             if (m3u8Switch.checked !== backend.exportPlaylist)
                 m3u8Switch.checked = backend.exportPlaylist
@@ -1059,6 +1064,29 @@ ApplicationWindow {
                     model: ["{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
                     currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
+                    Material.roundedScale: theme.radius
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Download speed limit")
+                }
+                ComboBox {
+                    id: rateLimitBox
+                    objectName: "rateLimitBox"
+                    enabled: !backend.busy
+                    Layout.preferredWidth: 140
+                    model: [qsTr("Unlimited"), "5M", "2M", "1M", "500K"]
+                    readonly property var values: ["", "5M", "2M", "1M", "500K"]
+                    currentIndex: Math.max(0, values.indexOf(backend.rateLimit))
+                    onActivated: function(index) {
+                        if (index >= 0)
+                            backend.rateLimit = values[index]
+                    }
+                    onCurrentIndexChanged: if (currentIndex >= 0 && backend.rateLimit !== values[currentIndex]) backend.rateLimit = values[currentIndex]
                     Material.roundedScale: theme.radius
                 }
             }

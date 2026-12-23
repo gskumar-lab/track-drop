@@ -319,6 +319,19 @@ void Backend::setFilenameTemplate(const QString &tmpl) {
     emit filenameTemplateChanged();
 }
 
+void Backend::setRateLimit(const QString &rate) {
+    const QString cleaned = rate.trimmed().toUpper();
+    if (!cleaned.isEmpty() && cleaned != QStringLiteral("5M")
+        && cleaned != QStringLiteral("2M") && cleaned != QStringLiteral("1M")
+        && cleaned != QStringLiteral("500K"))
+        return;
+    if (m_rateLimit == cleaned)
+        return;
+    m_rateLimit = cleaned;
+    saveSettings();
+    emit rateLimitChanged();
+}
+
 void Backend::setExportPlaylist(bool enabled) {
     if (m_exportPlaylist == enabled)
         return;
@@ -422,6 +435,10 @@ void Backend::loadSettings() {
     const QString tmpl = settings.value(QStringLiteral("filenameTemplate")).toString().trimmed();
     if (!tmpl.isEmpty())
         m_filenameTemplate = tmpl;
+    const QString rate = settings.value(QStringLiteral("rateLimit")).toString().trimmed().toUpper();
+    if (rate == QStringLiteral("5M") || rate == QStringLiteral("2M")
+        || rate == QStringLiteral("1M") || rate == QStringLiteral("500K"))
+        m_rateLimit = rate;
     m_matchJobs = std::clamp(settings.value(QStringLiteral("matchJobs"), m_matchJobs).toInt(), 1, 16);
     m_downloadJobs = std::clamp(settings.value(QStringLiteral("downloadJobs"), m_downloadJobs).toInt(), 1, 16);
     m_embedArt = settings.value(QStringLiteral("embedArt"), m_embedArt).toBool();
@@ -442,6 +459,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("format"), m_format);
     settings.setValue(QStringLiteral("quality"), m_quality);
     settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
+    settings.setValue(QStringLiteral("rateLimit"), m_rateLimit);
     settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
     settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
     settings.setValue(QStringLiteral("embedArt"), m_embedArt);
@@ -664,6 +682,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (!m_rateLimit.isEmpty())
+        args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
 }
 
@@ -712,6 +732,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (!m_rateLimit.isEmpty())
+        args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
 }
 

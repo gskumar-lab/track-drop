@@ -639,7 +639,8 @@ def convert_audio_ffmpeg(src_path, dst_path, audio_format, quality="0"):
 
 
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
-                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
+                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
+                   limit_rate=""):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
@@ -650,6 +651,8 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
         "-x", "--audio-format", audio_format, "--audio-quality", quality or "0",
         "--add-metadata", "--newline",
     ]
+    if limit_rate:
+        base_args += ["--limit-rate", limit_rate]
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
         base_args += ["--ffmpeg-location", ffmpeg]
@@ -778,7 +781,8 @@ def match_track(track):
 
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
-                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
+                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
+                           limit_rate=""):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -788,7 +792,8 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         try:
             status, filename, error = download_track(
                 track, attempt, out_dir, audio_format, embed_art, force,
-                cover_path=cover_path, quality=quality, template=template, save_lyrics=save_lyrics,
+                cover_path=cover_path, quality=quality, template=template,
+                save_lyrics=save_lyrics, limit_rate=limit_rate,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -825,7 +830,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
-                 template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False):
+                 template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate=""):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -883,7 +888,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, quality, template, save_lyrics,
+                    force, cover_path, quality, template, save_lyrics, limit_rate,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -950,6 +955,7 @@ def main():
                           choices=("0", "320K", "192K", "128K"))
     download.add_argument("--template", default=DEFAULT_TEMPLATE)
     download.add_argument("--limit", type=int, default=0)
+    download.add_argument("--limit-rate", default="")
     download.add_argument("--jobs", type=int, default=4)
     download.add_argument("--match-jobs", type=int, default=None)
     download.add_argument("--no-art", action="store_true")
@@ -969,7 +975,7 @@ def main():
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
                          quality=args.quality, template=args.template, m3u8=args.m3u8,
-                         save_lyrics=args.lyrics)
+                         save_lyrics=args.lyrics, limit_rate=args.limit_rate)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

@@ -22,6 +22,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate WRITE setFilenameTemplate NOTIFY filenameTemplateChanged)
+    Q_PROPERTY(QString rateLimit READ rateLimit WRITE setRateLimit NOTIFY rateLimitChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
     Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
@@ -64,6 +65,8 @@ public:
     void setQuality(const QString &quality);
     QString filenameTemplate() const { return m_filenameTemplate; }
     void setFilenameTemplate(const QString &tmpl);
+    QString rateLimit() const { return m_rateLimit; }
+    void setRateLimit(const QString &rate);
     bool exportPlaylist() const { return m_exportPlaylist; }
     void setExportPlaylist(bool enabled);
     bool saveLyrics() const { return m_saveLyrics; }
@@ -129,6 +132,7 @@ signals:
     void formatChanged();
     void qualityChanged();
     void filenameTemplateChanged();
+    void rateLimitChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
     void zoomFactorChanged();
@@ -176,6 +180,7 @@ private:
     QString m_format = "m4a";
     QString m_quality = "0";
     QString m_filenameTemplate = "{index} - {artist} - {title}";
+    QString m_rateLimit;
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;
     double m_zoomFactor = 1.0;

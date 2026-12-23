@@ -368,6 +368,7 @@ private slots:
         backend.setUseSpotifyCover(false);
         backend.setForceOverwrite(true);
         backend.setSaveLyrics(true);
+        backend.setRateLimit("2M");
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         QCOMPARE(backend.linkType(), QString("playlist"));
         backend.fetchPlaylist();
@@ -391,6 +392,7 @@ private slots:
         QVERIFY(args.contains("--no-spotify-cover"));
         QVERIFY(args.contains("--force"));
         QVERIFY(args.contains("--lyrics"));
+        QVERIFY(args.contains("--limit-rate 2M"));
         QVERIFY(args.contains("--out " + dir.path()));
     }
 
