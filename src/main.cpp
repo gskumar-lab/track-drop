@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <spotify-url>            Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print playlist metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--limit N] [--jobs N] [--match-jobs N] [--no-spotify-cover]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus|flac|ogg] [--quality 0|320K|192K|128K] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -106,22 +106,30 @@ int runCli(const QStringList &args) {
         return runProcess(python, {QStringLiteral("-u"), script, QStringLiteral("fetch"), url});
     }
 
-    QString url, outDir, format, limit, jobs, matchJobs;
+    QString url, outDir, format, quality, limit, jobs, matchJobs;
+    bool noArt = false;
     bool noSpotifyCover = false;
+    bool force = false;
     for (int i = 1; i < args.size(); ++i) {
         const QString &arg = args[i];
         if (arg == QStringLiteral("--out") && i + 1 < args.size()) {
             outDir = args[++i];
         } else if (arg == QStringLiteral("--format") && i + 1 < args.size()) {
             format = args[++i];
+        } else if (arg == QStringLiteral("--quality") && i + 1 < args.size()) {
+            quality = args[++i];
         } else if (arg == QStringLiteral("--limit") && i + 1 < args.size()) {
             limit = args[++i];
         } else if (arg == QStringLiteral("--jobs") && i + 1 < args.size()) {
             jobs = args[++i];
         } else if (arg == QStringLiteral("--match-jobs") && i + 1 < args.size()) {
             matchJobs = args[++i];
+        } else if (arg == QStringLiteral("--no-art")) {
+            noArt = true;
         } else if (arg == QStringLiteral("--no-spotify-cover")) {
             noSpotifyCover = true;
+        } else if (arg == QStringLiteral("--force")) {
+            force = true;
         } else if (arg.startsWith(QLatin1Char('-'))) {
             fprintf(stderr, "trackdrop: unknown or incomplete option '%s'\n", qPrintable(arg));
             return 1;
@@ -137,9 +145,17 @@ int runCli(const QStringList &args) {
         return 1;
     }
     if (!format.isEmpty() && format != QStringLiteral("m4a")
-        && format != QStringLiteral("mp3") && format != QStringLiteral("opus")) {
-        fprintf(stderr, "trackdrop: invalid format '%s' (expected m4a, mp3, or opus)\n",
+        && format != QStringLiteral("mp3") && format != QStringLiteral("opus")
+        && format != QStringLiteral("flac") && format != QStringLiteral("ogg")) {
+        fprintf(stderr, "trackdrop: invalid format '%s' (expected m4a, mp3, opus, flac, or ogg)\n",
                 qPrintable(format));
+        return 1;
+    }
+    if (!quality.isEmpty() && quality != QStringLiteral("0")
+        && quality != QStringLiteral("320K") && quality != QStringLiteral("192K")
+        && quality != QStringLiteral("128K")) {
+        fprintf(stderr, "trackdrop: invalid quality '%s' (expected 0, 320K, 192K, or 128K)\n",
+                qPrintable(quality));
         return 1;
     }
     if (!limit.isEmpty()) {
@@ -199,14 +215,20 @@ int runCli(const QStringList &args) {
                              QStringLiteral("--out"), outDir};
     if (!format.isEmpty())
         downloadArgs += {QStringLiteral("--format"), format};
+    if (!quality.isEmpty())
+        downloadArgs += {QStringLiteral("--quality"), quality};
     if (!limit.isEmpty())
         downloadArgs += {QStringLiteral("--limit"), limit};
     if (!jobs.isEmpty())
         downloadArgs += {QStringLiteral("--jobs"), jobs};
     if (!matchJobs.isEmpty())
         downloadArgs += {QStringLiteral("--match-jobs"), matchJobs};
+    if (noArt)
+        downloadArgs += QStringLiteral("--no-art");
     if (noSpotifyCover)
         downloadArgs += QStringLiteral("--no-spotify-cover");
+    if (force)
+        downloadArgs += QStringLiteral("--force");
     return runProcess(python, downloadArgs);
 }
 

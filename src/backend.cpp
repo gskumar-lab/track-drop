@@ -255,12 +255,23 @@ void Backend::setOutputDir(const QString &dir) {
 
 void Backend::setFormat(const QString &format) {
     if (format != QStringLiteral("m4a") && format != QStringLiteral("mp3")
-        && format != QStringLiteral("opus"))
+        && format != QStringLiteral("opus") && format != QStringLiteral("flac")
+        && format != QStringLiteral("ogg"))
         return;
     if (m_format == format)
         return;
     m_format = format;
     emit formatChanged();
+}
+
+void Backend::setQuality(const QString &quality) {
+    if (quality != QStringLiteral("0") && quality != QStringLiteral("320K")
+        && quality != QStringLiteral("192K") && quality != QStringLiteral("128K"))
+        return;
+    if (m_quality == quality)
+        return;
+    m_quality = quality;
+    emit qualityChanged();
 }
 
 void Backend::setLimit(int limit) {
@@ -287,11 +298,25 @@ void Backend::setDownloadJobs(int jobs) {
     emit downloadJobsChanged();
 }
 
+void Backend::setEmbedArt(bool enabled) {
+    if (m_embedArt == enabled)
+        return;
+    m_embedArt = enabled;
+    emit embedArtChanged();
+}
+
 void Backend::setUseSpotifyCover(bool enabled) {
     if (m_useSpotifyCover == enabled)
         return;
     m_useSpotifyCover = enabled;
     emit useSpotifyCoverChanged();
+}
+
+void Backend::setForceOverwrite(bool enabled) {
+    if (m_forceOverwrite == enabled)
+        return;
+    m_forceOverwrite = enabled;
+    emit forceOverwriteChanged();
 }
 
 void Backend::setStatus(const QString &code, const QString &detail) {
@@ -427,12 +452,17 @@ void Backend::downloadAll() {
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
                      QStringLiteral("--format"), m_format,
+                     QStringLiteral("--quality"), m_quality,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
     if (m_limit > 0 && m_linkType != QStringLiteral("track"))
         args += {QStringLiteral("--limit"), QString::number(m_limit)};
+    if (!m_embedArt)
+        args += QStringLiteral("--no-art");
     if (!m_useSpotifyCover)
         args += QStringLiteral("--no-spotify-cover");
+    if (m_forceOverwrite)
+        args += QStringLiteral("--force");
     startWorker(Mode::Download, args);
 }
 

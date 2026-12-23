@@ -19,10 +19,13 @@ class Backend : public QObject {
     Q_PROPERTY(QString playlistUrl READ playlistUrl WRITE setPlaylistUrl NOTIFY playlistUrlChanged)
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY outputDirChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
+    Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(int limit READ limit WRITE setLimit NOTIFY limitChanged)
     Q_PROPERTY(int matchJobs READ matchJobs WRITE setMatchJobs NOTIFY matchJobsChanged)
     Q_PROPERTY(int downloadJobs READ downloadJobs WRITE setDownloadJobs NOTIFY downloadJobsChanged)
+    Q_PROPERTY(bool embedArt READ embedArt WRITE setEmbedArt NOTIFY embedArtChanged)
     Q_PROPERTY(bool useSpotifyCover READ useSpotifyCover WRITE setUseSpotifyCover NOTIFY useSpotifyCoverChanged)
+    Q_PROPERTY(bool forceOverwrite READ forceOverwrite WRITE setForceOverwrite NOTIFY forceOverwriteChanged)
     Q_PROPERTY(QString linkType READ linkType NOTIFY linkTypeChanged)
     Q_PROPERTY(QString playlistTitle READ playlistTitle NOTIFY playlistChanged)
     Q_PROPERTY(QString playlistSubtitle READ playlistSubtitle NOTIFY playlistChanged)
@@ -51,14 +54,20 @@ public:
     void setOutputDir(const QString &dir);
     QString format() const { return m_format; }
     void setFormat(const QString &format);
+    QString quality() const { return m_quality; }
+    void setQuality(const QString &quality);
     int limit() const { return m_limit; }
     void setLimit(int limit);
     int matchJobs() const { return m_matchJobs; }
     void setMatchJobs(int jobs);
     int downloadJobs() const { return m_downloadJobs; }
     void setDownloadJobs(int jobs);
+    bool embedArt() const { return m_embedArt; }
+    void setEmbedArt(bool enabled);
     bool useSpotifyCover() const { return m_useSpotifyCover; }
     void setUseSpotifyCover(bool enabled);
+    bool forceOverwrite() const { return m_forceOverwrite; }
+    void setForceOverwrite(bool enabled);
     QString linkType() const { return m_linkType; }
     QString playlistTitle() const { return m_playlistTitle; }
     QString playlistSubtitle() const { return m_playlistSubtitle; }
@@ -97,10 +106,13 @@ signals:
     void playlistUrlChanged();
     void outputDirChanged();
     void formatChanged();
+    void qualityChanged();
     void limitChanged();
     void matchJobsChanged();
     void downloadJobsChanged();
+    void embedArtChanged();
     void useSpotifyCoverChanged();
+    void forceOverwriteChanged();
     void linkTypeChanged();
     void playlistChanged();
     void tracksChanged();
@@ -134,10 +146,13 @@ private:
     QString m_playlistUrl;
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QString m_format = "m4a";
+    QString m_quality = "0";
     int m_limit = 0;
     int m_matchJobs = 4;
     int m_downloadJobs = 4;
+    bool m_embedArt = true;
     bool m_useSpotifyCover = true;
+    bool m_forceOverwrite = false;
     QString m_linkType;
     QString m_playlistTitle;
     QString m_playlistSubtitle;

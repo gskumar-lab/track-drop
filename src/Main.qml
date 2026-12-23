@@ -131,9 +131,14 @@ ApplicationWindow {
                 dirField.text = backend.outputDir
         }
         function onFormatChanged() {
-            const idx = ["m4a", "mp3", "opus"].indexOf(backend.format)
+            const idx = ["m4a", "mp3", "opus", "flac", "ogg"].indexOf(backend.format)
             if (idx >= 0 && formatBox.currentIndex !== idx)
                 formatBox.currentIndex = idx
+        }
+        function onQualityChanged() {
+            const idx = ["0", "320K", "192K", "128K"].indexOf(backend.quality)
+            if (idx >= 0 && qualityBox.currentIndex !== idx)
+                qualityBox.currentIndex = idx
         }
         function onLimitChanged() {
             if (limitBox.value !== backend.limit)
@@ -147,9 +152,17 @@ ApplicationWindow {
             if (downloadJobsBox.value !== backend.downloadJobs)
                 downloadJobsBox.value = backend.downloadJobs
         }
+        function onEmbedArtChanged() {
+            if (artSwitch.checked !== backend.embedArt)
+                artSwitch.checked = backend.embedArt
+        }
         function onUseSpotifyCoverChanged() {
             if (coverSwitch.checked !== backend.useSpotifyCover)
                 coverSwitch.checked = backend.useSpotifyCover
+        }
+        function onForceOverwriteChanged() {
+            if (forceSwitch.checked !== backend.forceOverwrite)
+                forceSwitch.checked = backend.forceOverwrite
         }
     }
 
@@ -436,9 +449,21 @@ ApplicationWindow {
                             id: formatBox
                             objectName: "formatBox"
                             enabled: !backend.busy
-                            model: ["m4a", "mp3", "opus"]
-                            currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
+                            model: ["m4a", "mp3", "opus", "flac", "ogg"]
+                            currentIndex: Math.max(0, ["m4a", "mp3", "opus", "flac", "ogg"].indexOf(backend.format))
                             onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
+                            Material.roundedScale: theme.radius
+                        }
+
+                        Label { text: qsTr("Quality") }
+                        ComboBox {
+                            id: qualityBox
+                            objectName: "qualityBox"
+                            enabled: !backend.busy
+                            model: [qsTr("Best"), "320k", "192k", "128k"]
+                            readonly property var values: ["0", "320K", "192K", "128K"]
+                            currentIndex: Math.max(0, values.indexOf(backend.quality))
+                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
                             Material.roundedScale: theme.radius
                         }
 
@@ -685,13 +710,33 @@ ApplicationWindow {
             }
 
             Switch {
+                id: artSwitch
+                objectName: "artSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Embed cover art")
+                checked: backend.embedArt
+                onToggled: if (backend.embedArt !== checked) backend.embedArt = checked
+            }
+
+            Switch {
                 id: coverSwitch
                 objectName: "coverSwitch"
                 Layout.fillWidth: true
-                enabled: !backend.busy
+                enabled: !backend.busy && backend.embedArt
                 text: qsTr("Use Spotify cover art")
                 checked: backend.useSpotifyCover
                 onToggled: if (backend.useSpotifyCover !== checked) backend.useSpotifyCover = checked
+            }
+
+            Switch {
+                id: forceSwitch
+                objectName: "forceSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Overwrite existing files")
+                checked: backend.forceOverwrite
+                onToggled: if (backend.forceOverwrite !== checked) backend.forceOverwrite = checked
             }
 
             Rectangle {

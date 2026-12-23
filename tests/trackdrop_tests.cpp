@@ -343,11 +343,14 @@ private slots:
         QVERIFY(QFile::copy(m_fixtures + "/fake_worker.py", script));
         Backend backend(script);
         backend.setOutputDir(dir.path());
-        backend.setFormat("mp3");
+        backend.setFormat("flac");
+        backend.setQuality("320K");
         backend.setLimit(1);
         backend.setMatchJobs(6);
         backend.setDownloadJobs(2);
+        backend.setEmbedArt(false);
         backend.setUseSpotifyCover(false);
+        backend.setForceOverwrite(true);
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         QCOMPARE(backend.linkType(), QString("playlist"));
         backend.fetchPlaylist();
@@ -363,11 +366,14 @@ private slots:
         QFile argsFile(dir.path() + "/args.txt");
         QVERIFY2(argsFile.open(QIODevice::ReadOnly), qPrintable(argsFile.errorString() + " in " + dir.path()));
         const QString args = QString::fromUtf8(argsFile.readAll());
-        QVERIFY2(args.contains("--format mp3"), qPrintable(args));
+        QVERIFY2(args.contains("--format flac"), qPrintable(args));
+        QVERIFY(args.contains("--quality 320K"));
         QVERIFY(args.contains("--limit 1"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));
+        QVERIFY(args.contains("--no-art"));
         QVERIFY(args.contains("--no-spotify-cover"));
+        QVERIFY(args.contains("--force"));
         QVERIFY(args.contains("--out " + dir.path()));
     }
 
