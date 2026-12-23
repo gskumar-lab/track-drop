@@ -19,7 +19,6 @@ class Backend : public QObject {
     Q_PROPERTY(QString playlistUrl READ playlistUrl WRITE setPlaylistUrl NOTIFY playlistUrlChanged)
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY outputDirChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
-    Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate WRITE setFilenameTemplate NOTIFY filenameTemplateChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
@@ -60,8 +59,6 @@ public:
     void setOutputDir(const QString &dir);
     QString format() const { return m_format; }
     void setFormat(const QString &format);
-    QString quality() const { return m_quality; }
-    void setQuality(const QString &quality);
     QString filenameTemplate() const { return m_filenameTemplate; }
     void setFilenameTemplate(const QString &tmpl);
     bool exportPlaylist() const { return m_exportPlaylist; }
@@ -128,7 +125,6 @@ signals:
     void playlistUrlChanged();
     void outputDirChanged();
     void formatChanged();
-    void qualityChanged();
     void filenameTemplateChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
@@ -176,7 +172,6 @@ private:
     QString m_playlistUrl;
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QString m_format = "m4a";
-    QString m_quality = "0";
     QString m_filenameTemplate = "{index} - {artist} - {title}";
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;

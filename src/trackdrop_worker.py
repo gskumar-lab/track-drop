@@ -491,8 +491,8 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
     base, ext = os.path.splitext(audio_path)
     tmp_out = f"{base}.tagged{ext}"
     cmd = [ffmpeg, "-y", "-v", "error", "-i", audio_path]
-    vorbis_comment_art = audio_format in ("opus", "ogg")
-    attach_stream = bool(cover_path and os.path.exists(cover_path) and not vorbis_comment_art)
+    is_opus = audio_format == "opus"
+    attach_stream = bool(cover_path and os.path.exists(cover_path) and not is_opus)
     if attach_stream:
         cmd += ["-i", cover_path, "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v", "attached_pic"]
     else:
@@ -508,7 +508,7 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
         cmd += ["-metadata", f"album={track['album']}"]
     if track.get("date"):
         cmd += ["-metadata", f"date={track['date']}"]
-    if vorbis_comment_art and cover_path and os.path.exists(cover_path):
+    if is_opus and cover_path and os.path.exists(cover_path):
         cmd += ["-metadata", f"metadata_block_picture={vorbis_picture_block(cover_path)}"]
 
     cmd.append(tmp_out)
@@ -551,22 +551,20 @@ def fetch_and_save_lyrics(track, audio_path):
 
 
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
-                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
+                   cover_path=None, template=DEFAULT_TEMPLATE, save_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
 
-    ytdlp_format = "vorbis" if audio_format == "ogg" else audio_format
-    effective_quality = "0" if audio_format == "flac" else (quality or "0")
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
     base_args = [
         "--retries", "2", "--fragment-retries", "2",
-        "-x", "--audio-format", ytdlp_format, "--audio-quality", effective_quality,
+        "-x", "--audio-format", audio_format, "--audio-quality", "0",
         "--add-metadata", "--newline",
     ]
     if force:
         base_args.append("--force-overwrites")
-    use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3", "opus", "flac", "ogg"))
+    use_spotify_cover = bool(embed_art and cover_path and audio_format in ("m4a", "mp3", "opus"))
     if embed_art and not use_spotify_cover:
         base_args += ["--embed-thumbnail", "--convert-thumbnails", "jpg"]
 
@@ -682,7 +680,7 @@ def match_track(track):
 
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
-                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
+                           cover_path=None, template=DEFAULT_TEMPLATE, save_lyrics=False):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -692,7 +690,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         try:
             status, filename, error = download_track(
                 track, attempt, out_dir, audio_format, embed_art, force,
-                cover_path=cover_path, quality=quality, template=template, save_lyrics=save_lyrics,
+                cover_path=cover_path, template=template, save_lyrics=save_lyrics,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -728,7 +726,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
-                 jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
+                 jobs=4, match_jobs=None, use_spotify_cover=True,
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
@@ -787,7 +785,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, quality, template, save_lyrics,
+                    force, cover_path, template, save_lyrics,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -849,9 +847,7 @@ def main():
     download = sub.add_parser("download")
     download.add_argument("--tracks", required=True)
     download.add_argument("--out", required=True)
-    download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus", "flac", "ogg"))
-    download.add_argument("--quality", default="0", type=lambda s: s if s == "0" else s.upper(),
-                          choices=("0", "320K", "192K", "128K"))
+    download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus"))
     download.add_argument("--template", default=DEFAULT_TEMPLATE)
     download.add_argument("--limit", type=int, default=0)
     download.add_argument("--jobs", type=int, default=4)
@@ -872,7 +868,7 @@ def main():
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
-                         quality=args.quality, template=args.template, m3u8=args.m3u8,
+                         template=args.template, m3u8=args.m3u8,
                          save_lyrics=args.lyrics)
         elif args.command == "selftest":
             selftest()

@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <spotify-url>            Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print playlist metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus|flac|ogg] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--template STR] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -106,7 +106,7 @@ int runCli(const QStringList &args) {
         return runProcess(python, {QStringLiteral("-u"), script, QStringLiteral("fetch"), url});
     }
 
-    QString url, outDir, format, quality, tmpl, limit, jobs, matchJobs;
+    QString url, outDir, format, tmpl, limit, jobs, matchJobs;
     bool noArt = false;
     bool noSpotifyCover = false;
     bool force = false;
@@ -118,8 +118,6 @@ int runCli(const QStringList &args) {
             outDir = args[++i];
         } else if (arg == QStringLiteral("--format") && i + 1 < args.size()) {
             format = args[++i];
-        } else if (arg == QStringLiteral("--quality") && i + 1 < args.size()) {
-            quality = args[++i];
         } else if (arg == QStringLiteral("--template") && i + 1 < args.size()) {
             tmpl = args[++i];
         } else if (arg == QStringLiteral("--limit") && i + 1 < args.size()) {
@@ -153,21 +151,10 @@ int runCli(const QStringList &args) {
         return 1;
     }
     if (!format.isEmpty() && format != QStringLiteral("m4a")
-        && format != QStringLiteral("mp3") && format != QStringLiteral("opus")
-        && format != QStringLiteral("flac") && format != QStringLiteral("ogg")) {
-        fprintf(stderr, "trackdrop: invalid format '%s' (expected m4a, mp3, opus, flac, or ogg)\n",
+        && format != QStringLiteral("mp3") && format != QStringLiteral("opus")) {
+        fprintf(stderr, "trackdrop: invalid format '%s' (expected m4a, mp3, or opus)\n",
                 qPrintable(format));
         return 1;
-    }
-    if (!quality.isEmpty()) {
-        if (quality != QStringLiteral("0"))
-            quality = quality.toUpper();
-        if (quality != QStringLiteral("0") && quality != QStringLiteral("320K")
-            && quality != QStringLiteral("192K") && quality != QStringLiteral("128K")) {
-            fprintf(stderr, "trackdrop: invalid quality '%s' (expected 0, 320K, 192K, or 128K)\n",
-                    qPrintable(quality));
-            return 1;
-        }
     }
     if (!limit.isEmpty()) {
         bool ok = false;
@@ -226,8 +213,6 @@ int runCli(const QStringList &args) {
                              QStringLiteral("--out"), outDir};
     if (!format.isEmpty())
         downloadArgs += {QStringLiteral("--format"), format};
-    if (!quality.isEmpty())
-        downloadArgs += {QStringLiteral("--quality"), quality};
     if (!tmpl.isEmpty())
         downloadArgs += {QStringLiteral("--template"), tmpl};
     if (!limit.isEmpty())
