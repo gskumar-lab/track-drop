@@ -1,6 +1,6 @@
 # TrackDrop
 
-Paste or drop any **Spotify**, **YouTube**, or **YouTube Music** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
+Paste or drop any **Spotify**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -35,15 +35,15 @@ pip3 install --user yt-dlp
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **YouTube**, or **YouTube Music**.
+2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
 3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
-4. Optionally uncheck tracks you don't want, or click **URL** on any row to override the YouTube link for that track.
+4. Optionally uncheck tracks you don't want, click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **URL** on any row to search top YouTube candidates (**Find matches**) or paste a custom URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
 6. Click **Download** (`Ctrl+S`).
    - Playlists and albums are saved inside their own subfolder.
-   - Already-downloaded files are skipped automatically; if any fail, click **Retry failed**.
+   - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); if any fail, click **Retry failed**.
 
 ## Which format should I pick?
 
@@ -60,6 +60,8 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Embed cover art** & **Use Spotify cover art**: Embeds Spotify's square cover art (`m4a`, `mp3`, and `opus`), or falls back to the YouTube thumbnail when off.
 - **Overwrite existing files**: Re-download and replace files that already exist.
 - **Filename format**: `{index} - {artist} - {title}`, `{artist} - {title}`, or `{title}`.
+- **Download speed limit**: Cap download bandwidth (`Unlimited`, `500 KB/s`, `1 MB/s`, `2 MB/s`, or `5 MB/s`).
+- **Trim non-music intros/outros (SponsorBlock)**: Uses `yt-dlp --sponsorblock-remove music_offtopic` to trim spoken intros/outros from music videos.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
 - **Save `.lrc` lyrics**: Fetch synced/plain `.lrc` lyrics via LRCLIB alongside each track.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API.
@@ -94,7 +96,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--sponsorblock]
 trackdrop --help
 trackdrop --version
 ```
