@@ -135,6 +135,11 @@ ApplicationWindow {
             if (idx >= 0 && formatBox.currentIndex !== idx)
                 formatBox.currentIndex = idx
         }
+        function onQualityChanged() {
+            const idx = ["0", "320K", "192K", "128K"].indexOf(backend.quality)
+            if (idx >= 0 && qualityBox.currentIndex !== idx)
+                qualityBox.currentIndex = idx
+        }
         function onLimitChanged() {
             if (limitBox.value !== backend.limit)
                 limitBox.value = backend.limit
@@ -530,6 +535,28 @@ ApplicationWindow {
                             onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
                             Material.roundedScale: theme.radius
                         }
+
+                        Label { text: qsTr("Quality") }
+                        ComboBox {
+                            id: qualityBox
+                            objectName: "qualityBox"
+                            enabled: !backend.busy
+                            Layout.preferredWidth: 96
+                            model: [qsTr("Best"), "320k", "192k", "128k"]
+                            readonly property var values: ["0", "320K", "192K", "128K"]
+                            currentIndex: Math.max(0, values.indexOf(backend.quality))
+                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
+                            Material.roundedScale: theme.radius
+                            ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")
+                            ToolTip.visible: hovered
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
 
                         Label { text: qsTr("Max tracks") }
                         SpinBox {

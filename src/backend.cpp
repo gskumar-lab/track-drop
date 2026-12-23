@@ -284,6 +284,18 @@ void Backend::setFormat(const QString &format) {
     emit formatChanged();
 }
 
+void Backend::setQuality(const QString &quality) {
+    const QString normalized = quality == QStringLiteral("0") ? quality : quality.toUpper();
+    if (normalized != QStringLiteral("0") && normalized != QStringLiteral("320K")
+        && normalized != QStringLiteral("192K") && normalized != QStringLiteral("128K"))
+        return;
+    if (m_quality == normalized)
+        return;
+    m_quality = normalized;
+    saveSettings();
+    emit qualityChanged();
+}
+
 void Backend::setFilenameTemplate(const QString &tmpl) {
     const QString cleaned = tmpl.trimmed();
     if (cleaned.isEmpty() || m_filenameTemplate == cleaned)
@@ -397,6 +409,10 @@ void Backend::loadSettings() {
     if (fmt == QStringLiteral("m4a") || fmt == QStringLiteral("mp3")
         || fmt == QStringLiteral("opus"))
         m_format = fmt;
+    const QString qual = settings.value(QStringLiteral("quality")).toString();
+    if (qual == QStringLiteral("0") || qual == QStringLiteral("320K")
+        || qual == QStringLiteral("192K") || qual == QStringLiteral("128K"))
+        m_quality = qual;
     const QString tmpl = settings.value(QStringLiteral("filenameTemplate")).toString().trimmed();
     if (!tmpl.isEmpty())
         m_filenameTemplate = tmpl;
@@ -418,6 +434,7 @@ void Backend::saveSettings() const {
     QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
     settings.setValue(QStringLiteral("outputDir"), m_outputDir);
     settings.setValue(QStringLiteral("format"), m_format);
+    settings.setValue(QStringLiteral("quality"), m_quality);
     settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
     settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
     settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
@@ -625,6 +642,7 @@ void Backend::downloadAll() {
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
                      QStringLiteral("--format"), m_format,
+                     QStringLiteral("--quality"), m_quality,
                      QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
@@ -674,6 +692,7 @@ void Backend::retryFailed() {
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
                      QStringLiteral("--format"), m_format,
+                     QStringLiteral("--quality"), m_quality,
                      QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};

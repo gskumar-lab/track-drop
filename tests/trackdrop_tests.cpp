@@ -362,6 +362,7 @@ private slots:
         Backend backend(script);
         backend.setOutputDir(dir.path());
         backend.setFormat("mp3");
+        backend.setQuality("320K");
         backend.setLimit(1);
         backend.setMatchJobs(6);
         backend.setDownloadJobs(2);
@@ -385,6 +386,7 @@ private slots:
         QVERIFY2(argsFile.open(QIODevice::ReadOnly), qPrintable(argsFile.errorString() + " in " + dir.path()));
         const QString args = QString::fromUtf8(argsFile.readAll());
         QVERIFY2(args.contains("--format mp3"), qPrintable(args));
+        QVERIFY(args.contains("--quality 320K"));
         QVERIFY(args.contains("--limit 1"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));

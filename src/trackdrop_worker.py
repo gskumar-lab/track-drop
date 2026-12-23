@@ -551,7 +551,7 @@ def fetch_and_save_lyrics(track, audio_path):
 
 
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
-                   cover_path=None, template=DEFAULT_TEMPLATE, save_lyrics=False):
+                   cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
@@ -559,7 +559,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
     base_args = [
         "--retries", "2", "--fragment-retries", "2",
-        "-x", "--audio-format", audio_format, "--audio-quality", "0",
+        "-x", "--audio-format", audio_format, "--audio-quality", quality or "0",
         "--add-metadata", "--newline",
     ]
     if force:
@@ -680,7 +680,7 @@ def match_track(track):
 
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
-                           cover_path=None, template=DEFAULT_TEMPLATE, save_lyrics=False):
+                           cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -690,7 +690,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         try:
             status, filename, error = download_track(
                 track, attempt, out_dir, audio_format, embed_art, force,
-                cover_path=cover_path, template=template, save_lyrics=save_lyrics,
+                cover_path=cover_path, quality=quality, template=template, save_lyrics=save_lyrics,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -726,7 +726,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
-                 jobs=4, match_jobs=None, use_spotify_cover=True,
+                 jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
@@ -785,7 +785,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, template, save_lyrics,
+                    force, cover_path, quality, template, save_lyrics,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -848,6 +848,8 @@ def main():
     download.add_argument("--tracks", required=True)
     download.add_argument("--out", required=True)
     download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus"))
+    download.add_argument("--quality", default="0", type=lambda s: s if s == "0" else s.upper(),
+                          choices=("0", "320K", "192K", "128K"))
     download.add_argument("--template", default=DEFAULT_TEMPLATE)
     download.add_argument("--limit", type=int, default=0)
     download.add_argument("--jobs", type=int, default=4)
@@ -868,7 +870,7 @@ def main():
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
-                         template=args.template, m3u8=args.m3u8,
+                         quality=args.quality, template=args.template, m3u8=args.m3u8,
                          save_lyrics=args.lyrics)
         elif args.command == "selftest":
             selftest()
