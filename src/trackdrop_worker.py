@@ -147,11 +147,90 @@ def parse_embed(html, embed_url):
     }
 
 
+def fetch_spotify_api(kind, identifier, client_id, client_secret):
+    creds = base64.b64encode(f"{client_id}:{client_secret}".encode("utf-8")).decode("ascii")
+    token_req = urllib.request.Request(
+        "https://accounts.spotify.com/api/token",
+        data=b"grant_type=client_credentials",
+        headers={"Authorization": f"Basic {creds}", "Content-Type": "application/x-www-form-urlencoded"},
+    )
+    with urllib.request.urlopen(token_req, timeout=15) as resp:
+        token = json.loads(resp.read().decode("utf-8")).get("access_token", "")
+    if not token:
+        raise RuntimeError("Spotify API did not return an access token")
+
+    def api_get(api_url):
+        req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    entity = api_get(f"https://api.spotify.com/v1/{kind}s/{identifier}")
+    images = entity.get("images") or ((entity.get("album") or {}).get("images") or [])
+    cover = images[0].get("url", "") if images else ""
+    tracks = []
+
+    if kind == "track":
+        artists = ", ".join(a.get("name", "") for a in (entity.get("artists") or []) if a.get("name"))
+        album = entity.get("album") or {}
+        tracks.append({
+            "index": 1,
+            "title": (entity.get("name") or "").strip(),
+            "artist": artists,
+            "album": (album.get("name") or "").strip(),
+            "date": (album.get("release_date") or "")[:10],
+            "duration_ms": int(entity.get("duration_ms") or 0),
+            "uri": entity.get("uri", ""),
+            "preview": entity.get("preview_url") or "",
+        })
+    else:
+        page = entity.get("tracks") or {}
+        album_name = (entity.get("name") or "").strip() if kind == "album" else ""
+        album_date = (entity.get("release_date") or "")[:10] if kind == "album" else ""
+        idx = 1
+        while page:
+            for item in page.get("items") or []:
+                track_obj = item.get("track") if kind == "playlist" else item
+                if not isinstance(track_obj, dict) or not track_obj.get("name"):
+                    continue
+                artists = ", ".join(a.get("name", "") for a in (track_obj.get("artists") or []) if a.get("name"))
+                tr_album = track_obj.get("album") or {}
+                tracks.append({
+                    "index": idx,
+                    "title": (track_obj.get("name") or "").strip(),
+                    "artist": artists,
+                    "album": album_name or (tr_album.get("name") or "").strip(),
+                    "date": album_date or (tr_album.get("release_date") or "")[:10],
+                    "duration_ms": int(track_obj.get("duration_ms") or 0),
+                    "uri": track_obj.get("uri", ""),
+                    "preview": track_obj.get("preview_url") or "",
+                })
+                idx += 1
+            next_url = page.get("next")
+            page = api_get(next_url) if next_url else None
+
+    return {
+        "title": (entity.get("name") or "").strip(),
+        "subtitle": ((entity.get("owner") or {}).get("display_name") or "").strip(),
+        "cover": cover,
+        "type": kind,
+        "url": f"https://open.spotify.com/{kind}/{identifier}",
+        "tracks": tracks,
+    }
+
+
 def fetch_playlist(url, html_file=None):
     parsed = normalize_spotify_url(url)
     if not parsed:
         raise ValueError("That is not a Spotify playlist, album, or track link")
-    _, _, embed_url = parsed
+    kind, identifier, embed_url = parsed
+    if not html_file:
+        cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+        csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
+        if cid and csec:
+            try:
+                return fetch_spotify_api(kind, identifier, cid, csec)
+            except Exception:
+                pass
     if html_file:
         with open(html_file, encoding="utf-8") as f:
             html = f.read()

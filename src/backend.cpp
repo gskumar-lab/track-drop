@@ -317,6 +317,24 @@ void Backend::setZoomFactor(double factor) {
     emit zoomFactorChanged();
 }
 
+void Backend::setSpotifyClientId(const QString &id) {
+    const QString cleaned = id.trimmed();
+    if (m_spotifyClientId == cleaned)
+        return;
+    m_spotifyClientId = cleaned;
+    saveSettings();
+    emit spotifyCredentialsChanged();
+}
+
+void Backend::setSpotifyClientSecret(const QString &secret) {
+    const QString cleaned = secret.trimmed();
+    if (m_spotifyClientSecret == cleaned)
+        return;
+    m_spotifyClientSecret = cleaned;
+    saveSettings();
+    emit spotifyCredentialsChanged();
+}
+
 void Backend::setLimit(int limit) {
     limit = std::max(0, limit);
     if (m_limit == limit)
@@ -394,6 +412,8 @@ void Backend::loadSettings() {
     m_exportPlaylist = settings.value(QStringLiteral("exportPlaylist"), m_exportPlaylist).toBool();
     m_saveLyrics = settings.value(QStringLiteral("saveLyrics"), m_saveLyrics).toBool();
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
+    m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
+    m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
 }
 
 void Backend::saveSettings() const {
@@ -412,6 +432,8 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("exportPlaylist"), m_exportPlaylist);
     settings.setValue(QStringLiteral("saveLyrics"), m_saveLyrics);
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
+    settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
+    settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
 }
 
 void Backend::notifyFinished() const {
@@ -502,6 +524,10 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     command += args;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
+    if (!m_spotifyClientId.isEmpty() && !m_spotifyClientSecret.isEmpty()) {
+        env.insert(QStringLiteral("SPOTIFY_CLIENT_ID"), m_spotifyClientId);
+        env.insert(QStringLiteral("SPOTIFY_CLIENT_SECRET"), m_spotifyClientSecret);
+    }
     m_process.setProcessEnvironment(env);
 
     m_mode = mode;

@@ -177,6 +177,12 @@ ApplicationWindow {
             if (lyricsSwitch.checked !== backend.saveLyrics)
                 lyricsSwitch.checked = backend.saveLyrics
         }
+        function onSpotifyCredentialsChanged() {
+            if (clientIdField.text !== backend.spotifyClientId)
+                clientIdField.text = backend.spotifyClientId
+            if (clientSecretField.text !== backend.spotifyClientSecret)
+                clientSecretField.text = backend.spotifyClientSecret
+        }
     }
 
     function linkTypeLabel() {
@@ -842,6 +848,41 @@ ApplicationWindow {
                 text: qsTr("Save .lrc lyrics")
                 checked: backend.saveLyrics
                 onToggled: if (backend.saveLyrics !== checked) backend.saveLyrics = checked
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.preferredWidth: 150
+                    text: qsTr("Spotify Client ID")
+                }
+                TextField {
+                    id: clientIdField
+                    Layout.fillWidth: true
+                    enabled: !backend.busy
+                    placeholderText: qsTr("Optional (for 50+ track playlists)")
+                    text: backend.spotifyClientId
+                    onTextChanged: if (backend.spotifyClientId !== text) backend.spotifyClientId = text
+                    selectByMouse: true
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.preferredWidth: 150
+                    text: qsTr("Spotify Client Secret")
+                }
+                TextField {
+                    id: clientSecretField
+                    Layout.fillWidth: true
+                    enabled: !backend.busy
+                    echoMode: TextInput.Password
+                    placeholderText: qsTr("Optional (for 50+ track playlists)")
+                    text: backend.spotifyClientSecret
+                    onTextChanged: if (backend.spotifyClientSecret !== text) backend.spotifyClientSecret = text
+                    selectByMouse: true
+                }
             }
 
             Rectangle {
