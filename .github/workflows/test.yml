@@ -9,16 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build and test
+  test-arch:
+    name: Arch Linux
     runs-on: ubuntu-latest
-    # The app ships as an Arch package built against Arch's Qt, so it's tested there.
     container: archlinux:latest
     defaults:
       run:
         shell: bash
     steps:
-      - name: Install git for the checkout
+      - name: Install git
         run: pacman -Syu --noconfirm --needed git
 
       - uses: actions/checkout@v4
@@ -26,8 +25,7 @@ jobs:
       - name: Install dependencies
         run: pacman -S --noconfirm --needed base-devel cmake dbus qt6-base qt6-declarative qt6-svg python yt-dlp ffmpeg
 
-      - name: Set up a user and a locale like a desktop's
-        # Root can read any file, so tests about unreadable ones need an ordinary user, with a second group for tests that change a file's group; and the container generates no locale.
+      - name: Set up user and locale
         run: |
           useradd -m tester
           groupadd other
@@ -35,6 +33,69 @@ jobs:
           chown -R tester .
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
+
+      - name: Build
+        run: su tester -c bin/build
+
+      - name: Test
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+  test-debian-mint:
+    name: Ubuntu / Debian / Linux Mint
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            git build-essential cmake dbus locales \
+            qt6-base-dev qt6-declarative-dev \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
+            libqt6svg6 python3 yt-dlp ffmpeg
+          locale-gen en_US.UTF-8
+
+      - uses: actions/checkout@v4
+
+      - name: Set up user
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
+
+      - name: Build
+        run: su tester -c bin/build
+
+      - name: Test
+        run: su tester -c 'LANG=en_US.UTF-8 dbus-run-session -- bin/test'
+
+  test-fedora:
+    name: Fedora
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install dependencies
+        run: |
+          dnf install -y \
+            git gcc-c++ cmake dbus-daemon glibc-langpack-en \
+            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg \
+            python3 ffmpeg
+
+      - uses: actions/checkout@v4
+
+      - name: Set up user
+        run: |
+          useradd -m tester
+          groupadd other
+          usermod -aG other tester
+          chown -R tester .
 
       - name: Build
         run: su tester -c bin/build
