@@ -287,7 +287,7 @@ ApplicationWindow {
                 spacing: 12
 
                 Rectangle {
-                    Layout.preferredWidth: 460
+                    Layout.preferredWidth: Math.min(460, Math.max(320, win.width * 0.42))
                     Layout.fillHeight: true
                     color: theme.colors.lighter_background || theme.background
                     radius: Math.min(4, theme.radius)
@@ -301,7 +301,20 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 8
+                            CheckBox {
+                                visible: backend.tracks.length > 1
+                                enabled: !backend.busy
+                                checked: {
+                                    if (backend.tracks.length === 0) return true
+                                    for (let i = 0; i < backend.tracks.length; ++i)
+                                        if (backend.tracks[i].selected === false) return false
+                                    return true
+                                }
+                                onToggled: backend.selectAllTracks(checked)
+                                ToolTip.text: qsTr("Select or deselect all tracks")
+                                ToolTip.visible: hovered
+                            }
                             Image {
                                 Layout.preferredWidth: 40
                                 Layout.preferredHeight: 40
@@ -509,13 +522,14 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: 10
 
                         Label { text: qsTr("Format") }
                         ComboBox {
                             id: formatBox
                             objectName: "formatBox"
                             enabled: !backend.busy
+                            Layout.preferredWidth: 96
                             model: ["m4a", "mp3", "opus", "flac", "ogg"]
                             currentIndex: Math.max(0, ["m4a", "mp3", "opus", "flac", "ogg"].indexOf(backend.format))
                             onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
@@ -526,13 +540,25 @@ ApplicationWindow {
                         ComboBox {
                             id: qualityBox
                             objectName: "qualityBox"
-                            enabled: !backend.busy
+                            enabled: !backend.busy && backend.format !== "flac"
+                            Layout.preferredWidth: 96
                             model: [qsTr("Best"), "320k", "192k", "128k"]
                             readonly property var values: ["0", "320K", "192K", "128K"]
                             currentIndex: Math.max(0, values.indexOf(backend.quality))
                             onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
                             Material.roundedScale: theme.radius
+                            ToolTip.text: backend.format === "flac"
+                                          ? qsTr("Lossless format — quality is always Best")
+                                          : qsTr("Best avoids unnecessary re-encoding when possible")
+                            ToolTip.visible: hovered
                         }
+
+                        Item { Layout.fillWidth: true }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
 
                         Label { text: qsTr("Max tracks") }
                         SpinBox {
@@ -728,19 +754,30 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
-        width: 440
+        padding: 20
+        width: Math.min(480, win.width - 40)
+        height: Math.min(win.height - 40, settingsCol.implicitHeight + 40)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
             radius: theme.radius
         }
 
-        ColumnLayout {
+        ScrollView {
             anchors.fill: parent
-            spacing: 14
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+            clip: true
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                id: settingsCol
+                width: parent.width
+                spacing: 10
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
 
             Label {
                 text: qsTr("Settings")
@@ -938,6 +975,7 @@ ApplicationWindow {
                     enabled: !backend.ready && !backend.installingDeps
                     onClicked: backend.installDependencies()
                 }
+            }
             }
         }
     }

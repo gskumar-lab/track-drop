@@ -456,9 +456,22 @@ def fetch_cover_art(cover_url, tmp_dir):
         if not data:
             return None
         path = os.path.join(tmp_dir, "cover.jpg")
-        with open(path, "wb") as f:
+        if data[:3] == b"\xff\xd8\xff":
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+        raw_path = os.path.join(tmp_dir, "cover.raw")
+        with open(raw_path, "wb") as f:
             f.write(data)
-        return path
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            res = subprocess.run(
+                [ffmpeg, "-y", "-v", "error", "-i", raw_path, "-frames:v", "1", path],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
+            )
+            if res.returncode == 0 and os.path.exists(path):
+                return path
+        return None
     except Exception:
         return None
 
@@ -544,10 +557,11 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
         return "skipped", final, ""
 
     ytdlp_format = "vorbis" if audio_format == "ogg" else audio_format
+    effective_quality = "0" if audio_format == "flac" else (quality or "0")
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
     base_args = [
         "--retries", "2", "--fragment-retries", "2",
-        "-x", "--audio-format", ytdlp_format, "--audio-quality", quality or "0",
+        "-x", "--audio-format", ytdlp_format, "--audio-quality", effective_quality,
         "--add-metadata", "--newline",
     ]
     if force:
@@ -836,7 +850,8 @@ def main():
     download.add_argument("--tracks", required=True)
     download.add_argument("--out", required=True)
     download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus", "flac", "ogg"))
-    download.add_argument("--quality", default="0", choices=("0", "320K", "192K", "128K"))
+    download.add_argument("--quality", default="0", type=lambda s: s if s == "0" else s.upper(),
+                          choices=("0", "320K", "192K", "128K"))
     download.add_argument("--template", default=DEFAULT_TEMPLATE)
     download.add_argument("--limit", type=int, default=0)
     download.add_argument("--jobs", type=int, default=4)

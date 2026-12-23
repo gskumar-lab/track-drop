@@ -278,20 +278,28 @@ void Backend::setFormat(const QString &format) {
         && format != QStringLiteral("opus") && format != QStringLiteral("flac")
         && format != QStringLiteral("ogg"))
         return;
-    if (m_format == format)
+    const bool formatChangedFlag = m_format != format;
+    const bool resetQuality = (format == QStringLiteral("flac") && m_quality != QStringLiteral("0"));
+    if (!formatChangedFlag && !resetQuality)
         return;
     m_format = format;
+    if (resetQuality)
+        m_quality = QStringLiteral("0");
     saveSettings();
-    emit formatChanged();
+    if (formatChangedFlag)
+        emit formatChanged();
+    if (resetQuality)
+        emit qualityChanged();
 }
 
 void Backend::setQuality(const QString &quality) {
-    if (quality != QStringLiteral("0") && quality != QStringLiteral("320K")
-        && quality != QStringLiteral("192K") && quality != QStringLiteral("128K"))
+    const QString normalized = quality == QStringLiteral("0") ? quality : quality.toUpper();
+    if (normalized != QStringLiteral("0") && normalized != QStringLiteral("320K")
+        && normalized != QStringLiteral("192K") && normalized != QStringLiteral("128K"))
         return;
-    if (m_quality == quality)
+    if (m_quality == normalized)
         return;
-    m_quality = quality;
+    m_quality = normalized;
     saveSettings();
     emit qualityChanged();
 }

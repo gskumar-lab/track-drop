@@ -159,12 +159,15 @@ int runCli(const QStringList &args) {
                 qPrintable(format));
         return 1;
     }
-    if (!quality.isEmpty() && quality != QStringLiteral("0")
-        && quality != QStringLiteral("320K") && quality != QStringLiteral("192K")
-        && quality != QStringLiteral("128K")) {
-        fprintf(stderr, "trackdrop: invalid quality '%s' (expected 0, 320K, 192K, or 128K)\n",
-                qPrintable(quality));
-        return 1;
+    if (!quality.isEmpty()) {
+        if (quality != QStringLiteral("0"))
+            quality = quality.toUpper();
+        if (quality != QStringLiteral("0") && quality != QStringLiteral("320K")
+            && quality != QStringLiteral("192K") && quality != QStringLiteral("128K")) {
+            fprintf(stderr, "trackdrop: invalid quality '%s' (expected 0, 320K, 192K, or 128K)\n",
+                    qPrintable(quality));
+            return 1;
+        }
     }
     if (!limit.isEmpty()) {
         bool ok = false;
