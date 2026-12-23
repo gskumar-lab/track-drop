@@ -694,6 +694,18 @@ private slots:
         field->setProperty("text", "https://youtu.be/dQw4w9WgXcQ");
         QCOMPARE(backend.linkType(), QString("track"));
 
+        field->setProperty("text", "https://soundcloud.com/artist/sets/chill-mix");
+        QCOMPARE(backend.linkType(), QString("playlist"));
+
+        field->setProperty("text", "https://soundcloud.com/artist/some-track");
+        QCOMPARE(backend.linkType(), QString("track"));
+
+        field->setProperty("text", "https://artist.bandcamp.com/album/demo");
+        QCOMPARE(backend.linkType(), QString("album"));
+
+        field->setProperty("text", "https://artist.bandcamp.com/track/song");
+        QCOMPARE(backend.linkType(), QString("track"));
+
         auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
         QVERIFY(settingsPopup);
         QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);

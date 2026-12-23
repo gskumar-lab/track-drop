@@ -307,7 +307,7 @@ ApplicationWindow {
                     objectName: "urlField"
                     Layout.fillWidth: true
                     enabled: !backend.busy
-                    placeholderText: qsTr("Spotify, YouTube, or YouTube Music link")
+                    placeholderText: qsTr("Spotify, YouTube, SoundCloud, or Bandcamp link")
                     text: backend.playlistUrl
                     onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()

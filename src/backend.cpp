@@ -39,6 +39,22 @@ QString detectLinkType(const QString &url) {
             return QStringLiteral("playlist");
         return QStringLiteral("track");
     }
+
+    static const QRegularExpression scPattern(
+        QStringLiteral("^https?://(?:(?:www|m|on)\\.)?soundcloud\\.com/\\S+"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (scPattern.match(trimmed).hasMatch()) {
+        if (trimmed.contains(QStringLiteral("/sets/"), Qt::CaseInsensitive))
+            return QStringLiteral("playlist");
+        return QStringLiteral("track");
+    }
+
+    static const QRegularExpression bcPattern(
+        QStringLiteral("^https?://[A-Za-z0-9-]+\\.bandcamp\\.com/(album|track)/\\S+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto bcMatch = bcPattern.match(trimmed);
+    if (bcMatch.hasMatch())
+        return bcMatch.captured(1).toLower();
     return {};
 }
 

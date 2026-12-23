@@ -38,6 +38,14 @@ YOUTUBE_PATTERN = re.compile(
     r"^https?://(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)/",
     re.IGNORECASE,
 )
+SOUNDCLOUD_PATTERN = re.compile(
+    r"^https?://(?:(?:www|m|on)\.)?soundcloud\.com/\S+",
+    re.IGNORECASE,
+)
+BANDCAMP_PATTERN = re.compile(
+    r"^https?://[A-Za-z0-9-]+\.bandcamp\.com/(?:album|track)/\S+",
+    re.IGNORECASE,
+)
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = ("lyrics", "karaoke", "cover", "live at", "reaction", "tutorial", "instrumental")
@@ -263,9 +271,24 @@ def is_youtube_url(url):
     return bool(YOUTUBE_PATTERN.search((url or "").strip()))
 
 
+def is_direct_ytdlp_url(url):
+    cleaned = (url or "").strip()
+    return bool(
+        YOUTUBE_PATTERN.search(cleaned)
+        or SOUNDCLOUD_PATTERN.search(cleaned)
+        or BANDCAMP_PATTERN.search(cleaned)
+    )
+
+
 def parse_youtube_json(data, source_url):
+    low = source_url.lower()
     is_playlist = data.get("_type") == "playlist" or isinstance(data.get("entries"), list)
-    kind = "playlist" if is_playlist else "track"
+    if is_playlist and ".bandcamp.com/album/" in low:
+        kind = "album"
+    elif is_playlist:
+        kind = "playlist"
+    else:
+        kind = "track"
     entries = list(iter_entries(data.get("entries"))) if is_playlist else [data]
     thumbnails = data.get("thumbnails") or []
     cover = data.get("thumbnail") or (thumbnails[-1].get("url", "") if thumbnails else "")
@@ -274,9 +297,9 @@ def parse_youtube_json(data, source_url):
     for i, entry in enumerate(entries, 1):
         vid = entry.get("id") or ""
         entry_url = entry.get("webpage_url") or entry.get("url") or ""
-        if entry_url and not entry_url.startswith("http") and vid:
+        if entry_url and not entry_url.startswith("http") and vid and is_youtube_url(source_url):
             entry_url = "https://www.youtube.com/watch?v=" + vid
-        if not entry_url and vid:
+        if not entry_url and vid and is_youtube_url(source_url):
             entry_url = "https://www.youtube.com/watch?v=" + vid
         if not entry_url:
             continue
@@ -293,15 +316,18 @@ def parse_youtube_json(data, source_url):
             "index": i,
             "title": (entry.get("title") or "Unknown").strip(),
             "artist": artist,
-            "album": (entry.get("album") or "").strip(),
+            "album": (entry.get("album") or data.get("album") or "").strip(),
             "date": date_str,
             "duration_ms": int((entry.get("duration") or 0) * 1000),
             "uri": entry_url,
             "directUrl": entry_url,
             "preview": "",
         })
+    default_title = "SoundCloud" if SOUNDCLOUD_PATTERN.search(source_url) else (
+        "Bandcamp" if BANDCAMP_PATTERN.search(source_url) else "YouTube"
+    )
     return {
-        "title": (data.get("title") or data.get("playlist_title") or "YouTube").strip(),
+        "title": (data.get("title") or data.get("playlist_title") or default_title).strip(),
         "subtitle": (data.get("uploader") or data.get("channel") or "").strip(),
         "cover": cover,
         "type": kind,
@@ -312,7 +338,12 @@ def parse_youtube_json(data, source_url):
 
 def fetch_youtube(url):
     cleaned = url.strip()
-    is_pl = "/playlist" in cleaned and "list=" in cleaned
+    low = cleaned.lower()
+    is_pl = (
+        ("/playlist" in low and "list=" in low)
+        or ("soundcloud.com/" in low and "/sets/" in low)
+        or (".bandcamp.com/album/" in low)
+    )
     args = ["--dump-single-json"]
     args.append("--flat-playlist" if is_pl else "--no-playlist")
     args.append(cleaned)
@@ -329,17 +360,17 @@ def fetch_youtube(url):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
         )
     if result.returncode != 0 or not result.stdout.strip():
-        err = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not read YouTube link"
+        err = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not read link"
         raise RuntimeError(err)
     return parse_youtube_json(json.loads(result.stdout), cleaned)
 
 
 def fetch_playlist(url, html_file=None):
-    if not html_file and is_youtube_url(url):
+    if not html_file and is_direct_ytdlp_url(url):
         return fetch_youtube(url)
     parsed = normalize_spotify_url(url)
     if not parsed:
-        raise ValueError("That is not a Spotify, YouTube, or YouTube Music link")
+        raise ValueError("That is not a Spotify, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
@@ -939,6 +970,15 @@ def selftest():
     assert yt_data["type"] == "playlist"
     assert yt_data["tracks"][0]["directUrl"] == "https://www.youtube.com/watch?v=abc123"
     assert yt_data["tracks"][0]["duration_ms"] == 185000
+    assert is_direct_ytdlp_url("https://soundcloud.com/artist/sets/my-set")
+    assert is_direct_ytdlp_url("https://artist.bandcamp.com/album/my-album")
+    bc_data = parse_youtube_json({
+        "title": "My Album",
+        "uploader": "Artist",
+        "entries": [{"url": "https://artist.bandcamp.com/track/one", "title": "One", "duration": 120}],
+    }, "https://artist.bandcamp.com/album/my-album")
+    assert bc_data["type"] == "album"
+    assert bc_data["tracks"][0]["directUrl"] == "https://artist.bandcamp.com/track/one"
     print("selftest ok")
 
 
