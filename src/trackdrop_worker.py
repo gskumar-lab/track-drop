@@ -53,27 +53,28 @@ def emit(obj):
 
 
 def urlopen_with_fallback(request, timeout=10):
+    # Default to IPv4 first to avoid multi-second IPv6 blackhole stalls;
+    # fall back to system default (IPv6/dual-stack) if IPv4 fails.
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+        return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+    socket.getaddrinfo = ipv4_only
     try:
         return urllib.request.urlopen(request, timeout=timeout)
     except Exception:
-        # Some networks stall or fail on IPv6; retry forcing IPv4.
-        orig_getaddrinfo = socket.getaddrinfo
-
-        def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
-            return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
-
-        socket.getaddrinfo = ipv4_only
-        try:
-            return urllib.request.urlopen(request, timeout=timeout)
-        finally:
-            socket.getaddrinfo = orig_getaddrinfo
+        socket.getaddrinfo = orig_getaddrinfo
+        return urllib.request.urlopen(request, timeout=timeout)
+    finally:
+        socket.getaddrinfo = orig_getaddrinfo
 
 
 def fetch_html_curl(url):
     curl = shutil.which("curl")
     if not curl:
         return ""
-    for extra in ([], ["-4"]):
+    for extra in (["-4"], []):
         try:
             res = subprocess.run(
                 [curl, "-fsSL", *extra, "--max-time", "12", "-A", USER_AGENT,
