@@ -1,6 +1,6 @@
 # TrackDrop
 
-Paste or drop any **Spotify**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
+Paste or drop any **Spotify**, **Apple Music**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -24,10 +24,19 @@ That's it! TrackDrop will build and appear in your app launcher (or run `~/.loca
 sudo pacman -S python yt-dlp ffmpeg qt6-base qt6-declarative qt6-svg cmake
 ```
 
-**Ubuntu / Debian:**
+**Ubuntu / Debian / Linux Mint:**
 ```sh
-sudo apt install python3 ffmpeg qt6-base-dev qt6-declarative-dev libqt6svg6 cmake
-pip3 install --user yt-dlp
+sudo apt update && sudo apt install -y build-essential cmake qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window libqt6svg6 python3 yt-dlp ffmpeg
+```
+
+**Fedora / RHEL:**
+```sh
+sudo dnf install -y gcc-c++ cmake qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg python3 yt-dlp ffmpeg
+```
+
+**openSUSE:**
+```sh
+sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-svg python3 yt-dlp ffmpeg
 ```
 
 </details>
@@ -35,7 +44,7 @@ pip3 install --user yt-dlp
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
+2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
 3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
 4. Optionally uncheck tracks you don't want, click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube candidates (**Find matches**) or paste a custom URL.
