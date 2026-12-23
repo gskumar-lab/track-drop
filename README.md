@@ -82,8 +82,10 @@ All preferences are saved automatically between launches.
 | `Ctrl++` / `Ctrl+-` | Zoom in / out (works with keypad `+` / `-` too) |
 | `Ctrl+0` | Reset zoom |
 | `Escape` | Close popup or cancel the current job |
-| `F1` / `Ctrl+?` | Show or hide shortcuts |
+| `F1` / `Ctrl+?` | Show or hide help & shortcuts |
 | `Ctrl+Q` | Quit |
+
+![TrackDrop help popup](docs/help.png)
 
 ## Terminal (CLI) usage
 
