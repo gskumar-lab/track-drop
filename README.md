@@ -21,12 +21,12 @@ That's it! TrackDrop will build and appear in your app launcher (or run `~/.loca
 
 **Arch Linux / Omarchy:**
 ```sh
-sudo pacman -S python yt-dlp ffmpeg qt6-base qt6-declarative cmake
+sudo pacman -S python yt-dlp ffmpeg qt6-base qt6-declarative qt6-svg cmake
 ```
 
 **Ubuntu / Debian:**
 ```sh
-sudo apt install python3 ffmpeg qt6-base-dev qt6-declarative-dev cmake
+sudo apt install python3 ffmpeg qt6-base-dev qt6-declarative-dev libqt6svg6 cmake
 pip3 install --user yt-dlp
 ```
 
