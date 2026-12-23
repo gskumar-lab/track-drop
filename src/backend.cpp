@@ -22,11 +22,24 @@
 
 namespace {
 QString detectLinkType(const QString &url) {
-    static const QRegularExpression pattern(
+    const QString trimmed = url.trimmed();
+    static const QRegularExpression spotifyPattern(
         QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/][A-Za-z0-9]+"),
         QRegularExpression::CaseInsensitiveOption);
-    const auto match = pattern.match(url.trimmed());
-    return match.hasMatch() ? match.captured(1).toLower() : QString();
+    const auto match = spotifyPattern.match(trimmed);
+    if (match.hasMatch())
+        return match.captured(1).toLower();
+
+    static const QRegularExpression ytPattern(
+        QStringLiteral("^https?://(?:(?:www|m|music)\\.)?(?:youtube\\.com|youtu\\.be)/"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (ytPattern.match(trimmed).hasMatch()) {
+        if (trimmed.contains(QStringLiteral("/playlist"), Qt::CaseInsensitive)
+            && trimmed.contains(QStringLiteral("list="), Qt::CaseInsensitive))
+            return QStringLiteral("playlist");
+        return QStringLiteral("track");
+    }
+    return {};
 }
 
 QString formatDuration(int milliseconds) {
@@ -815,6 +828,7 @@ void Backend::handleFetchLine(const QJsonObject &object) {
             {QStringLiteral("file"), QString()},
             {QStringLiteral("error"), QString()},
             {QStringLiteral("customUrl"), QString()},
+            {QStringLiteral("directUrl"), track.value(QStringLiteral("directUrl")).toString()},
             {QStringLiteral("selected"), true},
             {QStringLiteral("progress"), 0},
         });

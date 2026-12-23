@@ -33,6 +33,10 @@ SPOTIFY_PATTERN = re.compile(
     r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
     re.IGNORECASE,
 )
+YOUTUBE_PATTERN = re.compile(
+    r"^https?://(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)/",
+    re.IGNORECASE,
+)
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = ("lyrics", "karaoke", "cover", "live at", "reaction", "tutorial", "instrumental")
@@ -218,10 +222,76 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
     }
 
 
+def is_youtube_url(url):
+    return bool(YOUTUBE_PATTERN.search((url or "").strip()))
+
+
+def parse_youtube_json(data, source_url):
+    is_playlist = data.get("_type") == "playlist" or isinstance(data.get("entries"), list)
+    kind = "playlist" if is_playlist else "track"
+    entries = list(iter_entries(data.get("entries"))) if is_playlist else [data]
+    thumbnails = data.get("thumbnails") or []
+    cover = data.get("thumbnail") or (thumbnails[-1].get("url", "") if thumbnails else "")
+
+    tracks = []
+    for i, entry in enumerate(entries, 1):
+        vid = entry.get("id") or ""
+        entry_url = entry.get("webpage_url") or entry.get("url") or ""
+        if entry_url and not entry_url.startswith("http") and vid:
+            entry_url = "https://www.youtube.com/watch?v=" + vid
+        if not entry_url and vid:
+            entry_url = "https://www.youtube.com/watch?v=" + vid
+        if not entry_url:
+            continue
+        artist = (
+            entry.get("artist")
+            or entry.get("creator")
+            or entry.get("uploader")
+            or entry.get("channel")
+            or ""
+        ).strip()
+        raw_date = (entry.get("upload_date") or "").strip()
+        date_str = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 else ""
+        tracks.append({
+            "index": i,
+            "title": (entry.get("title") or "Unknown").strip(),
+            "artist": artist,
+            "album": (entry.get("album") or "").strip(),
+            "date": date_str,
+            "duration_ms": int((entry.get("duration") or 0) * 1000),
+            "uri": entry_url,
+            "directUrl": entry_url,
+            "preview": "",
+        })
+    return {
+        "title": (data.get("title") or data.get("playlist_title") or "YouTube").strip(),
+        "subtitle": (data.get("uploader") or data.get("channel") or "").strip(),
+        "cover": cover,
+        "type": kind,
+        "url": source_url,
+        "tracks": tracks,
+    }
+
+
+def fetch_youtube(url):
+    cleaned = url.strip()
+    is_pl = "/playlist" in cleaned and "list=" in cleaned
+    args = [YTDLP, "--no-warnings", "--dump-single-json"]
+    args.append("--flat-playlist" if is_pl else "--no-playlist")
+    args.append(cleaned)
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+    if result.returncode != 0 or not result.stdout.strip():
+        err = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not read YouTube link"
+        raise RuntimeError(err)
+    return parse_youtube_json(json.loads(result.stdout), cleaned)
+
+
 def fetch_playlist(url, html_file=None):
+    if not html_file and is_youtube_url(url):
+        return fetch_youtube(url)
     parsed = normalize_spotify_url(url)
     if not parsed:
-        raise ValueError("That is not a Spotify playlist, album, or track link")
+        raise ValueError("That is not a Spotify, YouTube, or YouTube Music link")
     kind, identifier, embed_url = parsed
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
@@ -558,7 +628,7 @@ def ranked_matches(track, candidates):
 def match_track(track):
     index = track["index"]
     emit({"type": "track", "index": index, "status": "searching"})
-    custom_url = (track.get("customUrl") or "").strip()
+    custom_url = (track.get("customUrl") or track.get("directUrl") or "").strip()
     if custom_url:
         try:
             candidates = fetch_candidate_metadata([custom_url])
@@ -579,7 +649,7 @@ def match_track(track):
         return track, [{
             "id": "",
             "title": track.get("title", ""),
-            "channel": "Custom URL",
+            "channel": track.get("artist", "") or "YouTube",
             "duration": 0,
             "url": custom_url,
             "score": 100.0,
@@ -743,6 +813,14 @@ def selftest():
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
+    yt_data = parse_youtube_json({
+        "title": "YT Mix",
+        "uploader": "Channel",
+        "entries": [{"id": "abc123", "title": "Song One", "artist": "Artist One", "duration": 185}],
+    }, "https://music.youtube.com/playlist?list=PL123")
+    assert yt_data["type"] == "playlist"
+    assert yt_data["tracks"][0]["directUrl"] == "https://www.youtube.com/watch?v=abc123"
+    assert yt_data["tracks"][0]["duration_ms"] == 185000
     print("selftest ok")
 
 

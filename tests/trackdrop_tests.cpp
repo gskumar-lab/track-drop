@@ -681,6 +681,14 @@ private slots:
         QCOMPARE(backend.linkType(), QString("track"));
         QVERIFY(!limitBox->property("enabled").toBool());
 
+        field->setProperty("text", "https://music.youtube.com/playlist?list=PL123");
+        QCOMPARE(backend.linkType(), QString("playlist"));
+        QVERIFY(limitBox->property("enabled").toBool());
+
+        field->setProperty("text", "https://youtu.be/dQw4w9WgXcQ");
+        QCOMPARE(backend.linkType(), QString("track"));
+        QVERIFY(!limitBox->property("enabled").toBool());
+
         auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
         QVERIFY(settingsPopup);
         QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);

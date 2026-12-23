@@ -230,7 +230,9 @@ ApplicationWindow {
                     candidate = drop.text.trim()
                 if (candidate !== "" && (candidate.indexOf("spotify.com") >= 0
                                          || candidate.indexOf("spotify.link") >= 0
-                                         || candidate.indexOf("spotify:") === 0)) {
+                                         || candidate.indexOf("spotify:") === 0
+                                         || candidate.indexOf("youtube.com") >= 0
+                                         || candidate.indexOf("youtu.be") >= 0)) {
                     backend.playlistUrl = candidate
                     backend.fetchPlaylist()
                 }
@@ -250,7 +252,7 @@ ApplicationWindow {
                     objectName: "urlField"
                     Layout.fillWidth: true
                     enabled: !backend.busy
-                    placeholderText: qsTr("Spotify playlist, album, or track link")
+                    placeholderText: qsTr("Spotify, YouTube, or YouTube Music link")
                     text: backend.playlistUrl
                     onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()
