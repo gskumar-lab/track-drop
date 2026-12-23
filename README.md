@@ -45,6 +45,14 @@ pip3 install --user yt-dlp
    - Playlists and albums are saved inside their own subfolder.
    - Already-downloaded files are skipped automatically; if any fail, click **Retry failed**.
 
+## Which format should I pick?
+
+| Format + Quality | Best for |
+| --- | --- |
+| **`opus` + `Best`** | Smallest files and best quality with no re-encoding loss (Linux, Android, VLC, mpv, Foobar2000). |
+| **`m4a` + `Best`** | Great all-around balance with native Apple/iOS/macOS and modern player support. |
+| **`mp3` + `192k` / `320k`** | Maximum compatibility with older MP3 players and car stereos (`128k` for smaller files). |
+
 ## Settings & Dependency Check
 
 Click **Settings** (or press `Ctrl+,`) to configure:
