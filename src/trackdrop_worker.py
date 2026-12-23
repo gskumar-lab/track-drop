@@ -51,7 +51,8 @@ PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = (
     "lyrics", "karaoke", "cover", "live at", "reaction", "tutorial", "instrumental",
     "official video", "music video", "visualizer", "slowed", "sped up", "nightcore",
-    "8d audio", "unplugged",
+    "8d audio", "unplugged", "full video", "video song", "jukebox", "promo",
+    "teaser", "trailer",
 )
 ALLOWED_BAD_WORDS = (
     "live", "remix", "cover", "karaoke", "instrumental", "acoustic", "unplugged",
@@ -172,6 +173,12 @@ def clean_text(text):
     text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
     text = text.casefold()
     text = re.sub(r"\(feat\.[^)]*\)|\(ft\.[^)]*\)|feat\.?\s+[\w\s,&]+", " ", text)
+    text = re.sub(
+        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
+        r"|\s+-\s+from\s+\"?[^\"-]+\"?",
+        " ",
+        text,
+    )
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
@@ -478,13 +485,7 @@ def iter_entries(entries):
             yield entry
 
 
-def find_candidates(track):
-    """Ask YouTube Music first, then plain YouTube as a fallback."""
-    lead = (track.get("artist") or "").split(",")[0].strip()
-    query = f"{lead} - {track.get('title', '')}".strip(" -")
-    found = []
-    ytm_ids = set()
-
+def _search_ytm(query, found, ytm_ids):
     ytm = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query)
     result = run_ytdlp(["--flat-playlist", "--dump-single-json", ytm], timeout=60)
     if result.returncode == 0 and result.stdout.strip():
@@ -501,8 +502,24 @@ def find_candidates(track):
         except json.JSONDecodeError:
             pass
 
+
+def find_candidates(track):
+    """Ask YouTube Music first (including movie/album context), then plain YouTube."""
+    lead = (track.get("artist") or "").split(",")[0].strip()
+    title = (track.get("title") or "").strip()
+    album = (track.get("album") or "").strip()
+    query = f"{lead} - {title}".strip(" -")
+    found = []
+    ytm_ids = set()
+
+    _search_ytm(query, found, ytm_ids)
+    if len(found) < 2 and album and clean_text(album) not in clean_text(query):
+        album_query = f"{lead} {title} {album}".strip()
+        _search_ytm(album_query, found, ytm_ids)
+
     if len(found) < 2:
-        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "ytsearch4:" + query], timeout=60)
+        yt_query = f"{title} {album} {lead}".strip() if album else query
+        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "ytsearch4:" + yt_query], timeout=60)
         if result.returncode == 0 and result.stdout.strip():
             try:
                 entries = json.loads(result.stdout).get("entries") or []
@@ -525,13 +542,14 @@ def candidate_urls(track):
 def score_candidate(track, candidate):
     """Score a YouTube result against Spotify's title, artist, album and duration."""
     title = clean_text(track.get("title") or "")
-    artist = clean_text((track.get("artist") or "").split(",")[0])
+    artists = [a for a in (clean_text(p) for p in (track.get("artist") or "").split(",")) if a]
     album = clean_text(track.get("album") or "")
     cand_title = clean_text(candidate.get("title") or "")
     cand_channel = clean_text(candidate.get("channel") or "")
     cand_artist = clean_text(candidate.get("artist") or "")
     cand_album = clean_text(candidate.get("album") or "")
     description = (candidate.get("description") or "").lower()
+    cand_desc_clean = clean_text(description)
 
     t_tokens = set(title.split())
     c_tokens = set(cand_title.split())
@@ -549,14 +567,17 @@ def score_candidate(track, candidate):
     score = 60 * overlap
     if title and title in cand_title:
         score += 25
-    if artist and (artist in cand_artist or artist in cand_title or artist in cand_channel):
+    if any(a in cand_artist or a in cand_title or a in cand_channel for a in artists):
         score += 20
     if candidate.get("from_ytm"):
         score += 20
     if official:
         score += 22
-    if album and cand_album and (album in cand_album or cand_album in album):
-        score += 12
+    if album:
+        if cand_album and (album in cand_album or cand_album in album):
+            score += 12
+        elif album in cand_title or album in cand_desc_clean:
+            score += 8
     if "official audio" in cand_title:
         score += 6
     if bad:
@@ -1046,6 +1067,7 @@ def selftest():
     assert normalize_spotify_url("spotify:track:3zOYmiNOuyDL0ClxJcEJ0T")[0] == "track"
     assert normalize_spotify_url("https://example.com/song") is None
     assert clean_text("Stop The Wedding! (feat. Someone)") == "stop the wedding"
+    assert clean_text('Chaleya (From "Jawan")') == "chaleya"
     assert sanitize_filename("A/B: C?") == "A B C"
 
     track = {"title": "Stop The Wedding!", "artist": "Ashe", "duration_ms": 198840}
@@ -1061,6 +1083,11 @@ def selftest():
     close_dur = {"title": "Stop The Wedding!", "channel": "Ashe - Topic", "duration": 199}
     far_dur = {"title": "Stop The Wedding!", "channel": "Ashe - Topic", "duration": 212}
     assert score_candidate(track, close_dur)[0] > score_candidate(track, far_dur)[0]
+    film_track = {"title": 'Chaleya (From "Jawan")', "artist": "Anirudh Ravichander, Arijit Singh",
+                  "album": "Jawan", "duration_ms": 200000}
+    film_audio = {"title": "Chaleya", "channel": "Arijit Singh - Topic", "album": "Jawan", "duration": 200, "from_ytm": True}
+    film_video = {"title": "Chaleya Full Video Song | Jawan", "channel": "T-Series", "duration": 225}
+    assert score_candidate(film_track, film_audio)[0] > score_candidate(film_track, film_video)[0]
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
