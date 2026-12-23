@@ -18,7 +18,7 @@ distro_install_cmd() {
       echo "sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg python yt-dlp ffmpeg"
       ;;
     *linuxmint*|*ubuntu*|*debian*|*pop*)
-      echo "sudo apt update && sudo apt install -y build-essential cmake qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window libqt6svg6 python3 yt-dlp ffmpeg"
+      echo "sudo apt update && sudo apt install -y build-essential cmake qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtqml-workerscript libqt6svg6 python3 yt-dlp ffmpeg"
       ;;
     *fedora*|*rhel*|*centos*)
       echo "sudo dnf install -y gcc-c++ cmake qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg python3 yt-dlp ffmpeg"
