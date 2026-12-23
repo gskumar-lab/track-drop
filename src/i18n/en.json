@@ -88,6 +88,7 @@
   "The bundled worker script is missing.": "The bundled worker script is missing.",
   "The helper exited unexpectedly.": "The helper exited unexpectedly.",
   "The portal file picker failed: %1": "The portal file picker failed: %1",
+  "Timed out reading the playlist. Check your network connection.": "Timed out reading the playlist. Check your network connection.",
   "Track list": "Track list",
   "Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.": "Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.",
   "Use Spotify cover art": "Use Spotify cover art",

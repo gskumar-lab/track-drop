@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -51,11 +52,28 @@ def emit(obj):
         print(json.dumps(obj, ensure_ascii=False), flush=True)
 
 
+def urlopen_with_fallback(request, timeout=15):
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except Exception:
+        # Some networks stall or fail on IPv6; retry forcing IPv4.
+        orig_getaddrinfo = socket.getaddrinfo
+
+        def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+            return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+        socket.getaddrinfo = ipv4_only
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
+
+
 def resolve_short_url(url):
     request = urllib.request.Request(
         url.strip(), headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urlopen_with_fallback(request, timeout=15) as response:
         return response.geturl()
 
 
@@ -308,7 +326,7 @@ def fetch_playlist(url, html_file=None):
         request = urllib.request.Request(
             embed_url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
         )
-        with urllib.request.urlopen(request, timeout=25) as response:
+        with urlopen_with_fallback(request, timeout=20) as response:
             html = response.read().decode("utf-8", "replace")
     return parse_embed(html, embed_url)
 

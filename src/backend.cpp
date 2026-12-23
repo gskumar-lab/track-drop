@@ -63,6 +63,20 @@ Backend::Backend(QString workerScript, QObject *parent)
     connect(&m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Backend::onProcessFinished);
     connect(&m_process, &QProcess::errorOccurred, this, &Backend::onProcessError);
+    m_fetchTimer.setSingleShot(true);
+    connect(&m_fetchTimer, &QTimer::timeout, this, [this] {
+        if (m_mode != Mode::Fetch || m_process.state() == QProcess::NotRunning)
+            return;
+        m_cancelled = true;
+        m_process.terminate();
+        if (!m_process.waitForFinished(500)) {
+            m_process.kill();
+            m_process.waitForFinished(1000);
+        }
+        finishJob();
+        setStatus(QStringLiteral("error"),
+                  tr("Timed out reading the playlist. Check your network connection."));
+    });
     loadSettings();
     checkTools();
 }
@@ -543,6 +557,10 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     emit progressChanged();
     delete m_locker;
     m_locker = new QEventLoopLocker;
+    if (mode == Mode::Fetch && m_fetchTimeoutMs > 0)
+        m_fetchTimer.start(m_fetchTimeoutMs);
+    else
+        m_fetchTimer.stop();
     m_process.start(m_python.isEmpty() ? QStringLiteral("python3") : m_python, command);
 }
 
@@ -748,6 +766,7 @@ void Backend::clear() {
 }
 
 void Backend::finishJob() {
+    m_fetchTimer.stop();
     m_mode = Mode::None;
     m_busy = false;
     emit busyChanged();

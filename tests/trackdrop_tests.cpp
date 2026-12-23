@@ -416,6 +416,16 @@ private slots:
         QVERIFY(!slowBackend.busy());
         QCOMPARE(slowBackend.statusCode(), QString("cancelled"));
         QVERIFY(!QFileInfo::exists(dir.filePath("01 - Song.m4a.part")));
+
+        const QString hang = dir.filePath("hang_worker.py");
+        QVERIFY(write(hang, "import time\ntime.sleep(30)\n"));
+        Backend timeoutBackend(hang);
+        timeoutBackend.setFetchTimeoutMs(150);
+        timeoutBackend.setPlaylistUrl("https://open.spotify.com/playlist/123");
+        timeoutBackend.fetchPlaylist();
+        QTRY_COMPARE(timeoutBackend.statusCode(), QString("error"));
+        QVERIFY(!timeoutBackend.busy());
+        QVERIFY(timeoutBackend.statusDetail().contains("Timed out"));
     }
 
     void backendUsesFolderPicker() {

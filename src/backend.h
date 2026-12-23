@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -104,6 +105,7 @@ public:
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
     void setFilePicker(FilePicker *picker);
+    void setFetchTimeoutMs(int ms) { m_fetchTimeoutMs = ms; }
     // Seeds made-up tracks for offscreen visual checks (TRACKDROP_DEMO=1).
     void loadDemo();
     static QString extractWorkerScript(QString *error = nullptr);
@@ -208,6 +210,8 @@ private:
     QString m_python = "python3";
     FilePicker *m_picker = nullptr;
     QProcess m_process;
+    QTimer m_fetchTimer;
+    int m_fetchTimeoutMs = 35000;
     Mode m_mode = Mode::None;
     bool m_cancelled = false;
     QString m_lineBuffer;
