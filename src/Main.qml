@@ -473,9 +473,12 @@ ApplicationWindow {
 
                                     ActionButton {
                                         visible: !backend.busy
-                                        implicitWidth: 42
+                                        implicitWidth: (modelData.confidence === "low" || modelData.status === "error") ? 76 : 62
                                         implicitHeight: 28
-                                        text: "URL"
+                                        text: (modelData.confidence === "low" || modelData.status === "error")
+                                              ? qsTr("Fix match") : qsTr("Match")
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: qsTr("Choose a different YouTube match or paste a link")
                                         onClicked: {
                                             backend.clearCandidates()
                                             overridePopup.trackIndex = modelData.index
@@ -1248,7 +1251,7 @@ ApplicationWindow {
             LayoutMirroring.childrenInherit: true
 
             Label {
-                text: qsTr("Custom YouTube URL")
+                text: qsTr("Choose YouTube match")
                 font.bold: true
                 font.pixelSize: 16
             }

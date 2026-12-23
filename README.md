@@ -38,7 +38,7 @@ pip3 install --user yt-dlp
 2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
 3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
-4. Optionally uncheck tracks you don't want, click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **URL** on any row to search top YouTube candidates (**Find matches**) or paste a custom URL.
+4. Optionally uncheck tracks you don't want, click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube candidates (**Find matches**) or paste a custom URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
 6. Click **Download** (`Ctrl+S`).
