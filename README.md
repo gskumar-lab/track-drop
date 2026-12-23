@@ -1,6 +1,6 @@
 # TrackDrop
 
-Paste any public Spotify song, album, or playlist link and save the music to your computer as `.m4a`, `.mp3`, or `.opus` files — no Spotify login or API keys needed.
+Paste or drop any **Spotify**, **YouTube**, or **YouTube Music** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -14,7 +14,7 @@ git clone https://github.com/gskumar-lab/track-drop.git && cd track-drop && ./bi
 
 That's it! TrackDrop will build and appear in your app launcher (or run `~/.local/bin/trackdrop`).
 
-> **First time?** TrackDrop needs `python3`, `yt-dlp`, and `ffmpeg` to download audio. If any of them are missing when you open the app, just click **Install missing** right inside the window (or in **Settings**).
+> **First time?** TrackDrop needs `python3`, `yt-dlp`, and `ffmpeg` to download audio. If any of them are missing when you open the app, click **Install missing** right inside the window (or in **Settings**).
 
 <details>
 <summary>Manual dependency install commands (optional)</summary>
@@ -35,21 +35,29 @@ pip3 install --user yt-dlp
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a public **song**, **album**, or **playlist** link from Spotify.
-3. Paste it into the top box and click **Load** (or press `Ctrl+Return`).
+2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **YouTube**, or **YouTube Music**.
+3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
-4. Choose your **Output folder** (default: `~/Music/TrackDrop`) and **Format** (`m4a`, `mp3`, or `opus`).
-5. Click **Download** (`Ctrl+S`).
+4. Optionally uncheck tracks you don't want, or click **URL** on any row to override the YouTube link for that track.
+5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
+   - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
+6. Click **Download** (`Ctrl+S`).
    - Playlists and albums are saved inside their own subfolder.
-   - Songs you already downloaded are skipped automatically.
+   - Already-downloaded files are skipped automatically; if any fail, click **Retry failed**.
 
 ## Settings & Dependency Check
 
-Click **Settings** (or press `Ctrl+,`) to adjust:
-- **Parallel matching**: How many songs are searched on YouTube at once.
-- **Parallel downloading**: How many matched songs download at once.
-- **Use Spotify cover art**: Embeds Spotify's square cover art when available (`m4a`/`mp3`), or uses the YouTube thumbnail when off.
-- **Dependencies**: Shows whether `python3`, `yt-dlp`, and `ffmpeg` are installed, with **Recheck** and **Install missing** buttons.
+Click **Settings** (or press `Ctrl+,`) to configure:
+- **Parallel matching** & **Parallel downloading**: How many tracks are matched and downloaded concurrently.
+- **Embed cover art** & **Use Spotify cover art**: Embeds Spotify's square cover art (`m4a`, `mp3`, and `opus`), or falls back to the YouTube thumbnail when off.
+- **Overwrite existing files**: Re-download and replace files that already exist.
+- **Filename format**: `{index} - {artist} - {title}`, `{artist} - {title}`, or `{title}`.
+- **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
+- **Save `.lrc` lyrics**: Fetch synced/plain `.lrc` lyrics via LRCLIB alongside each track.
+- **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API.
+- **Dependencies**: Live status of `python3`, `yt-dlp`, and `ffmpeg`, with **Recheck** and **Install missing** buttons.
+
+All preferences are saved automatically between launches.
 
 ![TrackDrop settings popup](docs/settings.png)
 
@@ -57,7 +65,7 @@ Click **Settings** (or press `Ctrl+,`) to adjust:
 
 | Key | Action |
 | --- | --- |
-| `Ctrl+L` | Focus the Spotify link box |
+| `Ctrl+L` | Focus the link box |
 | `Ctrl+Return` | Load the link |
 | `Ctrl+S` | Start downloading |
 | `Ctrl+O` | Choose the output folder |
@@ -75,17 +83,17 @@ You can also run TrackDrop from the terminal:
 
 ```sh
 trackdrop doctor
-trackdrop fetch <spotify-url>
-trackdrop download <spotify-url> --out DIR [--format m4a|mp3|opus] [--limit N] [--jobs N] [--match-jobs N] [--no-spotify-cover]
+trackdrop fetch <url>
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics]
 trackdrop --help
 trackdrop --version
 ```
 
-Running `trackdrop <spotify-url>` opens the window with that link ready to load.
+Running `trackdrop <url>` opens the window with that link ready to load.
 
 ## Good to know
 
-- **50-track limit**: Spotify's public link preview only includes up to 50 tracks per playlist.
+- **50-track embed limit**: Without optional Spotify API credentials in **Settings**, Spotify's public embed page includes up to 50 tracks per playlist.
 - **Public links only**: Private playlists and personalized mixes (like Discover Weekly) require a logged-in Spotify session and won't load here.
-- **YouTube matching**: Songs are matched on YouTube Music / YouTube, so availability depends on what is published there.
+- **IPv4-first networking**: Network requests prefer IPv4 first (with IPv6 fallback) to avoid IPv6 stalls on dual-stack networks.
 - Use only with music you are entitled to download.
