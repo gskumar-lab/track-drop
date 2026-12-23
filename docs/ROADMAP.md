@@ -17,4 +17,5 @@ All **v0.2.0** roadmap items have been completed. Planned and potential features
 
 ## 4. More Sources & Distribution
 - **Additional sources**: Support **Apple Music** links (metadata matched to YouTube Music) and **SoundCloud** / **Bandcamp** links (direct via `yt-dlp`).
-- **Automated GitHub Releases & Packaging**: GitHub Actions release workflow on `v*` tags attaching prebuilt binaries / AppImage / Arch `PKGBUILD`.
+- **Multi-distribution support**: Add first-class build, dependency installer, and packaging support across popular Linux distributions (Ubuntu/Debian `.deb`, Fedora/RHEL `.rpm`, Arch/Omarchy AUR `PKGBUILD`, openSUSE) as well as universal AppImage/Flatpak bundles.
+- **Automated GitHub Releases & Packaging**: GitHub Actions release workflow on `v*` tags attaching prebuilt binaries / AppImage / distro packages.
