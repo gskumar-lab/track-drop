@@ -3,6 +3,45 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
+distro_id=""
+distro_like=""
+if [ -r /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  distro_id="${ID:-}"
+  distro_like="${ID_LIKE:-}"
+fi
+
+distro_install_cmd() {
+  case "$distro_id $distro_like" in
+    *arch*|*omarchy*)
+      echo "sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg python yt-dlp ffmpeg"
+      ;;
+    *linuxmint*|*ubuntu*|*debian*|*pop*)
+      echo "sudo apt update && sudo apt install -y build-essential cmake qt6-base-dev qt6-declarative-dev qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window libqt6svg6 python3 yt-dlp ffmpeg"
+      ;;
+    *fedora*|*rhel*|*centos*)
+      echo "sudo dnf install -y gcc-c++ cmake qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg python3 yt-dlp ffmpeg"
+      ;;
+    *opensuse*|*suse*)
+      echo "sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-svg python3 yt-dlp ffmpeg"
+      ;;
+    *)
+      echo ""
+      ;;
+  esac
+}
+
+if ! command -v cmake >/dev/null 2>&1; then
+  cmd="$(distro_install_cmd)"
+  echo "cmake is required to build TrackDrop."
+  if [ -n "$cmd" ]; then
+    echo "Install build dependencies for your distro (${distro_id:-linux}) with:"
+    echo "  $cmd"
+  fi
+  exit 1
+fi
+
 "$root/bin/build"
 cmake --install "$root/build" --prefix "$HOME/.local"
 

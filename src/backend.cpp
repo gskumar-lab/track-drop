@@ -278,6 +278,7 @@ void Backend::installDependencies() {
     const QString pacman = QStandardPaths::findExecutable(QStringLiteral("pacman"));
     const QString aptGet = QStandardPaths::findExecutable(QStringLiteral("apt-get"));
     const QString dnf = QStandardPaths::findExecutable(QStringLiteral("dnf"));
+    const QString zypper = QStandardPaths::findExecutable(QStringLiteral("zypper"));
     const QString pip3 = QStandardPaths::findExecutable(QStringLiteral("pip3"));
 
     if (!pkexec.isEmpty() && !pacman.isEmpty()) {
@@ -292,11 +293,14 @@ void Backend::installDependencies() {
     } else if (!pkexec.isEmpty() && !dnf.isEmpty()) {
         program = pkexec;
         args = QStringList{dnf, QStringLiteral("install"), QStringLiteral("-y")} + missingPkgs;
+    } else if (!pkexec.isEmpty() && !zypper.isEmpty()) {
+        program = pkexec;
+        args = QStringList{zypper, QStringLiteral("--non-interactive"), QStringLiteral("install")} + missingPkgs;
     } else if (!pip3.isEmpty() && missingPkgs == QStringList{QStringLiteral("yt-dlp")}) {
         program = pip3;
         args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
     } else {
-        m_installStatus = tr("No supported package installer found (tried pacman, apt-get, dnf, pip3).");
+        m_installStatus = tr("No supported package installer found (tried pacman, apt-get, dnf, zypper, pip3).");
         emit installingDepsChanged();
         return;
     }

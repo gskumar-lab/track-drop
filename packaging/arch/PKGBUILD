@@ -1,0 +1,20 @@
+pkgname=trackdrop
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Save songs, albums, and playlists from Spotify, Apple Music, YouTube, SoundCloud, and Bandcamp as tagged audio"
+arch=('x86_64' 'aarch64')
+url="https://github.com/gskumar-lab/track-drop"
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'python' 'yt-dlp' 'ffmpeg')
+makedepends=('cmake' 'gcc')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -B build -S "track-drop-$pkgver" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build -j"$(nproc)"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

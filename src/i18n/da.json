@@ -58,7 +58,7 @@
   "Missing": "Mangler",
   "Missing %1 — install yt-dlp and ffmpeg to download audio.": "Mangler %1 — installér yt-dlp og ffmpeg for at hente lyd.",
   "No playlist data was returned.": "Der blev ikke returneret spillelistedata.",
-  "No supported package installer found (tried pacman, apt-get, dnf, pip3).": "Ingen understøttet pakkeinstallatør fundet (prøvede pacman, apt-get, dnf, pip3).",
+  "No supported package installer found (tried pacman, apt-get, dnf, zypper, pip3).": "Ingen understøttet pakkeinstallatør fundet (prøvede pacman, apt-get, dnf, zypper, pip3).",
   "No tracks found in that link": "Ingen spor fundet i det link",
   "Open": "Åbn",
   "Open settings": "Åbn indstillinger",
