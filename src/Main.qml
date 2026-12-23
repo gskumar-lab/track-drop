@@ -838,11 +838,9 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 20
-        width: Math.min(500, (win.width - 40) / win.zoomFactor)
-        height: Math.min((win.height - 40) / win.zoomFactor, helpCol.implicitHeight + 40)
-        scale: win.zoomFactor
-        transformOrigin: Item.Center
+        padding: 24
+        width: Math.min(540, win.width - 40)
+        height: Math.min(win.height - 40, helpCol.implicitHeight + 48)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -869,27 +867,27 @@ ApplicationWindow {
                 Label {
                     text: qsTr("Formats & quality")
                     font.bold: true
-                    font.pixelSize: 16
+                    font.pixelSize: 18
                 }
 
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: win.subtleText
                     text: qsTr("opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)")
                 }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: win.subtleText
                     text: qsTr("m4a + Best — great balance for iPhone, macOS, and modern players")
                 }
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    font.pixelSize: 12
+                    font.pixelSize: 14
                     color: win.subtleText
                     text: qsTr("mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)")
                 }
@@ -903,7 +901,7 @@ ApplicationWindow {
                 Label {
                     text: qsTr("Shortcuts")
                     font.bold: true
-                    font.pixelSize: 16
+                    font.pixelSize: 18
                 }
 
                 Repeater {
@@ -925,12 +923,18 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 16
                         Label {
-                            Layout.preferredWidth: 120
+                            Layout.preferredWidth: 130
                             text: modelData.keys
                             color: theme.accent
                             font.bold: true
+                            font.pixelSize: 14
                         }
-                        Label { Layout.fillWidth: true; text: modelData.action; wrapMode: Text.Wrap }
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.action
+                            font.pixelSize: 14
+                            wrapMode: Text.Wrap
+                        }
                     }
                 }
             }
@@ -944,10 +948,8 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
-        width: Math.min(480, (win.width - 40) / win.zoomFactor)
-        height: Math.min((win.height - 40) / win.zoomFactor, settingsCol.implicitHeight + 40)
-        scale: win.zoomFactor
-        transformOrigin: Item.Center
+        width: Math.min(480, win.width - 40)
+        height: Math.min(win.height - 40, settingsCol.implicitHeight + 40)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -1179,9 +1181,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        width: Math.min(460, (win.width - 40) / win.zoomFactor)
-        scale: win.zoomFactor
-        transformOrigin: Item.Center
+        width: Math.min(460, win.width - 40)
         property int trackIndex: 0
         property string trackTitle: ""
         background: Rectangle {
