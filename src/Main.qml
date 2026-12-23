@@ -839,8 +839,10 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
-        width: Math.min(500, win.width - 40)
-        height: Math.min(win.height - 40, helpCol.implicitHeight + 40)
+        width: Math.min(500, (win.width - 40) / win.zoomFactor)
+        height: Math.min((win.height - 40) / win.zoomFactor, helpCol.implicitHeight + 40)
+        scale: win.zoomFactor
+        transformOrigin: Item.Center
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -942,8 +944,10 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
-        width: Math.min(480, win.width - 40)
-        height: Math.min(win.height - 40, settingsCol.implicitHeight + 40)
+        width: Math.min(480, (win.width - 40) / win.zoomFactor)
+        height: Math.min((win.height - 40) / win.zoomFactor, settingsCol.implicitHeight + 40)
+        scale: win.zoomFactor
+        transformOrigin: Item.Center
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -1175,7 +1179,9 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        width: 460
+        width: Math.min(460, (win.width - 40) / win.zoomFactor)
+        scale: win.zoomFactor
+        transformOrigin: Item.Center
         property int trackIndex: 0
         property string trackTitle: ""
         background: Rectangle {
