@@ -79,6 +79,13 @@ Backend::Backend(QString workerScript, QObject *parent)
     connect(&m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Backend::onProcessFinished);
     connect(&m_process, &QProcess::errorOccurred, this, &Backend::onProcessError);
+    connect(&m_previewProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this](int, QProcess::ExitStatus) {
+        if (!m_previewingUri.isEmpty()) {
+            m_previewingUri.clear();
+            emit previewChanged();
+        }
+    });
     m_fetchTimer.setSingleShot(true);
     connect(&m_fetchTimer, &QTimer::timeout, this, [this] {
         if (m_mode != Mode::Fetch || m_process.state() == QProcess::NotRunning)
@@ -98,6 +105,14 @@ Backend::Backend(QString workerScript, QObject *parent)
 }
 
 Backend::~Backend() {
+    m_previewProcess.disconnect();
+    if (m_previewProcess.state() != QProcess::NotRunning) {
+        m_previewProcess.terminate();
+        if (!m_previewProcess.waitForFinished(300)) {
+            m_previewProcess.kill();
+            m_previewProcess.waitForFinished(500);
+        }
+    }
     m_process.disconnect();
     if (m_process.state() != QProcess::NotRunning) {
         m_process.terminate();
@@ -796,7 +811,53 @@ void Backend::cancel() {
     setStatus(QStringLiteral("cancelled"), tr("Cancelled."));
 }
 
+void Backend::stopPreview() {
+    if (m_previewProcess.state() != QProcess::NotRunning) {
+        m_previewProcess.terminate();
+        if (!m_previewProcess.waitForFinished(300)) {
+            m_previewProcess.kill();
+            m_previewProcess.waitForFinished(500);
+        }
+    }
+    if (!m_previewingUri.isEmpty()) {
+        m_previewingUri.clear();
+        emit previewChanged();
+    }
+}
+
+void Backend::togglePreview(const QString &uri, const QString &previewUrl) {
+    if (uri.isEmpty() || previewUrl.isEmpty())
+        return;
+    const bool wasSame = (m_previewingUri == uri);
+    stopPreview();
+    if (wasSame)
+        return;
+    const QString ffplay = QStandardPaths::findExecutable(QStringLiteral("ffplay"));
+    const QString mpv = ffplay.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("mpv")) : QString{};
+    if (ffplay.isEmpty() && mpv.isEmpty()) {
+        setStatus(QStringLiteral("error"), tr("Install ffmpeg or mpv to play audio previews."));
+        return;
+    }
+    m_previewingUri = uri;
+    emit previewChanged();
+    if (!ffplay.isEmpty()) {
+        m_previewProcess.start(ffplay, {
+            QStringLiteral("-nodisp"),
+            QStringLiteral("-autoexit"),
+            QStringLiteral("-loglevel"), QStringLiteral("quiet"),
+            previewUrl,
+        });
+    } else {
+        m_previewProcess.start(mpv, {
+            QStringLiteral("--no-video"),
+            QStringLiteral("--really-quiet"),
+            previewUrl,
+        });
+    }
+}
+
 void Backend::clear() {
+    stopPreview();
     if (m_busy)
         cancel();
     m_playlistUrl.clear();

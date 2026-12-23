@@ -51,6 +51,7 @@ class Backend : public QObject {
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY countsChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
+    Q_PROPERTY(QString previewingUri READ previewingUri NOTIFY previewChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -107,6 +108,7 @@ public:
     int downloadedCount() const { return m_downloaded; }
     int failedCount() const { return m_failed; }
     int skippedCount() const { return m_skipped; }
+    QString previewingUri() const { return m_previewingUri; }
 
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
@@ -118,6 +120,8 @@ public:
 
     Q_INVOKABLE void fetchPlaylist();
     Q_INVOKABLE void downloadAll();
+    Q_INVOKABLE void togglePreview(const QString &uri, const QString &previewUrl);
+    Q_INVOKABLE void stopPreview();
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
@@ -155,6 +159,7 @@ signals:
     void readyChanged();
     void installingDepsChanged();
     void countsChanged();
+    void previewChanged();
 
 private slots:
     void onProcessOutput();
@@ -220,6 +225,8 @@ private:
     QString m_python = "python3";
     FilePicker *m_picker = nullptr;
     QProcess m_process;
+    QString m_previewingUri;
+    QProcess m_previewProcess;
     QTimer m_fetchTimer;
     int m_fetchTimeoutMs = 45000;
     Mode m_mode = Mode::None;

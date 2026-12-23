@@ -40,6 +40,7 @@
   "Format": "Format",
   "Formats & quality": "Formater og kvalitet",
   "Help": "Hjælp",
+  "Install ffmpeg or mpv to play audio previews.": "Installer ffmpeg eller mpv for at afspille lydforhåndsvisninger.",
   "Install missing": "Installér manglende",
   "Installation failed (exit code %1).": "Installation mislykkedes (afslutningskode %1).",
   "Installed": "Installeret",

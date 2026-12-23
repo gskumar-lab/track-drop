@@ -464,6 +464,14 @@ ApplicationWindow {
                                     }
 
                                     ActionButton {
+                                        visible: !!(modelData.preview)
+                                        implicitWidth: 32
+                                        implicitHeight: 28
+                                        text: backend.previewingUri === (modelData.uri || "") ? "■" : "▶"
+                                        onClicked: backend.togglePreview(modelData.uri || "", modelData.preview || "")
+                                    }
+
+                                    ActionButton {
                                         visible: !backend.busy
                                         implicitWidth: 42
                                         implicitHeight: 28

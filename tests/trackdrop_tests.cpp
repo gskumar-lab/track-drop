@@ -721,6 +721,11 @@ private slots:
         field->setProperty("text", "https://artist.bandcamp.com/track/song");
         QCOMPARE(backend.linkType(), QString("track"));
 
+        QCOMPARE(backend.previewingUri(), QString(""));
+        backend.togglePreview(QString(), QString());
+        backend.stopPreview();
+        QCOMPARE(backend.previewingUri(), QString(""));
+
         auto *settingsPopup = window->findChild<QObject *>("settingsPopup");
         QVERIFY(settingsPopup);
         QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);

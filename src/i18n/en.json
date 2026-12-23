@@ -40,6 +40,7 @@
   "Format": "Format",
   "Formats & quality": "Formats & quality",
   "Help": "Help",
+  "Install ffmpeg or mpv to play audio previews.": "Install ffmpeg or mpv to play audio previews.",
   "Install missing": "Install missing",
   "Installation failed (exit code %1).": "Installation failed (exit code %1).",
   "Installed": "Installed",
