@@ -195,14 +195,14 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
         data=b"grant_type=client_credentials",
         headers={"Authorization": f"Basic {creds}", "Content-Type": "application/x-www-form-urlencoded"},
     )
-    with urllib.request.urlopen(token_req, timeout=15) as resp:
+    with urlopen_with_fallback(token_req, timeout=15) as resp:
         token = json.loads(resp.read().decode("utf-8")).get("access_token", "")
     if not token:
         raise RuntimeError("Spotify API did not return an access token")
 
     def api_get(api_url):
         req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urlopen_with_fallback(req, timeout=20) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     entity = api_get(f"https://api.spotify.com/v1/{kind}s/{identifier}")
@@ -517,7 +517,7 @@ def fetch_cover_art(cover_url, tmp_dir):
         return None
     try:
         request = urllib.request.Request(cover_url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urlopen_with_fallback(request, timeout=10) as response:
             data = response.read()
         if not data:
             return None
@@ -603,7 +603,7 @@ def fetch_and_save_lyrics(track, audio_path):
     url = "https://lrclib.net/api/get?" + urllib.parse.urlencode(params)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "TrackDrop/0.1"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urlopen_with_fallback(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))
         lyrics = (data.get("syncedLyrics") or data.get("plainLyrics") or "").strip()
         if not lyrics:
