@@ -21,7 +21,7 @@ Section: sound
 Priority: optional
 Architecture: $arch
 Maintainer: gskumar-lab <https://github.com/gskumar-lab/track-drop>
-Depends: libc6, libstdc++6, libqt6core6 | libqt6core6t64, libqt6gui6 | libqt6gui6t64, libqt6network6 | libqt6network6t64, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6dbus6 | libqt6dbus6t64, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, python3, ffmpeg
+Depends: libc6, libstdc++6, libqt6core6 | libqt6core6t64, libqt6gui6 | libqt6gui6t64, libqt6network6 | libqt6network6t64, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6dbus6 | libqt6dbus6t64, qml6-module-qtquick-controls, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, qml6-module-qtquick-templates, python3, ffmpeg
 Recommends: yt-dlp
 Description: Save songs, albums, and playlists as tagged audio
  Paste or drop any Spotify, Apple Music, YouTube, SoundCloud, or Bandcamp

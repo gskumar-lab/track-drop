@@ -55,7 +55,7 @@ jobs:
             git build-essential cmake dbus locales \
             qt6-base-dev qt6-declarative-dev \
             qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-window \
-            qml6-module-qtqml-workerscript libqt6svg6 python3 yt-dlp ffmpeg
+            qml6-module-qtqml-workerscript qml6-module-qtquick-templates libqt6svg6 python3 yt-dlp ffmpeg
           locale-gen en_US.UTF-8
 
       - uses: actions/checkout@v4
@@ -86,7 +86,7 @@ jobs:
           dnf install -y \
             git gcc-c++ cmake dbus-daemon glibc-langpack-en util-linux \
             qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg \
-            python3 ffmpeg
+            python3 yt-dlp ffmpeg-free
 
       - uses: actions/checkout@v4
 
