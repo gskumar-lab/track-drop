@@ -94,6 +94,7 @@
   "Timed out reading the playlist. Check your network connection.": "Tidsudløb under læsning af spillelisten. Tjek din netværksforbindelse.",
   "Track list": "Sporliste",
   "Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.": "Spor matches på YouTube Music efter titel, kunstner og varighed, mærkes og gemmes lokalt. Brug kun til musik, du har ret til at hente.",
+  "Trim non-music intros/outros (SponsorBlock)": "Beskær ikke-musik intro/outro (SponsorBlock)",
   "Unlimited": "Ubegrænset",
   "Use Spotify cover art": "Brug Spotify-coverbillede",
   "Waiting": "Venter",

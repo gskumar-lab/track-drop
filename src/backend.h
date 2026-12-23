@@ -25,6 +25,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString rateLimit READ rateLimit WRITE setRateLimit NOTIFY rateLimitChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
+    Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
     Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
     Q_PROPERTY(QString spotifyClientId READ spotifyClientId WRITE setSpotifyClientId NOTIFY spotifyCredentialsChanged)
     Q_PROPERTY(QString spotifyClientSecret READ spotifyClientSecret WRITE setSpotifyClientSecret NOTIFY spotifyCredentialsChanged)
@@ -71,6 +72,8 @@ public:
     void setExportPlaylist(bool enabled);
     bool saveLyrics() const { return m_saveLyrics; }
     void setSaveLyrics(bool enabled);
+    bool sponsorBlock() const { return m_sponsorBlock; }
+    void setSponsorBlock(bool enabled);
     double zoomFactor() const { return m_zoomFactor; }
     void setZoomFactor(double factor);
     QString spotifyClientId() const { return m_spotifyClientId; }
@@ -135,6 +138,7 @@ signals:
     void rateLimitChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
+    void sponsorBlockChanged();
     void zoomFactorChanged();
     void spotifyCredentialsChanged();
     void matchJobsChanged();
@@ -183,6 +187,7 @@ private:
     QString m_rateLimit;
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;
+    bool m_sponsorBlock = false;
     double m_zoomFactor = 1.0;
     QString m_spotifyClientId;
     QString m_spotifyClientSecret;

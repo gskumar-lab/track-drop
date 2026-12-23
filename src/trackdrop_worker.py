@@ -640,7 +640,7 @@ def convert_audio_ffmpeg(src_path, dst_path, audio_format, quality="0"):
 
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
-                   limit_rate=""):
+                   limit_rate="", sponsorblock=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
@@ -653,6 +653,8 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     ]
     if limit_rate:
         base_args += ["--limit-rate", limit_rate]
+    if sponsorblock:
+        base_args += ["--sponsorblock-remove", "music_offtopic"]
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
         base_args += ["--ffmpeg-location", ffmpeg]
@@ -782,7 +784,7 @@ def match_track(track):
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
                            cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
-                           limit_rate=""):
+                           limit_rate="", sponsorblock=False):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -793,7 +795,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
             status, filename, error = download_track(
                 track, attempt, out_dir, audio_format, embed_art, force,
                 cover_path=cover_path, quality=quality, template=template,
-                save_lyrics=save_lyrics, limit_rate=limit_rate,
+                save_lyrics=save_lyrics, limit_rate=limit_rate, sponsorblock=sponsorblock,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -830,7 +832,8 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
-                 template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate=""):
+                 template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate="",
+                 sponsorblock=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -888,7 +891,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 emit({"type": "track", "index": index, "status": "downloading"})
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, quality, template, save_lyrics, limit_rate,
+                    force, cover_path, quality, template, save_lyrics, limit_rate, sponsorblock,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -963,6 +966,7 @@ def main():
     download.add_argument("--force", action="store_true")
     download.add_argument("--m3u8", action="store_true")
     download.add_argument("--lyrics", action="store_true")
+    download.add_argument("--sponsorblock", action="store_true")
 
     sub.add_parser("selftest")
 
@@ -975,7 +979,8 @@ def main():
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
                          quality=args.quality, template=args.template, m3u8=args.m3u8,
-                         save_lyrics=args.lyrics, limit_rate=args.limit_rate)
+                         save_lyrics=args.lyrics, limit_rate=args.limit_rate,
+                         sponsorblock=args.sponsorblock)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

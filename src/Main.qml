@@ -184,6 +184,10 @@ ApplicationWindow {
             if (lyricsSwitch.checked !== backend.saveLyrics)
                 lyricsSwitch.checked = backend.saveLyrics
         }
+        function onSponsorBlockChanged() {
+            if (sponsorBlockSwitch.checked !== backend.sponsorBlock)
+                sponsorBlockSwitch.checked = backend.sponsorBlock
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1109,6 +1113,16 @@ ApplicationWindow {
                 text: qsTr("Save .lrc lyrics")
                 checked: backend.saveLyrics
                 onToggled: if (backend.saveLyrics !== checked) backend.saveLyrics = checked
+            }
+
+            Switch {
+                id: sponsorBlockSwitch
+                objectName: "sponsorBlockSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Trim non-music intros/outros (SponsorBlock)")
+                checked: backend.sponsorBlock
+                onToggled: if (backend.sponsorBlock !== checked) backend.sponsorBlock = checked
             }
 
             RowLayout {

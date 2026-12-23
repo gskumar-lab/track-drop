@@ -348,6 +348,14 @@ void Backend::setSaveLyrics(bool enabled) {
     emit saveLyricsChanged();
 }
 
+void Backend::setSponsorBlock(bool enabled) {
+    if (m_sponsorBlock == enabled)
+        return;
+    m_sponsorBlock = enabled;
+    saveSettings();
+    emit sponsorBlockChanged();
+}
+
 void Backend::setZoomFactor(double factor) {
     factor = std::clamp(std::round(factor * 10.0) / 10.0, 0.75, 1.75);
     if (qFuzzyCompare(m_zoomFactor, factor))
@@ -446,6 +454,7 @@ void Backend::loadSettings() {
     m_forceOverwrite = settings.value(QStringLiteral("forceOverwrite"), m_forceOverwrite).toBool();
     m_exportPlaylist = settings.value(QStringLiteral("exportPlaylist"), m_exportPlaylist).toBool();
     m_saveLyrics = settings.value(QStringLiteral("saveLyrics"), m_saveLyrics).toBool();
+    m_sponsorBlock = settings.value(QStringLiteral("sponsorBlock"), m_sponsorBlock).toBool();
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
@@ -467,6 +476,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("forceOverwrite"), m_forceOverwrite);
     settings.setValue(QStringLiteral("exportPlaylist"), m_exportPlaylist);
     settings.setValue(QStringLiteral("saveLyrics"), m_saveLyrics);
+    settings.setValue(QStringLiteral("sponsorBlock"), m_sponsorBlock);
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
@@ -682,6 +692,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (m_sponsorBlock)
+        args += QStringLiteral("--sponsorblock");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
@@ -732,6 +744,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (m_sponsorBlock)
+        args += QStringLiteral("--sponsorblock");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
