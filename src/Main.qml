@@ -36,7 +36,6 @@ ApplicationWindow {
 
     component ActionButton: Button {
         id: actionBtn
-        Material.roundedScale: theme.radius
         focusPolicy: Qt.NoFocus
         opacity: enabled ? 1.0 : 0.45
         background: Rectangle {
@@ -703,7 +702,6 @@ ApplicationWindow {
                                             backend.format = model[index]
                                     }
                                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.format !== formatBox.currentText) backend.format = formatBox.currentText
-                                    Material.roundedScale: theme.radius
                                 }
 
                                 ComboBox {
@@ -722,7 +720,6 @@ ApplicationWindow {
                                             backend.quality = values[index]
                                     }
                                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.quality !== values[currentIndex]) backend.quality = values[currentIndex]
-                                    Material.roundedScale: theme.radius
                                     ToolTip.text: qsTr("Best avoids unnecessary re-encoding when possible")
                                     ToolTip.visible: hovered
                                 }
@@ -770,7 +767,6 @@ ApplicationWindow {
                                     highlighted: true
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
                                     opacity: enabled ? 1.0 : 0.45
-                                    Material.roundedScale: theme.radius
                                     focusPolicy: Qt.NoFocus
                                     onClicked: backend.downloadAll()
                                     background: Rectangle {
@@ -1088,7 +1084,6 @@ ApplicationWindow {
                     model: ["{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
                     currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
-                    Material.roundedScale: theme.radius
                 }
             }
 
@@ -1113,7 +1108,6 @@ ApplicationWindow {
                             backend.rateLimit = values[index]
                     }
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.rateLimit !== values[currentIndex]) backend.rateLimit = values[currentIndex]
-                    Material.roundedScale: theme.radius
                 }
             }
 
