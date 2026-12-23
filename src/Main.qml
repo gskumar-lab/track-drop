@@ -694,6 +694,8 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     enabled: !backend.busy
+                                    font.pixelSize: 14
+                                    popup.font.pixelSize: 14
                                     model: ["m4a", "mp3", "opus"]
                                     currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
                                     onActivated: function(index) {
@@ -710,6 +712,8 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     enabled: !backend.busy
+                                    font.pixelSize: 14
+                                    popup.font.pixelSize: 14
                                     model: [qsTr("Best"), "320k", "192k", "128k"]
                                     readonly property var values: ["0", "320K", "192K", "128K"]
                                     currentIndex: Math.max(0, values.indexOf(backend.quality))
@@ -860,6 +864,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
+        font.pixelSize: 15
         width: Math.min(540, win.width - 40)
         height: Math.min(win.height - 40, helpCol.implicitHeight + 48)
         Material.theme: theme.light ? Material.Light : Material.Dark
@@ -969,6 +974,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 20
+        font.pixelSize: 15
         width: Math.min(480, win.width - 40)
         height: Math.min(win.height - 40, settingsCol.implicitHeight + 40)
         Material.theme: theme.light ? Material.Light : Material.Dark
@@ -1077,6 +1083,8 @@ ApplicationWindow {
                     objectName: "templateBox"
                     enabled: !backend.busy
                     Layout.preferredWidth: 220
+                    font.pixelSize: 14
+                    popup.font.pixelSize: 14
                     model: ["{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
                     currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
@@ -1095,6 +1103,8 @@ ApplicationWindow {
                     objectName: "rateLimitBox"
                     enabled: !backend.busy
                     Layout.preferredWidth: 140
+                    font.pixelSize: 14
+                    popup.font.pixelSize: 14
                     model: [qsTr("Unlimited"), "5M", "2M", "1M", "500K"]
                     readonly property var values: ["", "5M", "2M", "1M", "500K"]
                     currentIndex: Math.max(0, values.indexOf(backend.rateLimit))
@@ -1195,7 +1205,7 @@ ApplicationWindow {
                     Label {
                         text: modelData.installed ? qsTr("Installed") : qsTr("Missing")
                         color: modelData.installed ? (theme.colors.green || theme.foreground) : (theme.colors.red || theme.foreground)
-                        font.pixelSize: 12
+                        font.pixelSize: 14
                     }
                 }
             }
@@ -1206,7 +1216,7 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 text: backend.installStatus
                 color: theme.colors.muted || theme.foreground
-                font.pixelSize: 12
+                font.pixelSize: 13
             }
 
             RowLayout {
@@ -1235,6 +1245,7 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
+        font.pixelSize: 15
         width: Math.min(520, win.width - 40)
         property int trackIndex: 0
         property string trackTitle: ""
@@ -1253,7 +1264,7 @@ ApplicationWindow {
             Label {
                 text: qsTr("Choose YouTube match")
                 font.bold: true
-                font.pixelSize: 16
+                font.pixelSize: 18
             }
 
             Label {
@@ -1303,14 +1314,14 @@ ApplicationWindow {
                                 Label {
                                     Layout.fillWidth: true
                                     text: modelData.title || ""
-                                    font.pixelSize: 13
+                                    font.pixelSize: 14
                                     elide: Text.ElideRight
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     text: (modelData.channel || "") + (modelData.durationText ? " · " + modelData.durationText : "")
                                     color: win.subtleText
-                                    font.pixelSize: 11
+                                    font.pixelSize: 13
                                     elide: Text.ElideRight
                                 }
                             }
@@ -1318,7 +1329,7 @@ ApplicationWindow {
                                 visible: modelData.confidence === "low"
                                 text: qsTr("Low confidence")
                                 color: theme.colors.yellow || theme.foreground
-                                font.pixelSize: 11
+                                font.pixelSize: 13
                             }
                         }
                         MouseArea {

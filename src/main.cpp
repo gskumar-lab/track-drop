@@ -36,7 +36,7 @@ int runProcess(const QString &program, const QStringList &arguments) {
 }
 
 void printHelp() {
-    printf("TrackDrop 0.3.0 — save songs, albums, and playlists from Spotify and YouTube\n\n"
+    printf("TrackDrop 0.4.0 — save songs, albums, and playlists from Spotify, YouTube, SoundCloud, and Bandcamp\n\n"
            "Usage:\n"
            "  trackdrop                          Open the app window\n"
            "  trackdrop <url>                    Open the window with a link loaded\n"
@@ -54,7 +54,7 @@ int runCli(const QStringList &args) {
         return 0;
     }
     if (command == QStringLiteral("--version") || command == QStringLiteral("-v")) {
-        printf("trackdrop 0.3.0\n");
+        printf("trackdrop 0.4.0\n");
         return 0;
     }
     if (command == QStringLiteral("doctor")) {
@@ -274,7 +274,7 @@ int main(int argc, char *argv[]) {
     if (cli) {
         QCoreApplication core(argc, argv);
         core.setApplicationName(QStringLiteral("trackdrop"));
-        core.setApplicationVersion(QStringLiteral("0.3.0"));
+        core.setApplicationVersion(QStringLiteral("0.4.0"));
         QStringList args;
         for (int i = 1; i < argc; ++i)
             args << QString::fromLocal8Bit(argv[i]);
@@ -283,7 +283,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("trackdrop"));
-    app.setApplicationVersion(QStringLiteral("0.3.0"));
+    app.setApplicationVersion(QStringLiteral("0.4.0"));
     app.setDesktopFileName(QStringLiteral("trackdrop"));
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("trackdrop"), QIcon(QStringLiteral(":/trackdrop.svg"))));
 
