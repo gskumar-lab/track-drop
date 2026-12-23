@@ -53,6 +53,47 @@ ALLOWED_BAD_WORDS = ("live", "remix", "cover", "karaoke", "instrumental")
 
 
 _emit_lock = threading.Lock()
+_index_lock = threading.Lock()
+INDEX_FILENAME = ".trackdrop-index.json"
+
+
+def load_uri_index(out_dir):
+    path = os.path.join(out_dir, INDEX_FILENAME)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_uri_index(out_dir, index_map):
+    if not index_map:
+        return
+    path = os.path.join(out_dir, INDEX_FILENAME)
+    with _index_lock:
+        tmp_path = path + ".tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(index_map, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+
+
+def find_indexed_file(out_dir, track, uri_index):
+    uri = (track.get("uri") or "").strip()
+    if not uri:
+        return None
+    rel = uri_index.get(uri)
+    if not rel:
+        return None
+    candidate = os.path.join(out_dir, rel)
+    return candidate if os.path.exists(candidate) else None
 
 
 def emit(obj):
@@ -887,6 +928,9 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
 
     counts = {"done": 0, "skipped": 0, "error": 0}
     files_by_index = {}
+    tracks_by_index = {t["index"]: t for t in tracks}
+    uri_index = load_uri_index(out_dir)
+    index_dirty = False
     download_workers = max(1, jobs)
     match_workers = max(1, match_jobs if match_jobs is not None else jobs)
     with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
@@ -904,9 +948,18 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
             for track in tracks:
                 index = track["index"]
                 _, existing = track_output_path(track, out_dir, audio_format, template)
+                if not os.path.exists(existing) and not force:
+                    indexed = find_indexed_file(out_dir, track, uri_index)
+                    if indexed:
+                        existing = indexed
                 if os.path.exists(existing) and not force:
                     counts["skipped"] += 1
                     files_by_index[index] = existing
+                    uri = (track.get("uri") or "").strip()
+                    rel = os.path.basename(existing)
+                    if uri and uri_index.get(uri) != rel:
+                        uri_index[uri] = rel
+                        index_dirty = True
                     emit({"type": "track", "index": index, "status": "skipped", "file": existing, "error": ""})
                     continue
                 match_futures.append(match_pool.submit(match_track, track))
@@ -933,6 +986,13 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 counts[status] += 1
                 if idx is not None and status in ("done", "skipped") and filename:
                     files_by_index[idx] = filename
+                    uri = (tracks_by_index.get(idx, {}).get("uri") or "").strip()
+                    rel = os.path.basename(filename)
+                    if uri and uri_index.get(uri) != rel:
+                        uri_index[uri] = rel
+                        index_dirty = True
+    if index_dirty:
+        save_uri_index(out_dir, uri_index)
     if m3u8 and entity_type != "track":
         write_m3u8(out_dir, tracks, files_by_index, playlist_title)
     emit({"type": "done", **counts})

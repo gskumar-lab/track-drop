@@ -265,7 +265,7 @@ private slots:
 
         QTemporaryDir dir;
         QVERIFY(write(dir.filePath("tracks.json"),
-                      R"({"title":"My Mix","type":"playlist","tracks":[{"index":1,"title":"Track A","artist":"Artist A","duration_ms":180000}]})"));
+                      R"({"title":"My Mix","type":"playlist","tracks":[{"index":1,"title":"Track A","artist":"Artist A","duration_ms":180000,"uri":"spotify:track:uriA"}]})"));
         QVERIFY(QDir(dir.path()).mkpath("My Mix"));
         QVERIFY(write(dir.filePath("My Mix/Artist A - Track A.m4a"), "audio"));
 
@@ -284,6 +284,21 @@ private slots:
         QVERIFY2(out.contains(QStringLiteral("\"status\": \"skipped\"")), qPrintable(out));
         QVERIFY2(out.contains(QStringLiteral("My Mix/Artist A - Track A.m4a")), qPrintable(out));
         QVERIFY2(out.contains(QStringLiteral("\"skipped\": 1")), qPrintable(out));
+        QVERIFY(QFileInfo::exists(dir.filePath("My Mix/.trackdrop-index.json")));
+
+        // Re-running with a different filename template still skips the track via URI index.
+        QProcess process2;
+        process2.setProcessEnvironment(env);
+        process2.start(QStringLiteral("python3"),
+                       {m_worker, QStringLiteral("download"), QStringLiteral("--tracks"),
+                        dir.filePath("tracks.json"), QStringLiteral("--out"), dir.path(),
+                        QStringLiteral("--template"), QStringLiteral("{title}"),
+                        QStringLiteral("--jobs"), QStringLiteral("2")});
+        QVERIFY(process2.waitForFinished(10000));
+        QCOMPARE(process2.exitCode(), 0);
+        const QString out2 = QString::fromUtf8(process2.readAllStandardOutput());
+        QVERIFY2(out2.contains(QStringLiteral("\"status\": \"skipped\"")), qPrintable(out2));
+        QVERIFY2(out2.contains(QStringLiteral("\"skipped\": 1")), qPrintable(out2));
         QFile m3u(dir.filePath("My Mix/My Mix.m3u8"));
         QVERIFY(m3u.open(QIODevice::ReadOnly));
         const QString m3uText = QString::fromUtf8(m3u.readAll());
