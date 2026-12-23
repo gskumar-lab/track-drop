@@ -20,6 +20,7 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property real zoomFactor: backend.zoomFactor
+    readonly property color subtleText: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.72)
 
     function zoomIn() {
         backend.zoomFactor = Math.min(1.75, Math.round((backend.zoomFactor + 0.1) * 10) / 10)
@@ -87,21 +88,28 @@ ApplicationWindow {
     }
 
     function statusColor() {
-        if (backend.statusCode === "error" || backend.statusCode === "done_with_errors")
-            return theme.colors.red || theme.foreground
-        if (backend.statusCode === "done" || backend.statusCode === "fetched")
-            return theme.colors.green || theme.foreground
-        return theme.foreground
+        switch (backend.statusCode) {
+        case "error":
+        case "done_with_errors": return theme.colors.red || theme.foreground
+        case "done":
+        case "fetched": return theme.colors.green || theme.foreground
+        case "fetching":
+        case "empty": return theme.colors.yellow || theme.foreground
+        case "downloading": return theme.colors.blue || theme.foreground
+        case "cancelled": return theme.colors.orange || theme.colors.yellow || theme.foreground
+        default: return win.subtleText
+        }
     }
 
     function trackColor(status) {
         switch (status) {
         case "done": return theme.colors.green || theme.foreground
-        case "matched":
+        case "skipped": return theme.colors.cyan || theme.foreground
+        case "matched": return theme.colors.magenta || theme.colors.cyan || theme.foreground
         case "downloading": return theme.colors.blue || theme.foreground
         case "searching": return theme.colors.yellow || theme.foreground
         case "error": return theme.colors.red || theme.foreground
-        default: return theme.colors.muted || theme.foreground
+        default: return win.subtleText
         }
     }
 
@@ -261,7 +269,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("Save songs, albums, and playlists from Spotify and YouTube as tagged audio")
-                        color: theme.colors.muted || theme.foreground
+                        color: win.subtleText
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
@@ -366,7 +374,7 @@ ApplicationWindow {
                             }
                             Label {
                                 text: qsTr("%Ln tracks", "", backend.tracks.length)
-                                color: theme.colors.muted || theme.foreground
+                                color: win.subtleText
                                 font.pixelSize: 12
                             }
                         }
@@ -408,7 +416,7 @@ ApplicationWindow {
                                         Layout.preferredWidth: 24
                                         horizontalAlignment: Text.AlignRight
                                         text: (index + 1) + "."
-                                        color: theme.colors.muted || theme.foreground
+                                        color: win.subtleText
                                         font.pixelSize: 12
                                     }
 
@@ -418,7 +426,8 @@ ApplicationWindow {
                                         Label {
                                             Layout.fillWidth: true
                                             text: modelData.title || ""
-                                            font.bold: modelData.status === "done"
+                                            font.pixelSize: 14
+                                            font.weight: modelData.status === "done" ? Font.DemiBold : Font.Medium
                                             elide: Text.ElideRight
                                         }
                                         Label {
@@ -432,7 +441,7 @@ ApplicationWindow {
                                             color: modelData.error ? (theme.colors.red || theme.foreground)
                                                                    : (modelData.confidence === "low"
                                                                       ? (theme.colors.yellow || theme.foreground)
-                                                                      : (theme.colors.muted || theme.foreground))
+                                                                      : win.subtleText)
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
                                         }
@@ -452,7 +461,7 @@ ApplicationWindow {
                                     }
 
                                     ColumnLayout {
-                                        Layout.preferredWidth: 108
+                                        Layout.preferredWidth: 112
                                         spacing: 1
                                         Label {
                                             Layout.alignment: Qt.AlignRight
@@ -461,12 +470,13 @@ ApplicationWindow {
                                                   : win.trackStatusText(modelData.status)
                                             color: win.trackColor(modelData.status)
                                             font.pixelSize: 12
+                                            font.weight: Font.Medium
                                             elide: Text.ElideRight
                                         }
                                         Label {
                                             Layout.alignment: Qt.AlignRight
                                             text: modelData.duration || ""
-                                            color: theme.colors.muted || theme.foreground
+                                            color: win.subtleText
                                             font.pixelSize: 11
                                         }
                                     }
@@ -500,7 +510,8 @@ ApplicationWindow {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
-                            color: theme.colors.muted || theme.foreground
+                            color: win.subtleText
+                            font.pixelSize: 14
                             text: qsTr("Paste a link above and press Load")
                         }
                     }
@@ -550,7 +561,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     visible: backend.playlistSubtitle !== ""
                                     text: backend.playlistSubtitle
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.subtleText
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
                                 }
@@ -559,19 +570,22 @@ ApplicationWindow {
                                     Label {
                                         text: qsTr("Saved") + ": " + backend.downloadedCount
                                         color: theme.colors.green || theme.foreground
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
                                     }
                                     Label {
                                         visible: backend.skippedCount > 0
                                         text: qsTr("Already there") + ": " + backend.skippedCount
-                                        color: theme.colors.muted || theme.foreground
-                                        font.pixelSize: 11
+                                        color: theme.colors.cyan || theme.foreground
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
                                     }
                                     Label {
                                         visible: backend.failedCount > 0
                                         text: qsTr("Failed") + ": " + backend.failedCount
                                         color: theme.colors.red || theme.foreground
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
                                     }
                                 }
                             }
@@ -636,14 +650,14 @@ ApplicationWindow {
                                     Layout.preferredWidth: 1
                                     text: qsTr("Format")
                                     font.pixelSize: 12
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.subtleText
                                 }
                                 Label {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     text: qsTr("Quality")
                                     font.pixelSize: 12
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.subtleText
                                 }
 
                                 ComboBox {
@@ -688,6 +702,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 font.pixelSize: 12
+                                font.weight: Font.Medium
                                 text: win.statusText()
                                 color: win.statusColor()
                             }
@@ -793,7 +808,7 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        color: theme.colors.muted || theme.foreground
+                        color: win.subtleText
                         font.pixelSize: 11
                         text: qsTr("Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.")
                     }
