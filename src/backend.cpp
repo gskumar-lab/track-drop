@@ -55,6 +55,19 @@ QString detectLinkType(const QString &url) {
     const auto bcMatch = bcPattern.match(trimmed);
     if (bcMatch.hasMatch())
         return bcMatch.captured(1).toLower();
+
+    static const QRegularExpression amPattern(
+        QStringLiteral("^https?://music\\.apple\\.com/(?:[a-z]{2}/)?(album|playlist|song)/\\S+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto amMatch = amPattern.match(trimmed);
+    if (amMatch.hasMatch()) {
+        const QString kind = amMatch.captured(1).toLower();
+        if (kind == QStringLiteral("song")
+            || trimmed.contains(QStringLiteral("?i="), Qt::CaseInsensitive)
+            || trimmed.contains(QStringLiteral("&i="), Qt::CaseInsensitive))
+            return QStringLiteral("track");
+        return kind;
+    }
     return {};
 }
 

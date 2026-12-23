@@ -46,6 +46,16 @@ BANDCAMP_PATTERN = re.compile(
     r"^https?://[A-Za-z0-9-]+\.bandcamp\.com/(?:album|track)/\S+",
     re.IGNORECASE,
 )
+APPLE_MUSIC_PATTERN = re.compile(
+    r"^https?://music\.apple\.com/(?:[a-z]{2}/)?(album|playlist|song)/[^\s]+",
+    re.IGNORECASE,
+)
+APPLE_SERIALIZED_DATA = re.compile(
+    r'<script[^>]+id=["\']serialized-server-data["\'][^>]*>(.*?)</script>', re.DOTALL
+)
+APPLE_LD_JSON = re.compile(
+    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.DOTALL
+)
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = (
@@ -420,12 +430,183 @@ def fetch_youtube(url):
     return parse_youtube_json(json.loads(result.stdout), cleaned)
 
 
+def is_apple_music_url(url):
+    return bool(APPLE_MUSIC_PATTERN.search((url or "").strip()))
+
+
+def _apple_artwork_url(artwork):
+    if not isinstance(artwork, dict):
+        return ""
+    raw = (artwork.get("url") or "").strip()
+    if not raw:
+        return ""
+    return raw.replace("{w}", "600").replace("{h}", "600").replace("{f}", "jpg")
+
+
+def _walk_apple_items(node, seen_ids, tracks, fallback_album="", fallback_artist=""):
+    if isinstance(node, list):
+        for item in node:
+            _walk_apple_items(item, seen_ids, tracks, fallback_album, fallback_artist)
+        return
+    if not isinstance(node, dict):
+        return
+    kind = (
+        node.get("trackNumber") is not None
+        or (node.get("playParams") or {}).get("kind") == "song"
+        or node.get("type") == "songs"
+    )
+    attrs = node.get("attributes") if isinstance(node.get("attributes"), dict) else node
+    title = (attrs.get("name") or attrs.get("title") or "").strip()
+    duration_ms = int(attrs.get("durationInMillis") or attrs.get("duration") or 0)
+    track_id = str(
+        node.get("id")
+        or (attrs.get("playParams") or {}).get("id")
+        or (node.get("contentDescriptor") or {}).get("identifiers", {}).get("storeAdamID")
+        or ""
+    ).strip()
+    if (kind or (duration_ms > 0 and title)) and title:
+        key = track_id or title.casefold()
+        if key not in seen_ids:
+            seen_ids.add(key)
+            artist = (attrs.get("artistName") or fallback_artist or "").strip()
+            album = (attrs.get("albumName") or fallback_album or "").strip()
+            date = (attrs.get("releaseDate") or "")[:10]
+            previews = attrs.get("previews") or []
+            preview_url = previews[0].get("url", "") if previews and isinstance(previews[0], dict) else ""
+            tracks.append({
+                "index": len(tracks) + 1,
+                "title": title,
+                "artist": artist,
+                "album": album,
+                "date": date,
+                "duration_ms": duration_ms,
+                "uri": f"apple:track:{track_id}" if track_id else "",
+                "preview": preview_url,
+            })
+        return
+    for value in node.values():
+        if isinstance(value, (dict, list)):
+            _walk_apple_items(value, seen_ids, tracks, fallback_album, fallback_artist)
+
+
+def parse_apple_music_html(html, source_url):
+    match = APPLE_MUSIC_PATTERN.search(source_url.strip())
+    raw_kind = match.group(1).lower() if match else "album"
+    parsed_q = urllib.parse.parse_qs(urllib.parse.urlparse(source_url).query)
+    selected_song_id = (parsed_q.get("i") or [""])[0].strip()
+    kind = "track" if (raw_kind == "song" or selected_song_id) else raw_kind
+
+    title = ""
+    subtitle = ""
+    cover = ""
+    tracks = []
+    seen_ids = set()
+
+    ld_match = APPLE_LD_JSON.search(html)
+    if ld_match:
+        try:
+            ld = json.loads(ld_match.group(1))
+            if isinstance(ld, list) and ld:
+                ld = ld[0]
+            if isinstance(ld, dict):
+                title = (ld.get("name") or "").strip()
+                author = ld.get("byArtist") or ld.get("author") or {}
+                if isinstance(author, list) and author:
+                    author = author[0]
+                if isinstance(author, dict):
+                    subtitle = (author.get("name") or "").strip()
+                img = ld.get("image")
+                if isinstance(img, str):
+                    cover = img.strip()
+        except json.JSONDecodeError:
+            pass
+
+    ser_match = APPLE_SERIALIZED_DATA.search(html)
+    if ser_match:
+        try:
+            ser_data = json.loads(ser_match.group(1))
+            _walk_apple_items(ser_data, seen_ids, tracks, fallback_album=title, fallback_artist=subtitle)
+            if not cover:
+                og = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', html)
+                if og:
+                    cover = og.group(1).strip()
+        except json.JSONDecodeError:
+            pass
+
+    if not tracks and ld_match:
+        try:
+            ld = json.loads(ld_match.group(1))
+            for item in (ld.get("track") or []):
+                if not isinstance(item, dict):
+                    continue
+                t_name = (item.get("name") or "").strip()
+                if not t_name:
+                    continue
+                t_artist = subtitle
+                if isinstance(item.get("byArtist"), dict):
+                    t_artist = (item["byArtist"].get("name") or subtitle).strip()
+                tracks.append({
+                    "index": len(tracks) + 1,
+                    "title": t_name,
+                    "artist": t_artist,
+                    "album": title,
+                    "date": "",
+                    "duration_ms": 0,
+                    "uri": "",
+                    "preview": "",
+                })
+        except Exception:
+            pass
+
+    if selected_song_id and tracks:
+        matching = [t for t in tracks if t.get("uri") == f"apple:track:{selected_song_id}"]
+        if matching:
+            matching[0]["index"] = 1
+            tracks = matching
+
+    if not title:
+        og_t = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)', html)
+        title = og_t.group(1).strip() if og_t else "Apple Music"
+    if not tracks:
+        raise ValueError("No tracks found in that Apple Music link")
+
+    return {
+        "title": title,
+        "subtitle": subtitle,
+        "cover": cover,
+        "type": kind,
+        "url": source_url.strip(),
+        "tracks": tracks,
+    }
+
+
+def fetch_apple_music(url, html_file=None):
+    if html_file:
+        with open(html_file, encoding="utf-8") as f:
+            html = f.read()
+    else:
+        html = ""
+        try:
+            request = urllib.request.Request(
+                url.strip(), headers={"User-Agent": USER_AGENT, "Accept-Language": "en"}
+            )
+            with urlopen_with_fallback(request, timeout=12) as response:
+                html = response.read().decode("utf-8", "replace")
+        except Exception:
+            html = fetch_html_curl(url.strip())
+            if not html:
+                raise
+    return parse_apple_music_html(html, url)
+
+
 def fetch_playlist(url, html_file=None):
+    if is_apple_music_url(url):
+        return fetch_apple_music(url, html_file=html_file)
     if not html_file and is_direct_ytdlp_url(url):
         return fetch_youtube(url)
     parsed = normalize_spotify_url(url)
     if not parsed:
-        raise ValueError("That is not a Spotify, YouTube, SoundCloud, or Bandcamp link")
+        raise ValueError("That is not a Spotify, Apple Music, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
@@ -1108,6 +1289,17 @@ def selftest():
     }, "https://artist.bandcamp.com/album/my-album")
     assert bc_data["type"] == "album"
     assert bc_data["tracks"][0]["directUrl"] == "https://artist.bandcamp.com/track/one"
+    am_html = (
+        '<script type="application/ld+json">{"name":"My Album","byArtist":{"name":"Artist AM"}}</script>'
+        '<script id="serialized-server-data">[{"id":"111","type":"songs","attributes":'
+        '{"name":"AM Song","artistName":"Artist AM","albumName":"My Album","durationInMillis":210000,'
+        '"previews":[{"url":"https://audio.example/p.m4a"}]}}]</script>'
+    )
+    am_data = parse_apple_music_html(am_html, "https://music.apple.com/us/album/my-album/123")
+    assert am_data["type"] == "album"
+    assert am_data["tracks"][0]["title"] == "AM Song"
+    assert am_data["tracks"][0]["duration_ms"] == 210000
+    assert am_data["tracks"][0]["uri"] == "apple:track:111"
     print("selftest ok")
 
 

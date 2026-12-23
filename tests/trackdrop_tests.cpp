@@ -721,6 +721,15 @@ private slots:
         field->setProperty("text", "https://artist.bandcamp.com/track/song");
         QCOMPARE(backend.linkType(), QString("track"));
 
+        field->setProperty("text", "https://music.apple.com/us/album/demo/12345");
+        QCOMPARE(backend.linkType(), QString("album"));
+
+        field->setProperty("text", "https://music.apple.com/us/album/demo/12345?i=67890");
+        QCOMPARE(backend.linkType(), QString("track"));
+
+        field->setProperty("text", "https://music.apple.com/us/playlist/mix/pl.abc");
+        QCOMPARE(backend.linkType(), QString("playlist"));
+
         QCOMPARE(backend.previewingUri(), QString(""));
         backend.togglePreview(QString(), QString());
         backend.stopPreview();
