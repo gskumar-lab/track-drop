@@ -312,7 +312,8 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.minimumWidth: 380
+                    Layout.preferredWidth: 750
+                    Layout.minimumWidth: 360
                     Layout.fillHeight: true
                     color: theme.colors.lighter_background || theme.background
                     radius: Math.min(4, theme.radius)
@@ -506,7 +507,9 @@ ApplicationWindow {
                 }
 
                 ColumnLayout {
-                    Layout.preferredWidth: Math.min(350, Math.max(290, win.width * 0.33))
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 250
+                    Layout.minimumWidth: 250
                     Layout.fillHeight: true
                     spacing: 10
 
@@ -609,12 +612,14 @@ ApplicationWindow {
                                 spacing: 8
                                 ActionButton {
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Browse…")
                                     enabled: !backend.busy
                                     onClicked: backend.chooseOutputDir()
                                 }
                                 ActionButton {
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Open")
                                     onClicked: backend.openOutputFolder()
                                 }
@@ -623,15 +628,19 @@ ApplicationWindow {
                             GridLayout {
                                 Layout.fillWidth: true
                                 columns: 2
-                                columnSpacing: 10
+                                columnSpacing: 8
                                 rowSpacing: 4
 
                                 Label {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Format")
                                     font.pixelSize: 12
                                     color: theme.colors.muted || theme.foreground
                                 }
                                 Label {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Quality")
                                     font.pixelSize: 12
                                     color: theme.colors.muted || theme.foreground
@@ -641,6 +650,7 @@ ApplicationWindow {
                                     id: formatBox
                                     objectName: "formatBox"
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     enabled: !backend.busy
                                     model: ["m4a", "mp3", "opus"]
                                     currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
@@ -652,6 +662,7 @@ ApplicationWindow {
                                     id: qualityBox
                                     objectName: "qualityBox"
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     enabled: !backend.busy
                                     model: [qsTr("Best"), "320k", "192k", "128k"]
                                     readonly property var values: ["0", "320K", "192K", "128K"]
@@ -689,6 +700,7 @@ ApplicationWindow {
                                     id: retryButton
                                     objectName: "retryButton"
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Retry failed")
                                     visible: !backend.busy && backend.failedCount > 0 && backend.ready
                                     onClicked: backend.retryFailed()
@@ -698,6 +710,7 @@ ApplicationWindow {
                                     id: downloadButton
                                     objectName: "downloadButton"
                                     Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
                                     text: qsTr("Download")
                                     highlighted: true
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
