@@ -386,6 +386,8 @@ private slots:
         backend.setSponsorBlock(true);
         backend.setSaveCoverFile(true);
         backend.setTrimSilence(true);
+        backend.setOpenWhenDone(true);
+        QVERIFY(backend.openWhenDone());
         backend.setRateLimit("2M");
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         QCOMPARE(backend.linkType(), QString("playlist"));

@@ -61,6 +61,7 @@
   "No supported package installer found (tried pacman, apt-get, dnf, zypper, pip3).": "No supported package installer found (tried pacman, apt-get, dnf, zypper, pip3).",
   "No tracks found in that link": "No tracks found in that link",
   "Open": "Open",
+  "Open output folder when done": "Open output folder when done",
   "Open settings": "Open settings",
   "Open the output folder": "Open the output folder",
   "Optional (for 50+ track playlists)": "Optional (for 50+ track playlists)",

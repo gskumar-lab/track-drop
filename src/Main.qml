@@ -195,6 +195,10 @@ ApplicationWindow {
             if (trimSilenceSwitch.checked !== backend.trimSilence)
                 trimSilenceSwitch.checked = backend.trimSilence
         }
+        function onOpenWhenDoneChanged() {
+            if (openWhenDoneSwitch.checked !== backend.openWhenDone)
+                openWhenDoneSwitch.checked = backend.openWhenDone
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1236,6 +1240,16 @@ ApplicationWindow {
                 text: qsTr("Trim leading/trailing silence")
                 checked: backend.trimSilence
                 onToggled: if (backend.trimSilence !== checked) backend.trimSilence = checked
+            }
+
+            Switch {
+                id: openWhenDoneSwitch
+                objectName: "openWhenDoneSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Open output folder when done")
+                checked: backend.openWhenDone
+                onToggled: if (backend.openWhenDone !== checked) backend.openWhenDone = checked
             }
 
             RowLayout {

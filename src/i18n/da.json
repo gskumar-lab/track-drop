@@ -61,6 +61,7 @@
   "No supported package installer found (tried pacman, apt-get, dnf, zypper, pip3).": "Ingen understøttet pakkeinstallatør fundet (prøvede pacman, apt-get, dnf, zypper, pip3).",
   "No tracks found in that link": "Ingen spor fundet i det link",
   "Open": "Åbn",
+  "Open output folder when done": "Åbn outputmappe når færdig",
   "Open settings": "Åbn indstillinger",
   "Open the output folder": "Åbn outputmappen",
   "Optional (for 50+ track playlists)": "Valgfri (til spillelister med over 50 spor)",
