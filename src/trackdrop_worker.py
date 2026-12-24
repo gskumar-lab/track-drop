@@ -788,6 +788,12 @@ def _fuzzy_ratio(a, b):
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
+def _has_disallowed_variant(title, cand_title):
+    return any(pat.search(cand_title) for pat in BAD_WORD_PATTERNS) and not any(
+        pat.search(title) for pat in ALLOWED_WORD_PATTERNS
+    )
+
+
 def score_candidate(track, candidate):
     """Score a YouTube result against Spotify's title, artist, album and duration."""
     title = clean_text(track.get("title") or "")
@@ -816,9 +822,7 @@ def score_candidate(track, candidate):
     if t_tokens and overlap == 0 and _fuzzy_ratio(title, cand_title) < 0.45:
         return -999.0, diff
 
-    bad = any(pat.search(cand_title) for pat in BAD_WORD_PATTERNS) and not any(
-        pat.search(title) for pat in ALLOWED_WORD_PATTERNS
-    )
+    bad = _has_disallowed_variant(title, cand_title)
     official = (
         "topic" in cand_channel
         or "provided to youtube" in description
@@ -1203,11 +1207,14 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
 
 
 def ranked_matches(track, candidates):
+    title = clean_text(track.get("title") or "")
     scored = []
     for candidate in candidates:
         score, diff = score_candidate(track, candidate)
         if score <= -500:
             continue
+        cand_title = clean_text(candidate.get("title") or "")
+        bad = _has_disallowed_variant(title, cand_title)
         cand_url = (candidate.get("webpage_url") or "").strip()
         if not cand_url:
             cand_url = "https://www.youtube.com/watch?v=" + candidate.get("id", "")
@@ -1219,7 +1226,7 @@ def ranked_matches(track, candidates):
             "url": cand_url,
             "score": round(score, 1),
             "diff": round(diff, 1),
-            "confidence": "low" if diff > 10 or score < 55 else "good",
+            "confidence": "low" if (bad or diff > 10 or score < 55) else "good",
         }))
     scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
@@ -1475,6 +1482,8 @@ def selftest():
     assert score_candidate(fuzzy_track, fuzzy_good)[0] > score_candidate(fuzzy_track, fuzzy_bad_alb)[0]
     reprise_cand = {"title": "Stop The Wedding! Reprise", "channel": "Ashe - Topic", "duration": 199}
     assert score_candidate(track, official)[0] > score_candidate(track, reprise_cand)[0]
+    acoustic_cand = {"title": "Stop The Wedding! Acoustic", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
+    assert ranked_matches(track, [acoustic_cand])[0]["confidence"] == "low"
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
