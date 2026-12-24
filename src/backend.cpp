@@ -68,6 +68,12 @@ QString detectLinkType(const QString &url) {
             return QStringLiteral("track");
         return kind;
     }
+
+    static const QRegularExpression podcastPattern(
+        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(episode|show)[:/][A-Za-z0-9]+"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (podcastPattern.match(trimmed).hasMatch())
+        return QStringLiteral("podcast");
     return {};
 }
 
@@ -697,6 +703,10 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
 void Backend::fetchPlaylist() {
     if (m_busy || m_playlistUrl.isEmpty())
         return;
+    if (m_linkType == QStringLiteral("podcast")) {
+        setStatus(QStringLiteral("error"), tr("Spotify podcast episodes and shows are not supported."));
+        return;
+    }
     m_downloaded = m_failed = m_skipped = 0;
     m_tracks.clear();
     m_playlistTitle.clear();

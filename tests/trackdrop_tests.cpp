@@ -736,6 +736,11 @@ private slots:
         field->setProperty("text", "https://music.apple.com/us/playlist/mix/pl.abc");
         QCOMPARE(backend.linkType(), QString("playlist"));
 
+        field->setProperty("text", "https://open.spotify.com/episode/123abc");
+        QCOMPARE(backend.linkType(), QString("podcast"));
+        backend.fetchPlaylist();
+        QCOMPARE(backend.statusCode(), QString("error"));
+
         QCOMPARE(backend.previewingUri(), QString(""));
         backend.togglePreview(QString(), QString());
         backend.stopPreview();

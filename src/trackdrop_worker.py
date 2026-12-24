@@ -35,6 +35,10 @@ SPOTIFY_PATTERN = re.compile(
     r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
     re.IGNORECASE,
 )
+PODCAST_PATTERN = re.compile(
+    r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(episode|show)[:/]([A-Za-z0-9]+)",
+    re.IGNORECASE,
+)
 YOUTUBE_PATTERN = re.compile(
     r"^https?://(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)/",
     re.IGNORECASE,
@@ -616,6 +620,8 @@ def fetch_apple_music(url, html_file=None):
 
 
 def fetch_playlist(url, html_file=None):
+    if PODCAST_PATTERN.search((url or "").strip()):
+        raise ValueError("Spotify podcast episodes and shows are not supported.")
     if is_apple_music_url(url):
         return fetch_apple_music(url, html_file=html_file)
     if not html_file and is_direct_ytdlp_url(url):
