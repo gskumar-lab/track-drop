@@ -12,6 +12,8 @@ Planned medium and large features for future releases:
 - **Fuzzy artist & proportion matching**: Use fuzzy string similarity (`difflib.SequenceMatcher`) and score the fraction of matched artists (`matched / total`) to handle spelling/transliteration variations.
 - **Hard candidate filtering**: Reject candidates with zero title-word overlap or > 1 hour duration (full-album / loop / jukebox uploads) instead of downloading a bad fallback.
 - **Quadratic duration penalty**: Scale duration mismatch penalties quadratically (`diff² / target_duration`) so 1–3s differences are forgiven while 15–40s video-song intros drop steeply.
+- **ISRC search first (inspired by spotDL)**: When Spotify Web API provides a track's ISRC, search YouTube Music by ISRC first to hit the exact studio Art Track before falling back to `Artist - Title`.
+- **Album mismatch penalty & main-artist weighting (inspired by spotDL)**: Downrank verified YouTube Music songs whose album differs sharply from Spotify's album (to avoid live/remix albums), weight the primary artist higher than featured artists, and support order-independent word matching (`Artist - Title` vs `Title - Artist`).
 - **JioSaavn support (links + audio matching/fallback)**: Support `jiosaavn.com` song/album/playlist links directly, and use JioSaavn (320 kbps studio AAC) as a fallback or optional preferred audio source (*"Prefer JioSaavn when available"*) for Spotify and Apple Music playlists, especially Indian/film music.
 
 ## 4. Search, History & Convenience
@@ -20,6 +22,7 @@ Planned medium and large features for future releases:
 - **Embed lyrics in audio tags**: Write fetched lyrics directly into `.m4a` / `.mp3` / `.opus` metadata tags in addition to `.lrc` sidecar files.
 - **Row filtering & quick selection**: Filter/hide `Already there` or `Saved` rows and add quick actions like **Select remaining** / **Select failed** for large playlists.
 - **Playlist sync mode (`--sync`)**: Remember playlist URLs per output folder to easily fetch and download only newly added tracks.
+- **CLI `url` and `meta` subcommands (inspired by spotDL)**: Add `trackdrop url <link>` to resolve and print matched YouTube Music URLs without downloading, and `trackdrop meta <dir>` to re-tag or repair metadata/artwork on existing audio files.
 - **Auto-open folder when done**: Optional Settings toggle to open the output folder automatically when a download finishes.
 
 ## 5. Metadata & Reliability (inspired by Sunnify)
