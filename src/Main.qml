@@ -295,6 +295,17 @@ ApplicationWindow {
                     objectName: "settingsButton"
                     text: qsTr("Settings")
                     onClicked: settingsPopup.open()
+                    Rectangle {
+                        visible: !backend.ready
+                        width: 8
+                        height: 8
+                        radius: 4
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 5
+                        anchors.rightMargin: 5
+                        color: theme.colors.red || theme.colors.yellow || "#e53935"
+                    }
                 }
             }
 
@@ -413,9 +424,21 @@ ApplicationWindow {
                                 radius: Math.min(4, theme.radius)
                                 color: index % 2 === 1 ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03) : "transparent"
 
+                                Rectangle {
+                                    visible: (modelData.status || "pending") !== "pending"
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+                                    anchors.bottom: parent.bottom
+                                    anchors.topMargin: 8
+                                    anchors.bottomMargin: 8
+                                    width: 3
+                                    radius: 1.5
+                                    color: win.trackColor(modelData.status)
+                                }
+
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 6
+                                    anchors.leftMargin: 8
                                     anchors.rightMargin: 10
                                     anchors.topMargin: 4
                                     anchors.bottomMargin: 6
@@ -488,17 +511,26 @@ ApplicationWindow {
                                     }
 
                                     ColumnLayout {
-                                        Layout.preferredWidth: 112
+                                        Layout.preferredWidth: 120
                                         spacing: 1
-                                        Label {
+                                        RowLayout {
                                             Layout.alignment: Qt.AlignRight
-                                            text: modelData.status === "downloading" && (modelData.progress || 0) > 0
-                                                  ? win.trackStatusText(modelData.status) + " " + modelData.progress + "%"
-                                                  : win.trackStatusText(modelData.status)
-                                            color: win.trackColor(modelData.status)
-                                            font.pixelSize: 12
-                                            font.weight: Font.Medium
-                                            elide: Text.ElideRight
+                                            spacing: 5
+                                            Rectangle {
+                                                width: 7
+                                                height: 7
+                                                radius: 3.5
+                                                color: win.trackColor(modelData.status)
+                                            }
+                                            Label {
+                                                text: modelData.status === "downloading" && (modelData.progress || 0) > 0
+                                                      ? win.trackStatusText(modelData.status) + " " + modelData.progress + "%"
+                                                      : win.trackStatusText(modelData.status)
+                                                color: win.trackColor(modelData.status)
+                                                font.pixelSize: 12
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                            }
                                         }
                                         Label {
                                             Layout.alignment: Qt.AlignRight
@@ -594,25 +626,46 @@ ApplicationWindow {
                                 }
                                 RowLayout {
                                     spacing: 10
-                                    Label {
-                                        text: qsTr("Saved") + ": " + backend.downloadedCount
-                                        color: theme.colors.green || theme.foreground
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
+                                    RowLayout {
+                                        spacing: 4
+                                        Rectangle {
+                                            width: 6; height: 6; radius: 3
+                                            color: theme.colors.green || theme.foreground
+                                        }
+                                        Label {
+                                            text: qsTr("Saved") + ": " + backend.downloadedCount
+                                            color: theme.colors.green || theme.foreground
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
                                     }
-                                    Label {
+                                    RowLayout {
                                         visible: backend.skippedCount > 0
-                                        text: qsTr("Already there") + ": " + backend.skippedCount
-                                        color: theme.colors.cyan || theme.foreground
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
+                                        spacing: 4
+                                        Rectangle {
+                                            width: 6; height: 6; radius: 3
+                                            color: theme.colors.cyan || theme.foreground
+                                        }
+                                        Label {
+                                            text: qsTr("Already there") + ": " + backend.skippedCount
+                                            color: theme.colors.cyan || theme.foreground
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
                                     }
-                                    Label {
+                                    RowLayout {
                                         visible: backend.failedCount > 0
-                                        text: qsTr("Failed") + ": " + backend.failedCount
-                                        color: theme.colors.red || theme.foreground
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
+                                        spacing: 4
+                                        Rectangle {
+                                            width: 6; height: 6; radius: 3
+                                            color: theme.colors.red || theme.foreground
+                                        }
+                                        Label {
+                                            text: qsTr("Failed") + ": " + backend.failedCount
+                                            color: theme.colors.red || theme.foreground
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
                                     }
                                 }
                             }
