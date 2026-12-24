@@ -199,6 +199,13 @@ def normalize_spotify_url(url, resolver=resolve_short_url):
     return kind, identifier, f"https://open.spotify.com/embed/{kind}/{identifier}"
 
 
+_EDITION_SUFFIX_RE = re.compile(
+    r"[\[(]\s*(?:\d{4}\s+)?(?:remaster(?:ed)?|deluxe(?:\s+edition)?|bonus\s+track|explicit|clean|mono|stereo|single\s+version|album\s+version)[^)\]]*[\])]"
+    r"|\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?(?:\s+\d{4})?|single\s+version|album\s+version|bonus\s+track)\b.*$",
+    re.IGNORECASE,
+)
+
+
 def clean_text(text):
     decomposed = unicodedata.normalize("NFKD", text or "")
     stripped = "".join(
@@ -213,6 +220,7 @@ def clean_text(text):
         " ",
         text,
     )
+    text = _EDITION_SUFFIX_RE.sub(" ", text)
     normalized = "".join(
         ch if (ch.isalnum() or unicodedata.category(ch) in ("Mn", "Mc")) else " "
         for ch in text
@@ -751,6 +759,7 @@ def _search_title(title):
         title or "",
         flags=re.IGNORECASE,
     )
+    cleaned = _EDITION_SUFFIX_RE.sub(" ", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
@@ -922,10 +931,12 @@ def score_candidate(track, candidate):
 
     t_tokens = set(title.split())
     c_tokens = set(cand_title.split())
-    overlap = len(t_tokens & c_tokens) / max(1, len(t_tokens))
+    recall = len(t_tokens & c_tokens) / max(1, len(t_tokens))
+    jaccard = len(t_tokens & c_tokens) / max(1, len(t_tokens | c_tokens))
+    overlap = 0.65 * recall + 0.35 * jaccard
 
     # Hard-filter candidates with zero title overlap and low fuzzy similarity.
-    if t_tokens and overlap == 0 and _token_sort_ratio(title, cand_title) < 0.45:
+    if t_tokens and recall == 0 and _token_sort_ratio(title, cand_title) < 0.45:
         return -999.0, diff
 
     bad = _has_disallowed_variant(title, cand_title)
@@ -959,7 +970,11 @@ def score_candidate(track, candidate):
         else:
             if main_hit:
                 score += 16
-            score += 8 * (extra_hits / len(artists[1:]))
+                score += 8 * (extra_hits / len(artists[1:]))
+            elif official and extra_hits > 0:
+                score += 18 + 6 * (extra_hits / len(artists[1:]))
+            else:
+                score += 8 * (extra_hits / len(artists[1:]))
 
     if candidate.get("from_ytm"):
         score += 20
@@ -1656,6 +1671,11 @@ def selftest():
     assert _duration_limit(600) == 24.0
     assert _token_sort_ratio("artist song", "song artist") == 1.0
     assert _search_title('Pathikichu (From "Vidamuyarchi")') == "Pathikichu"
+    assert _search_title("Bohemian Rhapsody - Remastered 2011") == "Bohemian Rhapsody"
+    stay_tr = {"title": "Stay", "artist": "Artist", "duration_ms": 180000}
+    stay_exact = {"title": "Stay", "channel": "Artist - Topic", "duration": 180}
+    stay_extra = {"title": "Stay With Me", "channel": "Artist - Topic", "duration": 180}
+    assert score_candidate(stay_tr, stay_exact)[0] > score_candidate(stay_tr, stay_extra)[0]
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     leo_track = {"title": "Naa Ready", "artist": "Anirudh Ravichander", "album": "Leo (Tamil)", "duration_ms": 248000}
