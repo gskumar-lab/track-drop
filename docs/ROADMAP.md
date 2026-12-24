@@ -27,6 +27,9 @@ Planned medium and large features for future releases:
 - **CLI `url` and `meta` subcommands (inspired by spotDL)**: Add `trackdrop url <link>` to resolve and print matched YouTube Music URLs without downloading, and `trackdrop meta <dir>` to re-tag or repair metadata/artwork on existing audio files.
 - **Playlist metadata backup (`trackdrop save`)**: Export a playlist's tracklist and matched URLs to `.json` or `.csv` without downloading audio.
 - **Podcast episode detection / warning**: Detect Spotify `/episode/` and `/show/` links cleanly and warn up front instead of attempting a YouTube Music song match.
+- **Batch URL / `.txt` file queue**: Paste multiple links or drop a `.txt` file of URLs to queue and process them in one session.
+- **Artist link support (`open.spotify.com/artist/...`)**: Load an artist's top tracks or albums from an Artist URL.
+- **Pause / Resume download queue**: Pause an active download batch between tracks and resume without losing progress.
 - **Auto-open folder when done**: Optional Settings toggle to open the output folder automatically when a download finishes.
 
 ## 5. Metadata & Reliability (inspired by Sunnify)
@@ -36,6 +39,9 @@ Planned medium and large features for future releases:
 - **Prevent sleep during downloads**: Use `systemd-inhibit` / D-Bus inhibit so long playlist downloads aren't interrupted by system suspend.
 - **Verified LRCLIB lyrics matching**: Verify returned LRCLIB title/artist before saving or embedding lyrics.
 - **Live filename preview in Settings**: Show an example filename (e.g. `01 - Artist - Song.m4a`) below the **Filename format** selector.
+- **Folder structure templates (`{artist}/{album}/...`)**: Support subfolders in output templates for organizing a full `Artist/Album/` library tree.
+- **Save `cover.jpg` in album/playlist folders**: Optional toggle to write `cover.jpg` alongside embedded art for Jellyfin, Navidrome, MPD, and Foobar2000.
+- **Genre & MusicBrainz tag enrichment**: Embed `genre` when available and optionally enrich raw YouTube/SoundCloud tracks via MusicBrainz.
 - **YouTube cookies support**: Optional `--cookies` / `--cookies-from-browser` setting for age-restricted tracks or YouTube bot-check errors.
 - **JS runtime dependency check**: Check for `deno` / `node` / `bun` in Settings alongside `python3`, `yt-dlp`, and `ffmpeg` for reliable `yt-dlp` extraction.
 - **Diagnostic log & Copy debug info**: Write a rotating session log with a **Copy diagnostics** button in Settings/Help.
