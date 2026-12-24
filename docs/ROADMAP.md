@@ -21,3 +21,11 @@ Planned medium and large features for future releases:
 - **Row filtering & quick selection**: Filter/hide `Already there` or `Saved` rows and add quick actions like **Select remaining** / **Select failed** for large playlists.
 - **Playlist sync mode (`--sync`)**: Remember playlist URLs per output folder to easily fetch and download only newly added tracks.
 - **Auto-open folder when done**: Optional Settings toggle to open the output folder automatically when a download finishes.
+
+## 5. Metadata & Reliability (inspired by Sunnify)
+- **Per-track album cover art**: Fetch and embed each song's own album artwork (with playlist cover as fallback) instead of one shared playlist cover.
+- **ID3v2.3 & full track/album_artist tags**: Write `track` number, `album_artist`, and `-id3v2_version 3` for MP3s for maximum car stereo and legacy player compatibility.
+- **Cover art size option (`640 px` / `300 px`)**: Settings option to downscale cover art for older MP3 players and head-units.
+- **Prevent sleep during downloads**: Use `systemd-inhibit` / D-Bus inhibit so long playlist downloads aren't interrupted by system suspend.
+- **Verified LRCLIB lyrics matching**: Verify returned LRCLIB title/artist before saving or embedding lyrics.
+- **Live filename preview in Settings**: Show an example filename (e.g. `01 - Artist - Song.m4a`) below the **Filename format** selector.
