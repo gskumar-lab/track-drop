@@ -176,6 +176,11 @@ ApplicationWindow {
             if (idx >= 0 && rateLimitBox.currentIndex !== idx)
                 rateLimitBox.currentIndex = idx
         }
+        function onCookiesSourceChanged() {
+            const idx = cookiesBox.values.indexOf(backend.cookiesSource)
+            if (idx >= 0 && cookiesBox.currentIndex !== idx)
+                cookiesBox.currentIndex = idx
+        }
         function onExportPlaylistChanged() {
             if (m3u8Switch.checked !== backend.exportPlaylist)
                 m3u8Switch.checked = backend.exportPlaylist
@@ -1215,6 +1220,30 @@ ApplicationWindow {
                             backend.rateLimit = values[index]
                     }
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.rateLimit !== values[currentIndex]) backend.rateLimit = values[currentIndex]
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("YouTube cookies")
+                }
+                ComboBox {
+                    id: cookiesBox
+                    objectName: "cookiesBox"
+                    enabled: !backend.busy
+                    Layout.preferredWidth: 140
+                    font.pixelSize: 14
+                    popup.font.pixelSize: 14
+                    model: [qsTr("None"), "firefox", "chrome", "chromium", "brave", "edge"]
+                    readonly property var values: ["", "firefox", "chrome", "chromium", "brave", "edge"]
+                    currentIndex: Math.max(0, values.indexOf(backend.cookiesSource))
+                    onActivated: function(index) {
+                        if (index >= 0)
+                            backend.cookiesSource = values[index]
+                    }
+                    onCurrentIndexChanged: if (currentIndex >= 0 && backend.cookiesSource !== values[currentIndex]) backend.cookiesSource = values[currentIndex]
                 }
             }
 

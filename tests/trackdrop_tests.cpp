@@ -388,6 +388,8 @@ private slots:
         backend.setTrimSilence(true);
         backend.setOpenWhenDone(true);
         QVERIFY(backend.openWhenDone());
+        backend.setCookiesSource("firefox");
+        QCOMPARE(backend.cookiesSource(), QString("firefox"));
         backend.setRateLimit("2M");
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         QCOMPARE(backend.linkType(), QString("playlist"));

@@ -23,6 +23,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate WRITE setFilenameTemplate NOTIFY filenameTemplateChanged)
     Q_PROPERTY(QString rateLimit READ rateLimit WRITE setRateLimit NOTIFY rateLimitChanged)
+    Q_PROPERTY(QString cookiesSource READ cookiesSource WRITE setCookiesSource NOTIFY cookiesSourceChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
     Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
@@ -74,6 +75,8 @@ public:
     void setFilenameTemplate(const QString &tmpl);
     QString rateLimit() const { return m_rateLimit; }
     void setRateLimit(const QString &rate);
+    QString cookiesSource() const { return m_cookiesSource; }
+    void setCookiesSource(const QString &source);
     bool exportPlaylist() const { return m_exportPlaylist; }
     void setExportPlaylist(bool enabled);
     bool saveLyrics() const { return m_saveLyrics; }
@@ -157,6 +160,7 @@ signals:
     void qualityChanged();
     void filenameTemplateChanged();
     void rateLimitChanged();
+    void cookiesSourceChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
     void sponsorBlockChanged();
@@ -211,6 +215,7 @@ private:
     QString m_quality = "0";
     QString m_filenameTemplate = "{index} - {artist} - {title}";
     QString m_rateLimit;
+    QString m_cookiesSource;
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;
     bool m_sponsorBlock = false;

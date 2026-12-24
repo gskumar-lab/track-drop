@@ -421,6 +421,17 @@ def parse_youtube_json(data, source_url):
     }
 
 
+def _ytdlp_extra_args():
+    extra = []
+    cookies = os.environ.get("TRACKDROP_COOKIES", "").strip()
+    if cookies:
+        if "/" in cookies or "\\" in cookies or cookies.lower().endswith(".txt"):
+            extra += ["--cookies", cookies]
+        else:
+            extra += ["--cookies-from-browser", cookies]
+    return extra
+
+
 def fetch_youtube(url):
     cleaned = url.strip()
     low = cleaned.lower()
@@ -433,7 +444,7 @@ def fetch_youtube(url):
     args.append("--flat-playlist" if is_pl else "--no-playlist")
     args.append(cleaned)
     result = subprocess.run(
-        [YTDLP, "--no-warnings", "--force-ipv4", *args],
+        [YTDLP, "--no-warnings", "--force-ipv4", *_ytdlp_extra_args(), *args],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
     )
     if result.returncode != 0 and any(
@@ -441,7 +452,7 @@ def fetch_youtube(url):
         for msg in ("network is unreachable", "address family not supported", "no route to host")
     ):
         result = subprocess.run(
-            [YTDLP, "--no-warnings", *args],
+            [YTDLP, "--no-warnings", *_ytdlp_extra_args(), *args],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
         )
     if result.returncode != 0 or not result.stdout.strip():
@@ -657,8 +668,9 @@ def fetch_playlist(url, html_file=None):
 
 
 def run_ytdlp(args, timeout=120):
+    extra = _ytdlp_extra_args()
     res = subprocess.run(
-        [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *args],
+        [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *extra, *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -669,7 +681,7 @@ def run_ytdlp(args, timeout=120):
         for msg in ("network is unreachable", "address family not supported", "no route to host")
     ):
         return subprocess.run(
-            [YTDLP, "--no-warnings", "--no-playlist", *args],
+            [YTDLP, "--no-warnings", "--no-playlist", *extra, *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -1125,7 +1137,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             args += ["--extractor-args", "youtube:player_client=" + client]
         args += ["-o", outtmpl, match["url"]]
         with subprocess.Popen(
-            [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *args],
+            [YTDLP, "--no-warnings", "--no-playlist", "--force-ipv4", *_ytdlp_extra_args(), *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -1449,6 +1461,11 @@ def selftest():
     assert _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Chaleya", "artistName": "Arijit Singh"})
     assert not _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Other Song", "artistName": "Someone Else"})
     assert track_output_path({"index": 2, "disc": 3, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{disc}-{index} - {title}")[0] == "03-02 - Song"
+    os.environ["TRACKDROP_COOKIES"] = "firefox"
+    assert _ytdlp_extra_args() == ["--cookies-from-browser", "firefox"]
+    os.environ["TRACKDROP_COOKIES"] = "/tmp/cookies.txt"
+    assert _ytdlp_extra_args() == ["--cookies", "/tmp/cookies.txt"]
+    os.environ.pop("TRACKDROP_COOKIES", None)
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
@@ -1510,6 +1527,7 @@ def main():
     download.add_argument("--sponsorblock", action="store_true")
     download.add_argument("--save-cover", action="store_true")
     download.add_argument("--trim-silence", action="store_true")
+    download.add_argument("--cookies", default="")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -1528,6 +1546,8 @@ def main():
             candidates = fetch_candidate_metadata(urls, ytm_ids=ytm_ids)
             emit({"candidates": ranked_matches(tr_obj, candidates)[:4]})
         elif args.command == "download":
+            if getattr(args, "cookies", ""):
+                os.environ["TRACKDROP_COOKIES"] = args.cookies
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,

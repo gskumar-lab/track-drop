@@ -422,6 +422,15 @@ void Backend::setRateLimit(const QString &rate) {
     emit rateLimitChanged();
 }
 
+void Backend::setCookiesSource(const QString &source) {
+    const QString cleaned = source.trimmed();
+    if (m_cookiesSource == cleaned)
+        return;
+    m_cookiesSource = cleaned;
+    saveSettings();
+    emit cookiesSourceChanged();
+}
+
 void Backend::setExportPlaylist(bool enabled) {
     if (m_exportPlaylist == enabled)
         return;
@@ -561,6 +570,7 @@ void Backend::loadSettings() {
     if (rate == QStringLiteral("5M") || rate == QStringLiteral("2M")
         || rate == QStringLiteral("1M") || rate == QStringLiteral("500K"))
         m_rateLimit = rate;
+    m_cookiesSource = settings.value(QStringLiteral("cookiesSource"), m_cookiesSource).toString().trimmed();
     m_matchJobs = std::clamp(settings.value(QStringLiteral("matchJobs"), m_matchJobs).toInt(), 1, 16);
     m_downloadJobs = std::clamp(settings.value(QStringLiteral("downloadJobs"), m_downloadJobs).toInt(), 1, 16);
     m_embedArt = settings.value(QStringLiteral("embedArt"), m_embedArt).toBool();
@@ -586,6 +596,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("quality"), m_quality);
     settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
     settings.setValue(QStringLiteral("rateLimit"), m_rateLimit);
+    settings.setValue(QStringLiteral("cookiesSource"), m_cookiesSource);
     settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
     settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
     settings.setValue(QStringLiteral("embedArt"), m_embedArt);
@@ -694,6 +705,8 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
         env.insert(QStringLiteral("SPOTIFY_CLIENT_ID"), m_spotifyClientId);
         env.insert(QStringLiteral("SPOTIFY_CLIENT_SECRET"), m_spotifyClientSecret);
     }
+    if (!m_cookiesSource.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     m_process.setProcessEnvironment(env);
 
     m_mode = mode;
@@ -1014,6 +1027,8 @@ void Backend::fetchCandidates(int trackIndex) {
     auto env = QProcessEnvironment::systemEnvironment();
     if (!m_ytDlp.isEmpty() && m_ytDlp != QStringLiteral("yt-dlp"))
         env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
+    if (!m_cookiesSource.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     m_candidateProcess.setProcessEnvironment(env);
     m_candidateProcess.start(m_python, {
         script,
