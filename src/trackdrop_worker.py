@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -1352,7 +1353,8 @@ def match_track(track):
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
                            cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
-                           limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
+                           limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False,
+                           emit_error=True):
     index = track["index"]
     match = matches[0]
     attempts = (
@@ -1376,10 +1378,11 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
         if status in ("done", "skipped"):
             match = attempt
             break
-    emit({
-        "type": "track", "index": index, "status": status,
-        "file": filename, "error": error, "match": match,
-    })
+    if status != "error" or emit_error:
+        emit({
+            "type": "track", "index": index, "status": status,
+            "file": filename, "error": error, "match": match,
+        })
     return index, status, filename
 
 
@@ -1449,7 +1452,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
         if not (embed_art and use_spotify_cover):
             cover_path = None
         match_futures = []
-        download_futures = []
+        download_futures = {}
         with (
             concurrent.futures.ThreadPoolExecutor(max_workers=match_workers) as match_pool,
             concurrent.futures.ThreadPoolExecutor(max_workers=download_workers) as download_pool,
@@ -1482,17 +1485,23 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                     continue
                 emit({"type": "track", "index": index, "status": "matched", "match": matches[0]})
                 emit({"type": "track", "index": index, "status": "downloading"})
-                download_futures.append(download_pool.submit(
+                fut = download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
                     force, cover_path, quality, template, save_lyrics, limit_rate, sponsorblock,
-                    trim_silence, embed_lyrics,
-                ))
+                    trim_silence, embed_lyrics, False,
+                )
+                download_futures[fut] = (track, matches)
 
+            failed_jobs = []
             for future in concurrent.futures.as_completed(download_futures):
+                track_ref, matches_ref = download_futures[future]
                 try:
                     idx, status, filename = future.result()
                 except Exception:
-                    idx, status, filename = None, "error", ""
+                    idx, status, filename = track_ref["index"], "error", ""
+                if status == "error":
+                    failed_jobs.append((track_ref, matches_ref))
+                    continue
                 counts[status] += 1
                 if idx is not None and status in ("done", "skipped") and filename:
                     files_by_index[idx] = filename
@@ -1501,6 +1510,31 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                     if uri and uri_index.get(uri) != rel:
                         uri_index[uri] = rel
                         index_dirty = True
+
+            if failed_jobs:
+                time.sleep(1.5)
+                for track_ref, matches_ref in failed_jobs:
+                    emit({"type": "track", "index": track_ref["index"], "status": "downloading"})
+                    try:
+                        idx, status, filename = download_matched_track(
+                            track_ref, matches_ref, out_dir, audio_format, embed_art,
+                            force, cover_path, quality, template, save_lyrics, limit_rate,
+                            sponsorblock, trim_silence, embed_lyrics, True,
+                        )
+                    except Exception as exc:
+                        idx, status, filename = track_ref["index"], "error", ""
+                        emit({
+                            "type": "track", "index": idx, "status": "error",
+                            "file": "", "error": str(exc), "match": matches_ref[0],
+                        })
+                    counts[status] += 1
+                    if idx is not None and status in ("done", "skipped") and filename:
+                        files_by_index[idx] = filename
+                        uri = (tracks_by_index.get(idx, {}).get("uri") or "").strip()
+                        rel = os.path.basename(filename)
+                        if uri and uri_index.get(uri) != rel:
+                            uri_index[uri] = rel
+                            index_dirty = True
     if index_dirty:
         save_uri_index(out_dir, uri_index)
     if m3u8 and entity_type != "track":
