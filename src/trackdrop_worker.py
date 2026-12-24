@@ -1250,7 +1250,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate="",
-                 sponsorblock=False):
+                 sponsorblock=False, save_cover=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -1281,9 +1281,16 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
     with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
         cover_path = (
             fetch_cover_art(cover_url, cover_dir)
-            if embed_art and use_spotify_cover and cover_url
+            if cover_url and ((embed_art and use_spotify_cover) or save_cover)
             else None
         )
+        if save_cover and cover_path and entity_type != "track":
+            try:
+                shutil.copy2(cover_path, os.path.join(out_dir, "cover.jpg"))
+            except OSError:
+                pass
+        if not (embed_art and use_spotify_cover):
+            cover_path = None
         match_futures = []
         download_futures = []
         with (
@@ -1456,6 +1463,7 @@ def main():
     download.add_argument("--m3u8", action="store_true")
     download.add_argument("--lyrics", action="store_true")
     download.add_argument("--sponsorblock", action="store_true")
+    download.add_argument("--save-cover", action="store_true")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -1479,7 +1487,7 @@ def main():
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,
                          quality=args.quality, template=args.template, m3u8=args.m3u8,
                          save_lyrics=args.lyrics, limit_rate=args.limit_rate,
-                         sponsorblock=args.sponsorblock)
+                         sponsorblock=args.sponsorblock, save_cover=args.save_cover)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

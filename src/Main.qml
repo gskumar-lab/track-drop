@@ -187,6 +187,10 @@ ApplicationWindow {
             if (sponsorBlockSwitch.checked !== backend.sponsorBlock)
                 sponsorBlockSwitch.checked = backend.sponsorBlock
         }
+        function onSaveCoverFileChanged() {
+            if (saveCoverSwitch.checked !== backend.saveCoverFile)
+                saveCoverSwitch.checked = backend.saveCoverFile
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1192,6 +1196,16 @@ ApplicationWindow {
                 text: qsTr("Trim non-music intros/outros (SponsorBlock)")
                 checked: backend.sponsorBlock
                 onToggled: if (backend.sponsorBlock !== checked) backend.sponsorBlock = checked
+            }
+
+            Switch {
+                id: saveCoverSwitch
+                objectName: "saveCoverSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Save cover.jpg in album/playlist folder")
+                checked: backend.saveCoverFile
+                onToggled: if (backend.saveCoverFile !== checked) backend.saveCoverFile = checked
             }
 
             RowLayout {

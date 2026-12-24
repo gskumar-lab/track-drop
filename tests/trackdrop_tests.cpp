@@ -384,6 +384,7 @@ private slots:
         backend.setForceOverwrite(true);
         backend.setSaveLyrics(true);
         backend.setSponsorBlock(true);
+        backend.setSaveCoverFile(true);
         backend.setRateLimit("2M");
         backend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         QCOMPARE(backend.linkType(), QString("playlist"));
@@ -402,6 +403,7 @@ private slots:
         const QString args = QString::fromUtf8(argsFile.readAll());
         QVERIFY2(args.contains("--format mp3"), qPrintable(args));
         QVERIFY(args.contains("--quality 320K"));
+        QVERIFY(args.contains("--save-cover"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));
         QVERIFY(args.contains("--no-art"));
