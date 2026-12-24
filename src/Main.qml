@@ -1309,8 +1309,12 @@ ApplicationWindow {
                         text: modelData.name
                     }
                     Label {
-                        text: modelData.installed ? qsTr("Installed") : qsTr("Missing")
-                        color: modelData.installed ? (theme.colors.green || theme.foreground) : (theme.colors.red || theme.foreground)
+                        text: modelData.installed ? qsTr("Installed")
+                                                  : (modelData.optional ? qsTr("Optional") : qsTr("Missing"))
+                        color: modelData.installed
+                               ? (theme.colors.green || theme.foreground)
+                               : (modelData.optional ? (theme.colors.yellow || win.subtleText)
+                                                     : (theme.colors.red || theme.foreground))
                         font.pixelSize: 14
                     }
                 }

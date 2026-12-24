@@ -466,7 +466,7 @@ private slots:
 
     void backendChecksForTools() {
         Backend backend;
-        QCOMPARE(backend.dependencies().size(), 3);
+        QCOMPARE(backend.dependencies().size(), 4);
         backend.setYtDlp("/nonexistent/yt-dlp");
         QVERIFY(!backend.ready());
         QVERIFY(backend.toolError().contains("yt-dlp"));

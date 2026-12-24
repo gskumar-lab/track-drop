@@ -238,16 +238,28 @@ void Backend::checkTools() {
     const QString ytdlp = m_ytDlp == QStringLiteral("yt-dlp")
                               ? QStandardPaths::findExecutable(m_ytDlp)
                               : (QFileInfo::exists(m_ytDlp) ? m_ytDlp : QString());
+    QString jsRuntime = QStandardPaths::findExecutable(QStringLiteral("deno"));
+    if (jsRuntime.isEmpty())
+        jsRuntime = QStandardPaths::findExecutable(QStringLiteral("node"));
+    if (jsRuntime.isEmpty())
+        jsRuntime = QStandardPaths::findExecutable(QStringLiteral("bun"));
     m_dependencies = {
         QVariantMap{{QStringLiteral("name"), QStringLiteral("python3")},
                     {QStringLiteral("installed"), !python.isEmpty()},
-                    {QStringLiteral("path"), python}},
+                    {QStringLiteral("path"), python},
+                    {QStringLiteral("optional"), false}},
         QVariantMap{{QStringLiteral("name"), QStringLiteral("yt-dlp")},
                     {QStringLiteral("installed"), !ytdlp.isEmpty()},
-                    {QStringLiteral("path"), ytdlp}},
+                    {QStringLiteral("path"), ytdlp},
+                    {QStringLiteral("optional"), false}},
         QVariantMap{{QStringLiteral("name"), QStringLiteral("ffmpeg")},
                     {QStringLiteral("installed"), !ffmpeg.isEmpty()},
-                    {QStringLiteral("path"), ffmpeg}},
+                    {QStringLiteral("path"), ffmpeg},
+                    {QStringLiteral("optional"), false}},
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("js-runtime (deno/node)")},
+                    {QStringLiteral("installed"), !jsRuntime.isEmpty()},
+                    {QStringLiteral("path"), jsRuntime},
+                    {QStringLiteral("optional"), true}},
     };
     QStringList missing;
     if (python.isEmpty()) missing << QStringLiteral("python3");
@@ -274,7 +286,7 @@ void Backend::installDependencies() {
     QStringList missingPkgs;
     for (const QVariant &entry : m_dependencies) {
         const QVariantMap map = entry.toMap();
-        if (!map.value(QStringLiteral("installed")).toBool())
+        if (!map.value(QStringLiteral("installed")).toBool() && !map.value(QStringLiteral("optional")).toBool())
             missingPkgs << map.value(QStringLiteral("name")).toString();
     }
 
