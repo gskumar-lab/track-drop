@@ -1134,7 +1134,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 220
                     font.pixelSize: 14
                     popup.font.pixelSize: 14
-                    model: ["{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
+                    model: ["{index} - {artist} - {title}", "{disc}-{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
                     currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
                 }

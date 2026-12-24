@@ -290,11 +290,14 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
     if kind == "track":
         artists = ", ".join(a.get("name", "") for a in (entity.get("artists") or []) if a.get("name"))
         album = entity.get("album") or {}
+        alb_artists = ", ".join(a.get("name", "") for a in (album.get("artists") or []) if a.get("name"))
         tracks.append({
             "index": 1,
+            "disc": int(entity.get("disc_number") or 1),
             "title": (entity.get("name") or "").strip(),
             "artist": artists,
             "album": (album.get("name") or "").strip(),
+            "album_artist": alb_artists or artists.split(",")[0].strip(),
             "date": (album.get("release_date") or "")[:10],
             "duration_ms": int(entity.get("duration_ms") or 0),
             "uri": entity.get("uri", ""),
@@ -305,6 +308,10 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
         page = entity.get("tracks") or {}
         album_name = (entity.get("name") or "").strip() if kind == "album" else ""
         album_date = (entity.get("release_date") or "")[:10] if kind == "album" else ""
+        album_artists = (
+            ", ".join(a.get("name", "") for a in (entity.get("artists") or []) if a.get("name"))
+            if kind == "album" else ""
+        )
         idx = 1
         while page:
             for item in page.get("items") or []:
@@ -313,11 +320,14 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
                     continue
                 artists = ", ".join(a.get("name", "") for a in (track_obj.get("artists") or []) if a.get("name"))
                 tr_album = track_obj.get("album") or {}
+                tr_alb_artists = ", ".join(a.get("name", "") for a in (tr_album.get("artists") or []) if a.get("name"))
                 tracks.append({
                     "index": idx,
+                    "disc": int(track_obj.get("disc_number") or 1),
                     "title": (track_obj.get("name") or "").strip(),
                     "artist": artists,
                     "album": album_name or (tr_album.get("name") or "").strip(),
+                    "album_artist": album_artists or tr_alb_artists or artists.split(",")[0].strip(),
                     "date": album_date or (tr_album.get("release_date") or "")[:10],
                     "duration_ms": int(track_obj.get("duration_ms") or 0),
                     "uri": track_obj.get("uri", ""),
@@ -871,11 +881,13 @@ DEFAULT_TEMPLATE = "{index} - {artist} - {title}"
 def track_output_path(track, out_dir, audio_format, template=DEFAULT_TEMPLATE):
     lead = (track.get("artist") or "").split(",")[0].strip() or "Unknown"
     index = int(track.get("index") or 1)
+    disc = int(track.get("disc") or 1)
     title = sanitize_filename(track.get("title") or "")
     artist = sanitize_filename(lead)
     album = sanitize_filename(track.get("album") or "")
     stem = (template or DEFAULT_TEMPLATE).format(
         index=f"{index:02d}",
+        disc=f"{disc:02d}",
         artist=artist,
         title=title,
         album=album,
@@ -940,8 +952,13 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None, lyri
         cmd += ["-metadata", f"title={track['title']}"]
     if track.get("artist"):
         cmd += ["-metadata", f"artist={track['artist']}"]
+    alb_artist = (track.get("album_artist") or (track.get("artist") or "").split(",")[0]).strip()
+    if alb_artist:
+        cmd += ["-metadata", f"album_artist={alb_artist}"]
     if track.get("index"):
         cmd += ["-metadata", f"track={track['index']}"]
+    if track.get("disc"):
+        cmd += ["-metadata", f"disc={track['disc']}"]
     if track.get("album"):
         cmd += ["-metadata", f"album={track['album']}"]
     if track.get("date"):
@@ -950,6 +967,8 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None, lyri
         cmd += ["-metadata", f"lyrics={lyrics_text}"]
     if is_opus and cover_path and os.path.exists(cover_path):
         cmd += ["-metadata", f"metadata_block_picture={vorbis_picture_block(cover_path)}"]
+    if audio_format == "mp3":
+        cmd += ["-id3v2_version", "3"]
 
     cmd.append(tmp_out)
     try:
@@ -1377,6 +1396,7 @@ def selftest():
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
     assert _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Chaleya", "artistName": "Arijit Singh"})
     assert not _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Other Song", "artistName": "Someone Else"})
+    assert track_output_path({"index": 2, "disc": 3, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{disc}-{index} - {title}")[0] == "03-02 - Song"
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"

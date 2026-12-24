@@ -1021,9 +1021,11 @@ void Backend::handleFetchLine(const QJsonObject &object) {
         const int durationMs = track.value(QStringLiteral("duration_ms")).toInt();
         m_tracks.append(QVariantMap{
             {QStringLiteral("index"), track.value(QStringLiteral("index")).toInt()},
+            {QStringLiteral("disc"), track.value(QStringLiteral("disc")).toInt(1)},
             {QStringLiteral("title"), track.value(QStringLiteral("title")).toString()},
             {QStringLiteral("artist"), track.value(QStringLiteral("artist")).toString()},
             {QStringLiteral("album"), track.value(QStringLiteral("album")).toString()},
+            {QStringLiteral("album_artist"), track.value(QStringLiteral("album_artist")).toString()},
             {QStringLiteral("date"), track.value(QStringLiteral("date")).toString()},
             {QStringLiteral("isrc"), track.value(QStringLiteral("isrc")).toString()},
             {QStringLiteral("preview"), track.value(QStringLiteral("preview")).toString()},
