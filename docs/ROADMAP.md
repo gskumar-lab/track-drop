@@ -7,6 +7,8 @@ Planned medium and large features for future releases:
 
 ## 2. Audio & Library Polish
 - **Loudness / ReplayGain normalization**: Optional volume normalization across a playlist so tracks play at a consistent level.
+- **Disc number tagging & `{disc}` filename placeholder**: Embed `disc` tags (`1/2`) and support `{disc}` in filename templates for multi-disc albums and box sets.
+- **Optional leading/trailing silence trim**: Use FFmpeg `silenceremove` to strip dead air at the start or end of YouTube uploads.
 
 ## 3. Matching & Additional Sources
 - **Fuzzy artist & proportion matching**: Use fuzzy string similarity (`difflib.SequenceMatcher`) and score the fraction of matched artists (`matched / total`) to handle spelling/transliteration variations.
@@ -23,6 +25,8 @@ Planned medium and large features for future releases:
 - **Row filtering & quick selection**: Filter/hide `Already there` or `Saved` rows and add quick actions like **Select remaining** / **Select failed** for large playlists.
 - **Playlist sync mode (`--sync`)**: Remember playlist URLs per output folder to easily fetch and download only newly added tracks.
 - **CLI `url` and `meta` subcommands (inspired by spotDL)**: Add `trackdrop url <link>` to resolve and print matched YouTube Music URLs without downloading, and `trackdrop meta <dir>` to re-tag or repair metadata/artwork on existing audio files.
+- **Playlist metadata backup (`trackdrop save`)**: Export a playlist's tracklist and matched URLs to `.json` or `.csv` without downloading audio.
+- **Podcast episode detection / warning**: Detect Spotify `/episode/` and `/show/` links cleanly and warn up front instead of attempting a YouTube Music song match.
 - **Auto-open folder when done**: Optional Settings toggle to open the output folder automatically when a download finishes.
 
 ## 5. Metadata & Reliability (inspired by Sunnify)
