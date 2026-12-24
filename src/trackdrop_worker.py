@@ -777,6 +777,35 @@ def find_candidates(track):
     return query, found[:4], ytm_ids
 
 
+def find_second_opinion_candidates(track, seen_urls):
+    """Run broader YTM/YouTube queries when initial candidates only yield low confidence."""
+    lead = (track.get("artist") or "").split(",")[0].strip()
+    title = (track.get("title") or "").strip()
+    album = (track.get("album") or "").strip()
+    extra = []
+    ytm_ids = set()
+
+    if album:
+        _search_ytm(f"{title} {album}".strip(), extra, ytm_ids, songs_only=True)
+    _search_ytm(f"{title} {lead} audio".strip(), extra, ytm_ids, songs_only=False)
+    if len(extra) < 2:
+        yt_query = f"{title} {album} {lead} audio".strip()
+        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "ytsearch4:" + yt_query], timeout=60)
+        if result.returncode == 0 and result.stdout.strip():
+            try:
+                entries = json.loads(result.stdout).get("entries") or []
+                for entry in iter_entries(entries):
+                    identifier = entry.get("id")
+                    if identifier:
+                        url = "https://www.youtube.com/watch?v=" + identifier
+                        if url not in extra:
+                            extra.append(url)
+            except json.JSONDecodeError:
+                pass
+    new_urls = [u for u in extra if u not in seen_urls]
+    return new_urls[:4], ytm_ids
+
+
 def candidate_urls(track):
     query, urls, _ = find_candidates(track)
     return query, urls
@@ -1289,6 +1318,12 @@ def match_track(track):
         query, urls, ytm_ids = find_candidates(track)
         candidates = fetch_candidate_metadata(urls, ytm_ids=ytm_ids)
         matches = ranked_matches(track, candidates)
+        if not matches or matches[0].get("confidence") == "low":
+            extra_urls, extra_ytm_ids = find_second_opinion_candidates(track, set(urls))
+            if extra_urls:
+                extra_cands = fetch_candidate_metadata(extra_urls, ytm_ids=extra_ytm_ids)
+                if extra_cands:
+                    matches = ranked_matches(track, candidates + extra_cands)
     except Exception as exc:
         return track, None, str(exc)
     if not matches:
@@ -1508,6 +1543,7 @@ def selftest():
     assert ranked_matches(track, [acoustic_cand])[0]["confidence"] == "low"
     wrong_artist_cand = {"title": "Maahi Mere", "channel": "Release - Topic", "duration": 196, "from_ytm": True}
     assert ranked_matches({"title": "Mere Sohneya", "artist": "Sachet Tandon", "duration_ms": 193000}, [wrong_artist_cand])[0]["confidence"] == "low"
+    assert hasattr(w := sys.modules[__name__], "find_second_opinion_candidates")
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
