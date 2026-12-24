@@ -9,6 +9,7 @@ yt-dlp go to stderr.
 import argparse
 import base64
 import concurrent.futures
+import difflib
 import json
 import os
 import re
@@ -727,6 +728,12 @@ def candidate_urls(track):
     return query, urls
 
 
+def _fuzzy_ratio(a, b):
+    if not a or not b:
+        return 0.0
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
 def score_candidate(track, candidate):
     """Score a YouTube result against Spotify's title, artist, album and duration."""
     title = clean_text(track.get("title") or "")
@@ -739,9 +746,21 @@ def score_candidate(track, candidate):
     description = (candidate.get("description") or "").lower()
     cand_desc_clean = clean_text(description)
 
+    target = (track.get("duration_ms") or 0) / 1000.0
+    duration = candidate.get("duration") or 0
+    diff = abs(duration - target) if (target > 0 and duration) else (999 if target > 0 else 0)
+
+    # Hard-filter hour-long compilations/loops when looking for a normal track.
+    if target > 0 and target < 1800 and duration > 3600:
+        return -999.0, diff
+
     t_tokens = set(title.split())
     c_tokens = set(cand_title.split())
     overlap = len(t_tokens & c_tokens) / max(1, len(t_tokens))
+
+    # Hard-filter candidates with zero title overlap and low fuzzy similarity.
+    if t_tokens and overlap == 0 and _fuzzy_ratio(title, cand_title) < 0.45:
+        return -999.0, diff
 
     bad = any(pat.search(cand_title) for pat in BAD_WORD_PATTERNS) and not any(
         pat.search(title) for pat in ALLOWED_WORD_PATTERNS
@@ -755,15 +774,37 @@ def score_candidate(track, candidate):
     score = 60 * overlap
     if title and title in cand_title:
         score += 25
-    if any(a in cand_artist or a in cand_title or a in cand_channel for a in artists):
-        score += 20
+
+    def _artist_matches(a):
+        return (
+            a in cand_artist
+            or a in cand_title
+            or a in cand_channel
+            or _fuzzy_ratio(a, cand_artist) >= 0.85
+            or _fuzzy_ratio(a, cand_channel) >= 0.85
+        )
+
+    if artists:
+        main_hit = _artist_matches(artists[0])
+        if len(artists) == 1:
+            if main_hit:
+                score += 24
+        else:
+            if main_hit:
+                score += 16
+            extra_hits = sum(1 for a in artists[1:] if _artist_matches(a))
+            score += 8 * (extra_hits / len(artists[1:]))
+
     if candidate.get("from_ytm"):
         score += 20
     if official:
         score += 22
     if album:
-        if cand_album and (album in cand_album or cand_album in album):
-            score += 12
+        if cand_album:
+            if album in cand_album or cand_album in album or _fuzzy_ratio(album, cand_album) >= 0.80:
+                score += 12
+            else:
+                score -= 15
         elif album in cand_title or album in cand_desc_clean:
             score += 8
     if "official audio" in cand_title:
@@ -771,21 +812,17 @@ def score_candidate(track, candidate):
     if bad:
         score -= 70
 
-    target = (track.get("duration_ms") or 0) / 1000.0
-    duration = candidate.get("duration") or 0
     if target > 0:
-        diff = abs(duration - target) if duration else 999
         if diff <= 2:
             score += 25
         elif diff <= 5:
             score += 12
-        score -= min(90, diff * 4.5)
+        quad_pen = ((diff * diff) / max(30.0, target)) * 45.0
+        score -= min(95.0, diff * 3.5 + quad_pen)
         if diff > 10:
             score -= 35
         if diff > 20:
             score -= 30
-    else:
-        diff = 0
     return score, diff
 
 
@@ -1043,6 +1080,8 @@ def ranked_matches(track, candidates):
     scored = []
     for candidate in candidates:
         score, diff = score_candidate(track, candidate)
+        if score <= -500:
+            continue
         scored.append((score, {
             "id": candidate.get("id", ""),
             "title": candidate.get("title", ""),
@@ -1285,6 +1324,12 @@ def selftest():
     alive_track = {"title": "Alive", "artist": "Artist", "duration_ms": 200000}
     alive_cand = {"title": "Alive", "channel": "Artist - Topic", "duration": 200}
     assert score_candidate(alive_track, alive_cand)[0] > 80
+    assert ranked_matches(track, [{"title": "Unrelated Podcast", "channel": "Talk", "duration": 4200}]) == []
+    assert ranked_matches(track, [{"title": "Completely Different", "channel": "Other", "duration": 199}]) == []
+    fuzzy_track = {"title": "Jai Ho", "artist": "A R Rahman", "album": "Slumdog", "duration_ms": 220000}
+    fuzzy_good = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Slumdog", "duration": 220}
+    fuzzy_bad_alb = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Live Tour", "duration": 220}
+    assert score_candidate(fuzzy_track, fuzzy_good)[0] > score_candidate(fuzzy_track, fuzzy_bad_alb)[0]
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
