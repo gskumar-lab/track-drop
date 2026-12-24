@@ -350,7 +350,8 @@ private slots:
         // Running downloadAll a second time resets previous per-track status before sending tracks.
         QVERIFY(QFile::remove(dir.filePath("tracks_seen.json")));
         backend.downloadAll();
-        QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QTRY_VERIFY(!backend.busy());
+        QCOMPARE(backend.statusCode(), QString("done"));
         QFile seenAgain(dir.filePath("tracks_seen.json"));
         QVERIFY(seenAgain.open(QIODevice::ReadOnly));
         const QJsonArray sentAgain = QJsonDocument::fromJson(seenAgain.readAll()).object().value("tracks").toArray();

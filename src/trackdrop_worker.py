@@ -79,6 +79,11 @@ ALLOWED_BAD_WORDS = (
 )
 BAD_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in BAD_WORDS)
 ALLOWED_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in ALLOWED_BAD_WORDS)
+LANGUAGE_MARKERS = (
+    "tamil", "telugu", "hindi", "malayalam", "kannada", "punjabi",
+    "bengali", "marathi", "gujarati", "english", "spanish", "japanese", "korean",
+)
+LANGUAGE_PATTERNS = {lang: re.compile(rf"\b{lang}\b") for lang in LANGUAGE_MARKERS}
 
 
 _emit_lock = threading.Lock()
@@ -195,8 +200,12 @@ def normalize_spotify_url(url, resolver=resolve_short_url):
 
 
 def clean_text(text):
-    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
-    text = text.casefold()
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    stripped = "".join(
+        ch for ch in decomposed
+        if not (unicodedata.category(ch) == "Mn" and 0x0300 <= ord(ch) <= 0x036F)
+    )
+    text = unicodedata.normalize("NFC", stripped).casefold()
     text = re.sub(r"\(feat\.[^)]*\)|\(ft\.[^)]*\)|feat\.?\s+[\w\s,&]+", " ", text)
     text = re.sub(
         r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
@@ -204,7 +213,11 @@ def clean_text(text):
         " ",
         text,
     )
-    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+    normalized = "".join(
+        ch if (ch.isalnum() or unicodedata.category(ch) in ("Mn", "Mc")) else " "
+        for ch in text
+    )
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def sanitize_filename(text, max_length=80):
@@ -872,6 +885,21 @@ def _any_artist_matches(artists, candidate):
     return False
 
 
+def _detect_languages(text):
+    cleaned = clean_text(text or "")
+    return {lang for lang, pat in LANGUAGE_PATTERNS.items() if pat.search(cleaned)}
+
+
+def _language_mismatch(track, candidate):
+    src_langs = _detect_languages((track.get("title") or "") + " " + (track.get("album") or ""))
+    cand_langs = _detect_languages((candidate.get("title") or "") + " " + (candidate.get("album") or ""))
+    if not cand_langs:
+        return False, False
+    if cand_langs - src_langs:
+        return True, False
+    return False, bool(src_langs & cand_langs)
+
+
 def score_candidate(track, candidate):
     """Score a YouTube result against Spotify's title, artist, album and duration."""
     title = clean_text(track.get("title") or "")
@@ -947,6 +975,11 @@ def score_candidate(track, candidate):
             score += 8
     if "official audio" in cand_title:
         score += 6
+    lang_mismatch, lang_match = _language_mismatch(track, candidate)
+    if lang_mismatch:
+        score -= 45
+    elif lang_match:
+        score += 12
     if bad:
         score -= 70
 
@@ -1299,6 +1332,7 @@ def ranked_matches(track, candidates):
         cand_title = clean_text(candidate.get("title") or "")
         bad = _has_disallowed_variant(title, cand_title)
         artist_miss = bool(artists) and not _any_artist_matches(artists, candidate)
+        lang_mismatch, _ = _language_mismatch(track, candidate)
         cand_url = (candidate.get("webpage_url") or "").strip()
         if not cand_url:
             cand_url = "https://www.youtube.com/watch?v=" + candidate.get("id", "")
@@ -1310,7 +1344,7 @@ def ranked_matches(track, candidates):
             "url": cand_url,
             "score": round(score, 1),
             "diff": round(diff, 1),
-            "confidence": "low" if (bad or artist_miss or diff > dur_limit or score < 55) else "good",
+            "confidence": "low" if (bad or artist_miss or lang_mismatch or diff > dur_limit or score < 55) else "good",
         }))
     scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
@@ -1573,6 +1607,8 @@ def selftest():
     assert normalize_spotify_url("https://example.com/song") is None
     assert clean_text("Stop The Wedding! (feat. Someone)") == "stop the wedding"
     assert clean_text('Chaleya (From "Jawan")') == "chaleya"
+    assert clean_text("Café") == "cafe"
+    assert clean_text("காதல்") == "காதல்"
     assert sanitize_filename("A/B: C?") == "A B C"
 
     track = {"title": "Stop The Wedding!", "artist": "Ashe", "duration_ms": 198840}
@@ -1622,6 +1658,11 @@ def selftest():
     assert _search_title('Pathikichu (From "Vidamuyarchi")') == "Pathikichu"
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
+    leo_track = {"title": "Naa Ready", "artist": "Anirudh Ravichander", "album": "Leo (Tamil)", "duration_ms": 248000}
+    leo_ta = {"title": "Naa Ready (From \"Leo\")", "channel": "Anirudh - Topic", "album": "Leo (Tamil)", "duration": 248, "from_ytm": True}
+    leo_hi = {"title": "Naa Ready (Hindi)", "channel": "Anirudh - Topic", "album": "Leo (Hindi)", "duration": 248, "from_ytm": True}
+    assert score_candidate(leo_track, leo_ta)[0] > score_candidate(leo_track, leo_hi)[0]
+    assert ranked_matches(leo_track, [leo_hi])[0]["confidence"] == "low"
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
