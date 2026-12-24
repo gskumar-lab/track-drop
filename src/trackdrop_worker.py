@@ -65,14 +65,15 @@ NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOT
 PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = (
     "lyrics", "karaoke", "cover", "live", "live at", "concert", "tour", "unplugged",
-    "acoustic", "reaction", "tutorial", "instrumental", "official video", "music video",
-    "visualizer", "slowed", "sped up", "nightcore", "8d audio", "8d", "3d audio", "3d",
-    "spatial audio", "bass boosted", "megamix", "mashup", "remix", "full video",
-    "video song", "jukebox", "promo", "teaser", "trailer",
+    "acoustic", "reprise", "lofi", "lo fi", "reaction", "tutorial", "instrumental",
+    "official video", "music video", "visualizer", "slowed", "sped up", "nightcore",
+    "8d audio", "8d", "3d audio", "3d", "spatial audio", "bass boosted", "megamix",
+    "mashup", "remix", "full video", "video song", "jukebox", "promo", "teaser",
+    "trailer",
 )
 ALLOWED_BAD_WORDS = (
     "live", "remix", "cover", "karaoke", "instrumental", "acoustic", "unplugged",
-    "slowed", "sped up", "nightcore", "mashup", "8d", "3d",
+    "reprise", "lofi", "lo fi", "slowed", "sped up", "nightcore", "mashup", "8d", "3d",
 )
 BAD_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in BAD_WORDS)
 ALLOWED_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in ALLOWED_BAD_WORDS)
@@ -1271,8 +1272,13 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
                            limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
     index = track["index"]
     match = matches[0]
+    attempts = (
+        [m for m in matches[:3] if m.get("confidence") == "good"]
+        if match.get("confidence") == "good"
+        else matches[:3]
+    )
     error, status, filename = "", "error", ""
-    for attempt in matches[:3]:
+    for attempt in attempts:
         if attempt is not match:
             emit({"type": "track", "index": index, "status": "matched", "match": attempt})
         try:
@@ -1467,6 +1473,8 @@ def selftest():
     fuzzy_good = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Slumdog", "duration": 220}
     fuzzy_bad_alb = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Live Tour", "duration": 220}
     assert score_candidate(fuzzy_track, fuzzy_good)[0] > score_candidate(fuzzy_track, fuzzy_bad_alb)[0]
+    reprise_cand = {"title": "Stop The Wedding! Reprise", "channel": "Ashe - Topic", "duration": 199}
+    assert score_candidate(track, official)[0] > score_candidate(track, reprise_cand)[0]
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
