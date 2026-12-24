@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <url>                    Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print track metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -112,6 +112,7 @@ int runCli(const QStringList &args) {
     bool force = false;
     bool m3u8 = false;
     bool lyrics = false;
+    bool embedLyrics = false;
     bool sponsorBlock = false;
     bool saveCover = false;
     bool trimSilence = false;
@@ -147,6 +148,8 @@ int runCli(const QStringList &args) {
             m3u8 = true;
         } else if (arg == QStringLiteral("--lyrics")) {
             lyrics = true;
+        } else if (arg == QStringLiteral("--embed-lyrics")) {
+            embedLyrics = true;
         } else if (arg == QStringLiteral("--sponsorblock")) {
             sponsorBlock = true;
         } else if (arg == QStringLiteral("--save-cover")) {
@@ -262,6 +265,8 @@ int runCli(const QStringList &args) {
         downloadArgs += QStringLiteral("--m3u8");
     if (lyrics)
         downloadArgs += QStringLiteral("--lyrics");
+    if (embedLyrics)
+        downloadArgs += QStringLiteral("--embed-lyrics");
     if (sponsorBlock)
         downloadArgs += QStringLiteral("--sponsorblock");
     if (saveCover)

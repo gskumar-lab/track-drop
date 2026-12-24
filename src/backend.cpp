@@ -456,6 +456,14 @@ void Backend::setSaveLyrics(bool enabled) {
     emit saveLyricsChanged();
 }
 
+void Backend::setEmbedLyrics(bool enabled) {
+    if (m_embedLyrics == enabled)
+        return;
+    m_embedLyrics = enabled;
+    saveSettings();
+    emit embedLyricsChanged();
+}
+
 void Backend::setSponsorBlock(bool enabled) {
     if (m_sponsorBlock == enabled)
         return;
@@ -588,6 +596,7 @@ void Backend::loadSettings() {
     m_forceOverwrite = settings.value(QStringLiteral("forceOverwrite"), m_forceOverwrite).toBool();
     m_exportPlaylist = settings.value(QStringLiteral("exportPlaylist"), m_exportPlaylist).toBool();
     m_saveLyrics = settings.value(QStringLiteral("saveLyrics"), m_saveLyrics).toBool();
+    m_embedLyrics = settings.value(QStringLiteral("embedLyrics"), m_embedLyrics).toBool();
     m_sponsorBlock = settings.value(QStringLiteral("sponsorBlock"), m_sponsorBlock).toBool();
     m_saveCoverFile = settings.value(QStringLiteral("saveCoverFile"), m_saveCoverFile).toBool();
     m_trimSilence = settings.value(QStringLiteral("trimSilence"), m_trimSilence).toBool();
@@ -615,6 +624,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("forceOverwrite"), m_forceOverwrite);
     settings.setValue(QStringLiteral("exportPlaylist"), m_exportPlaylist);
     settings.setValue(QStringLiteral("saveLyrics"), m_saveLyrics);
+    settings.setValue(QStringLiteral("embedLyrics"), m_embedLyrics);
     settings.setValue(QStringLiteral("sponsorBlock"), m_sponsorBlock);
     settings.setValue(QStringLiteral("saveCoverFile"), m_saveCoverFile);
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
@@ -863,6 +873,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (m_embedLyrics)
+        args += QStringLiteral("--embed-lyrics");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)
@@ -919,6 +931,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--m3u8");
     if (m_saveLyrics)
         args += QStringLiteral("--lyrics");
+    if (m_embedLyrics)
+        args += QStringLiteral("--embed-lyrics");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)

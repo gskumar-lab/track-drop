@@ -27,6 +27,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString proxyUrl READ proxyUrl WRITE setProxyUrl NOTIFY proxyUrlChanged)
     Q_PROPERTY(bool exportPlaylist READ exportPlaylist WRITE setExportPlaylist NOTIFY exportPlaylistChanged)
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
+    Q_PROPERTY(bool embedLyrics READ embedLyrics WRITE setEmbedLyrics NOTIFY embedLyricsChanged)
     Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
     Q_PROPERTY(bool saveCoverFile READ saveCoverFile WRITE setSaveCoverFile NOTIFY saveCoverFileChanged)
     Q_PROPERTY(bool trimSilence READ trimSilence WRITE setTrimSilence NOTIFY trimSilenceChanged)
@@ -84,6 +85,8 @@ public:
     void setExportPlaylist(bool enabled);
     bool saveLyrics() const { return m_saveLyrics; }
     void setSaveLyrics(bool enabled);
+    bool embedLyrics() const { return m_embedLyrics; }
+    void setEmbedLyrics(bool enabled);
     bool sponsorBlock() const { return m_sponsorBlock; }
     void setSponsorBlock(bool enabled);
     bool saveCoverFile() const { return m_saveCoverFile; }
@@ -167,6 +170,7 @@ signals:
     void proxyUrlChanged();
     void exportPlaylistChanged();
     void saveLyricsChanged();
+    void embedLyricsChanged();
     void sponsorBlockChanged();
     void saveCoverFileChanged();
     void trimSilenceChanged();
@@ -223,6 +227,7 @@ private:
     QString m_proxyUrl;
     bool m_exportPlaylist = false;
     bool m_saveLyrics = false;
+    bool m_embedLyrics = false;
     bool m_sponsorBlock = false;
     bool m_saveCoverFile = false;
     bool m_trimSilence = false;

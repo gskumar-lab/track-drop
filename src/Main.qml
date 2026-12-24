@@ -193,6 +193,10 @@ ApplicationWindow {
             if (lyricsSwitch.checked !== backend.saveLyrics)
                 lyricsSwitch.checked = backend.saveLyrics
         }
+        function onEmbedLyricsChanged() {
+            if (embedLyricsSwitch.checked !== backend.embedLyrics)
+                embedLyricsSwitch.checked = backend.embedLyrics
+        }
         function onSponsorBlockChanged() {
             if (sponsorBlockSwitch.checked !== backend.sponsorBlock)
                 sponsorBlockSwitch.checked = backend.sponsorBlock
@@ -519,14 +523,17 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             text: modelData.error ||
                                                   (modelData.customUrl
-                                                   ? modelData.customUrl
+                                                   ? ("✓ " + modelData.customUrl)
                                                    : (modelData.matchTitle && modelData.status !== "pending"
-                                                      ? qsTr("Matched: %1 · %2").arg(modelData.matchTitle).arg(modelData.matchChannel)
+                                                      ? ((modelData.confidence === "low" ? "⚠ " : "✓ ")
+                                                         + qsTr("Matched: %1 · %2").arg(modelData.matchTitle).arg(modelData.matchChannel))
                                                       : (modelData.artist || "")))
                                             color: modelData.error ? (theme.colors.red || theme.foreground)
                                                                    : (modelData.confidence === "low"
                                                                       ? (theme.colors.yellow || theme.foreground)
-                                                                      : win.subtleText)
+                                                                      : (modelData.matchTitle && modelData.status !== "pending"
+                                                                         ? (theme.colors.green || win.subtleText)
+                                                                         : win.subtleText))
                                             font.pixelSize: 12
                                             elide: Text.ElideRight
                                         }
@@ -1178,11 +1185,15 @@ ApplicationWindow {
                     id: templateBox
                     objectName: "templateBox"
                     enabled: !backend.busy
-                    Layout.preferredWidth: 220
+                    Layout.preferredWidth: 250
                     font.pixelSize: 14
                     popup.font.pixelSize: 14
                     model: ["{index} - {artist} - {title}", "{disc}-{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
                     currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
+                    onActivated: function(index) {
+                        if (index >= 0)
+                            backend.filenameTemplate = model[index]
+                    }
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
                 }
             }
@@ -1191,11 +1202,11 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: qsTr("Preview: %1").arg(
                     backend.filenameTemplate
-                        .replace("{index}", "01")
-                        .replace("{disc}", "01")
-                        .replace("{artist}", "Artist")
-                        .replace("{title}", "Song")
-                        .replace("{album}", "Album")
+                        .replace(/\{index\}/g, "01")
+                        .replace(/\{disc\}/g, "01")
+                        .replace(/\{artist\}/g, "Artist")
+                        .replace(/\{title\}/g, "Song")
+                        .replace(/\{album\}/g, "Album")
                     + "." + backend.format
                 )
                 color: win.subtleText
@@ -1286,6 +1297,16 @@ ApplicationWindow {
                 text: qsTr("Save .lrc lyrics")
                 checked: backend.saveLyrics
                 onToggled: if (backend.saveLyrics !== checked) backend.saveLyrics = checked
+            }
+
+            Switch {
+                id: embedLyricsSwitch
+                objectName: "embedLyricsSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Embed lyrics in audio tags")
+                checked: backend.embedLyrics
+                onToggled: if (backend.embedLyrics !== checked) backend.embedLyrics = checked
             }
 
             Switch {

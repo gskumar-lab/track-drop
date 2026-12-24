@@ -1022,7 +1022,7 @@ def _lyrics_match_ok(track, data):
     return True
 
 
-def fetch_and_save_lyrics(track, audio_path):
+def fetch_and_save_lyrics(track, audio_path, write_lrc=True):
     title = (track.get("title") or "").strip()
     artist = (track.get("artist") or "").split(",")[0].strip()
     if not title or not artist:
@@ -1042,9 +1042,10 @@ def fetch_and_save_lyrics(track, audio_path):
         lyrics = (data.get("syncedLyrics") or data.get("plainLyrics") or "").strip()
         if not lyrics:
             return ""
-        lrc_path = os.path.splitext(audio_path)[0] + ".lrc"
-        with open(lrc_path, "w", encoding="utf-8") as f:
-            f.write(lyrics + "\n")
+        if write_lrc:
+            lrc_path = os.path.splitext(audio_path)[0] + ".lrc"
+            with open(lrc_path, "w", encoding="utf-8") as f:
+                f.write(lyrics + "\n")
         return (data.get("plainLyrics") or lyrics).strip()
     except Exception:
         return ""
@@ -1109,7 +1110,7 @@ def trim_silence_ffmpeg(audio_path, audio_format, quality="0"):
 
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
-                   limit_rate="", sponsorblock=False, trim_silence=False):
+                   limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
@@ -1187,11 +1188,15 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             return "error", "", "Download finished but no audio file was written"
     if trim_silence:
         trim_silence_ffmpeg(final, audio_format, quality)
-    lyrics_text = fetch_and_save_lyrics(track, final) if save_lyrics else ""
+    lyrics_text = (
+        fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
+        if (save_lyrics or embed_lyrics)
+        else ""
+    )
     embed_metadata_ffmpeg(
         final, track, audio_format,
         cover_path=cover_path if use_spotify_cover else None,
-        lyrics_text=lyrics_text,
+        lyrics_text=lyrics_text if embed_lyrics else "",
     )
     return "done", final, ""
 
@@ -1263,7 +1268,7 @@ def match_track(track):
 
 def download_matched_track(track, matches, out_dir, audio_format, embed_art, force,
                            cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
-                           limit_rate="", sponsorblock=False, trim_silence=False):
+                           limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
     index = track["index"]
     match = matches[0]
     error, status, filename = "", "error", ""
@@ -1275,7 +1280,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
                 track, attempt, out_dir, audio_format, embed_art, force,
                 cover_path=cover_path, quality=quality, template=template,
                 save_lyrics=save_lyrics, limit_rate=limit_rate, sponsorblock=sponsorblock,
-                trim_silence=trim_silence,
+                trim_silence=trim_silence, embed_lyrics=embed_lyrics,
             )
         except Exception as exc:
             status, filename, error = "error", "", str(exc)
@@ -1313,7 +1318,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate="",
-                 sponsorblock=False, save_cover=False, trim_silence=False):
+                 sponsorblock=False, save_cover=False, trim_silence=False, embed_lyrics=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -1391,7 +1396,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                 download_futures.append(download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
                     force, cover_path, quality, template, save_lyrics, limit_rate, sponsorblock,
-                    trim_silence,
+                    trim_silence, embed_lyrics,
                 ))
 
             for future in concurrent.futures.as_completed(download_futures):
@@ -1468,6 +1473,9 @@ def selftest():
     assert _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Chaleya", "artistName": "Arijit Singh"})
     assert not _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Other Song", "artistName": "Someone Else"})
     assert track_output_path({"index": 2, "disc": 3, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{disc}-{index} - {title}")[0] == "03-02 - Song"
+    assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{index} - {artist} - {title}")[0] == "01 - Art - Song"
+    assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{artist} - {title}")[0] == "Art - Song"
+    assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{title}")[0] == "Song"
     os.environ["TRACKDROP_COOKIES"] = "firefox"
     assert _ytdlp_extra_args() == ["--cookies-from-browser", "firefox"]
     os.environ["TRACKDROP_COOKIES"] = "/tmp/cookies.txt"
@@ -1534,6 +1542,7 @@ def main():
     download.add_argument("--force", action="store_true")
     download.add_argument("--m3u8", action="store_true")
     download.add_argument("--lyrics", action="store_true")
+    download.add_argument("--embed-lyrics", action="store_true")
     download.add_argument("--sponsorblock", action="store_true")
     download.add_argument("--save-cover", action="store_true")
     download.add_argument("--trim-silence", action="store_true")
@@ -1567,7 +1576,7 @@ def main():
                          quality=args.quality, template=args.template, m3u8=args.m3u8,
                          save_lyrics=args.lyrics, limit_rate=args.limit_rate,
                          sponsorblock=args.sponsorblock, save_cover=args.save_cover,
-                         trim_silence=args.trim_silence)
+                         trim_silence=args.trim_silence, embed_lyrics=args.embed_lyrics)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

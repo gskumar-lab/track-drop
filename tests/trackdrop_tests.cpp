@@ -383,6 +383,7 @@ private slots:
         backend.setUseSpotifyCover(false);
         backend.setForceOverwrite(true);
         backend.setSaveLyrics(true);
+        backend.setEmbedLyrics(true);
         backend.setSponsorBlock(true);
         backend.setSaveCoverFile(true);
         backend.setTrimSilence(true);
@@ -415,6 +416,7 @@ private slots:
         QVERIFY(args.contains("--quality 320K"));
         QVERIFY(args.contains("--save-cover"));
         QVERIFY(args.contains("--trim-silence"));
+        QVERIFY(args.contains("--embed-lyrics"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));
         QVERIFY(args.contains("--no-art"));

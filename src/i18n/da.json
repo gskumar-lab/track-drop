@@ -31,6 +31,7 @@
   "Downloading": "Henter",
   "Downloading… %1 of %2 finished": "Henter… %1 af %2 færdige",
   "Embed cover art": "Integrer coverbillede",
+  "Embed lyrics in audio tags": "Integrer sangtekster i lydtags",
   "Error: %1": "Fejl: %1",
   "Export .m3u8 playlist": "Eksporter .m3u8-spilleliste",
   "Failed": "Mislykkedes",
