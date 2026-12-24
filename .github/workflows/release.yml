@@ -28,7 +28,7 @@ jobs:
       - name: Build .deb
         run: |
           ver="${GITHUB_REF_NAME#v}"
-          ver="${ver:-0.4.0}"
+          ver="${ver:-0.5.0}"
           ./packaging/debian/build-deb.sh "$ver" dist
       - uses: actions/upload-artifact@v4
         with:
@@ -52,9 +52,9 @@ jobs:
       - name: Build .rpm
         run: |
           ver="${GITHUB_REF_NAME#v}"
-          ver="${ver:-0.4.0}"
+          ver="${ver:-0.5.0}"
           mkdir -p ~/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} dist
-          git archive --format=tar.gz --prefix="track-drop-${ver}/" HEAD > ~/rpmbuild/SOURCES/v${ver}.tar.gz
+          git -c safe.directory='*' archive --format=tar.gz --prefix="track-drop-${ver}/" HEAD > ~/rpmbuild/SOURCES/v${ver}.tar.gz
           sed "s/^Version:.*/Version:        ${ver}/" packaging/rpm/trackdrop.spec > ~/rpmbuild/SPECS/trackdrop.spec
           rpmbuild -bb ~/rpmbuild/SPECS/trackdrop.spec
           cp ~/rpmbuild/RPMS/*/*.rpm dist/
@@ -77,7 +77,7 @@ jobs:
       - name: Build tarball
         run: |
           ver="${GITHUB_REF_NAME#v}"
-          ver="${ver:-0.4.0}"
+          ver="${ver:-0.5.0}"
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build -j"$(nproc)"
           DESTDIR="$PWD/stage" cmake --install build
