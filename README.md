@@ -68,13 +68,15 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Parallel matching** & **Parallel downloading**: How many tracks are matched and downloaded concurrently.
 - **Embed cover art** & **Use Spotify cover art**: Embeds Spotify's square cover art (`m4a`, `mp3`, and `opus`), or falls back to the YouTube thumbnail when off.
 - **Overwrite existing files**: Re-download and replace files that already exist.
-- **Filename format**: `{index} - {artist} - {title}`, `{artist} - {title}`, or `{title}`.
+- **Filename format**: `{index} - {artist} - {title}`, `{disc}-{index} - {artist} - {title}`, `{artist} - {title}`, or `{title}`, with a live filename preview.
 - **Download speed limit**: Cap download bandwidth (`Unlimited`, `500 KB/s`, `1 MB/s`, `2 MB/s`, or `5 MB/s`).
-- **Trim non-music intros/outros (SponsorBlock)**: Uses `yt-dlp --sponsorblock-remove music_offtopic` to trim spoken intros/outros from music videos.
+- **YouTube cookies** & **Proxy URL**: Use browser cookies (`firefox`, `chrome`, `chromium`, `brave`, `edge`) or an HTTP/SOCKS5 proxy when needed.
+- **Trim non-music intros/outros (SponsorBlock)** & **Trim leading/trailing silence**: Strip spoken intros/outros or dead air.
+- **Save `cover.jpg` in album/playlist folder** & **Open output folder when done**: Extra library-folder convenience toggles.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
-- **Save `.lrc` lyrics**: Fetch synced/plain `.lrc` lyrics via LRCLIB alongside each track.
-- **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API.
-- **Dependencies**: Live status of `python3`, `yt-dlp`, and `ffmpeg`, with **Recheck** and **Install missing** buttons.
+- **Save `.lrc` lyrics**: Fetch verified `.lrc` lyrics via LRCLIB and embed them into audio metadata tags.
+- **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
+- **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
 
 All preferences are saved automatically between launches.
 
@@ -105,7 +107,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--sponsorblock]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL]
 trackdrop --help
 trackdrop --version
 ```
