@@ -29,3 +29,7 @@ Planned medium and large features for future releases:
 - **Prevent sleep during downloads**: Use `systemd-inhibit` / D-Bus inhibit so long playlist downloads aren't interrupted by system suspend.
 - **Verified LRCLIB lyrics matching**: Verify returned LRCLIB title/artist before saving or embedding lyrics.
 - **Live filename preview in Settings**: Show an example filename (e.g. `01 - Artist - Song.m4a`) below the **Filename format** selector.
+- **YouTube cookies support**: Optional `--cookies` / `--cookies-from-browser` setting for age-restricted tracks or YouTube bot-check errors.
+- **JS runtime dependency check**: Check for `deno` / `node` / `bun` in Settings alongside `python3`, `yt-dlp`, and `ffmpeg` for reliable `yt-dlp` extraction.
+- **Diagnostic log & Copy debug info**: Write a rotating session log with a **Copy diagnostics** button in Settings/Help.
+- **Automatic rate-limit backoff**: Detect HTTP `429` / rate-limit errors and retry with exponential backoff.
