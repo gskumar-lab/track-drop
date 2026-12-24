@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Build a .deb package for Ubuntu, Debian, and Linux Mint.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-version="${1:-0.4.0}"
+version="${1:-0.5.0}"
 arch="$(dpkg --print-architecture)"
 out_dir="${2:-$root/dist}"
 stage="$root/build-deb/trackdrop_${version}_${arch}"

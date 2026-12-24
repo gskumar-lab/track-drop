@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Build a portable AppImage using linuxdeploy + linuxdeploy-plugin-qt (or appimagetool).
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-version="${1:-0.4.0}"
+version="${1:-0.5.0}"
 out_dir="${2:-$root/dist}"
 appdir="$root/build-appimage/TrackDrop.AppDir"
 

@@ -47,12 +47,12 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
 3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
-4. Optionally uncheck tracks you don't want, click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube candidates (**Find matches**) or paste a custom URL.
+4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube candidates (**Find matches**) or paste a custom URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
-6. Click **Download** (`Ctrl+S`).
+6. Click **Match only** to preview YouTube Music matches (`✓` good / `⚠` low confidence) without downloading, or click **Download** (`Ctrl+S`).
    - Playlists and albums are saved inside their own subfolder.
-   - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); if any fail, click **Retry failed**.
+   - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); failed tracks are automatically retried once at the end of the batch, and you can also click **Retry failed**.
 
 ## Which format should I pick?
 
@@ -74,7 +74,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Trim non-music intros/outros (SponsorBlock)** & **Trim leading/trailing silence**: Strip spoken intros/outros or dead air.
 - **Save `cover.jpg` in album/playlist folder** & **Open output folder when done**: Extra library-folder convenience toggles.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
-- **Save `.lrc` lyrics**: Fetch verified `.lrc` lyrics via LRCLIB and embed them into audio metadata tags.
+- **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
 - **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
 
@@ -107,7 +107,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```

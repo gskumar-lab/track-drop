@@ -1,5 +1,5 @@
 Name:           trackdrop
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Save songs, albums, and playlists as tagged audio
 License:        MIT
