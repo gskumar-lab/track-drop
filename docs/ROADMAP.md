@@ -17,6 +17,9 @@ Planned medium and large features for future releases:
 - **ISRC search first (inspired by spotDL)**: When Spotify Web API provides a track's ISRC, search YouTube Music by ISRC first to hit the exact studio Art Track before falling back to `Artist - Title`.
 - **Album mismatch penalty & main-artist weighting (inspired by spotDL)**: Downrank verified YouTube Music songs whose album differs sharply from Spotify's album (to avoid live/remix albums), weight the primary artist higher than featured artists, and support order-independent word matching (`Artist - Title` vs `Title - Artist`).
 - **JioSaavn support (links + audio matching/fallback)**: Support `jiosaavn.com` song/album/playlist links directly, and use JioSaavn (320 kbps studio AAC) as a fallback or optional preferred audio source (*"Prefer JioSaavn when available"*) for Spotify and Apple Music playlists, especially Indian/film music.
+- **SoundCloud fallback search (`scsearch:`)**: Fall back to SoundCloud search via `yt-dlp` when YouTube Music misses indie tracks, remixes, or mashups.
+- **Gaana support**: Secondary Indian/film music source alongside JioSaavn for links and fallback matching.
+- **Optional Deezer (ARL) lossless source**: Optional user-supplied Deezer ARL token in Settings for ISRC-matched 320 kbps MP3 / 16-bit FLAC downloads.
 - **Piped / Invidious fallback (inspired by Spotube)**: Fall back to a Piped/Invidious instance for search and audio streams when YouTube triggers bot-checks or rate limits (`429`).
 
 ## 4. Search, History & Convenience
