@@ -431,6 +431,15 @@ void Backend::setCookiesSource(const QString &source) {
     emit cookiesSourceChanged();
 }
 
+void Backend::setProxyUrl(const QString &url) {
+    const QString cleaned = url.trimmed();
+    if (m_proxyUrl == cleaned)
+        return;
+    m_proxyUrl = cleaned;
+    saveSettings();
+    emit proxyUrlChanged();
+}
+
 void Backend::setExportPlaylist(bool enabled) {
     if (m_exportPlaylist == enabled)
         return;
@@ -571,6 +580,7 @@ void Backend::loadSettings() {
         || rate == QStringLiteral("1M") || rate == QStringLiteral("500K"))
         m_rateLimit = rate;
     m_cookiesSource = settings.value(QStringLiteral("cookiesSource"), m_cookiesSource).toString().trimmed();
+    m_proxyUrl = settings.value(QStringLiteral("proxyUrl"), m_proxyUrl).toString().trimmed();
     m_matchJobs = std::clamp(settings.value(QStringLiteral("matchJobs"), m_matchJobs).toInt(), 1, 16);
     m_downloadJobs = std::clamp(settings.value(QStringLiteral("downloadJobs"), m_downloadJobs).toInt(), 1, 16);
     m_embedArt = settings.value(QStringLiteral("embedArt"), m_embedArt).toBool();
@@ -597,6 +607,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
     settings.setValue(QStringLiteral("rateLimit"), m_rateLimit);
     settings.setValue(QStringLiteral("cookiesSource"), m_cookiesSource);
+    settings.setValue(QStringLiteral("proxyUrl"), m_proxyUrl);
     settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
     settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
     settings.setValue(QStringLiteral("embedArt"), m_embedArt);
@@ -707,6 +718,8 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     }
     if (!m_cookiesSource.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
+    if (!m_proxyUrl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
     m_process.setProcessEnvironment(env);
 
     m_mode = mode;
@@ -1029,6 +1042,8 @@ void Backend::fetchCandidates(int trackIndex) {
         env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
     if (!m_cookiesSource.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
+    if (!m_proxyUrl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
     m_candidateProcess.setProcessEnvironment(env);
     m_candidateProcess.start(m_python, {
         script,

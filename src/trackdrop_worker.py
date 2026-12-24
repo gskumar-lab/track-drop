@@ -128,6 +128,10 @@ def emit(obj):
 
 
 def urlopen_with_fallback(request, timeout=10):
+    proxy = os.environ.get("TRACKDROP_PROXY", "").strip()
+    if proxy:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        return opener.open(request, timeout=timeout)
     # Default to IPv4 first to avoid multi-second IPv6 blackhole stalls;
     # fall back to system default (IPv6/dual-stack) if IPv4 fails.
     orig_getaddrinfo = socket.getaddrinfo
@@ -429,6 +433,9 @@ def _ytdlp_extra_args():
             extra += ["--cookies", cookies]
         else:
             extra += ["--cookies-from-browser", cookies]
+    proxy = os.environ.get("TRACKDROP_PROXY", "").strip()
+    if proxy:
+        extra += ["--proxy", proxy]
     return extra
 
 
@@ -1465,7 +1472,10 @@ def selftest():
     assert _ytdlp_extra_args() == ["--cookies-from-browser", "firefox"]
     os.environ["TRACKDROP_COOKIES"] = "/tmp/cookies.txt"
     assert _ytdlp_extra_args() == ["--cookies", "/tmp/cookies.txt"]
+    os.environ["TRACKDROP_PROXY"] = "socks5://127.0.0.1:1080"
+    assert _ytdlp_extra_args() == ["--cookies", "/tmp/cookies.txt", "--proxy", "socks5://127.0.0.1:1080"]
     os.environ.pop("TRACKDROP_COOKIES", None)
+    os.environ.pop("TRACKDROP_PROXY", None)
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
@@ -1528,6 +1538,7 @@ def main():
     download.add_argument("--save-cover", action="store_true")
     download.add_argument("--trim-silence", action="store_true")
     download.add_argument("--cookies", default="")
+    download.add_argument("--proxy", default="")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -1548,6 +1559,8 @@ def main():
         elif args.command == "download":
             if getattr(args, "cookies", ""):
                 os.environ["TRACKDROP_COOKIES"] = args.cookies
+            if getattr(args, "proxy", ""):
+                os.environ["TRACKDROP_PROXY"] = args.proxy
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,

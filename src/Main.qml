@@ -181,6 +181,10 @@ ApplicationWindow {
             if (idx >= 0 && cookiesBox.currentIndex !== idx)
                 cookiesBox.currentIndex = idx
         }
+        function onProxyUrlChanged() {
+            if (proxyField.text !== backend.proxyUrl)
+                proxyField.text = backend.proxyUrl
+        }
         function onExportPlaylistChanged() {
             if (m3u8Switch.checked !== backend.exportPlaylist)
                 m3u8Switch.checked = backend.exportPlaylist
@@ -1244,6 +1248,23 @@ ApplicationWindow {
                             backend.cookiesSource = values[index]
                     }
                     onCurrentIndexChanged: if (currentIndex >= 0 && backend.cookiesSource !== values[currentIndex]) backend.cookiesSource = values[currentIndex]
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.preferredWidth: 150
+                    text: qsTr("Proxy URL")
+                }
+                TextField {
+                    id: proxyField
+                    Layout.fillWidth: true
+                    enabled: !backend.busy
+                    placeholderText: qsTr("Optional (e.g. socks5://127.0.0.1:1080)")
+                    text: backend.proxyUrl
+                    onTextChanged: if (backend.proxyUrl !== text) backend.proxyUrl = text
+                    selectByMouse: true
                 }
             }
 
