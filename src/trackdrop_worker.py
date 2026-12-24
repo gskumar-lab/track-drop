@@ -68,12 +68,13 @@ BAD_WORDS = (
     "acoustic", "reprise", "lofi", "lo fi", "reaction", "tutorial", "instrumental",
     "official video", "music video", "visualizer", "slowed", "sped up", "nightcore",
     "8d audio", "8d", "3d audio", "3d", "spatial audio", "bass boosted", "megamix",
-    "mashup", "remix", "full video", "video song", "jukebox", "promo", "teaser",
-    "trailer",
+    "mashup", "remix", "extended", "club mix", "radio edit", "dj mix",
+    "full video", "video song", "jukebox", "promo", "teaser", "trailer",
 )
 ALLOWED_BAD_WORDS = (
     "live", "remix", "cover", "karaoke", "instrumental", "acoustic", "unplugged",
-    "reprise", "lofi", "lo fi", "slowed", "sped up", "nightcore", "mashup", "8d", "3d",
+    "reprise", "lofi", "lo fi", "slowed", "sped up", "nightcore", "mashup",
+    "extended", "club mix", "radio edit", "dj mix", "8d", "3d",
 )
 BAD_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in BAD_WORDS)
 ALLOWED_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in ALLOWED_BAD_WORDS)
@@ -817,6 +818,22 @@ def _fuzzy_ratio(a, b):
     return difflib.SequenceMatcher(None, a, b).ratio()
 
 
+def _token_sort_ratio(a, b):
+    if not a or not b:
+        return 0.0
+    sa = " ".join(sorted(a.split()))
+    sb = " ".join(sorted(b.split()))
+    return max(_fuzzy_ratio(a, b), _fuzzy_ratio(sa, sb))
+
+
+def _duration_limit(target):
+    if target <= 0:
+        return 10.0
+    if target < 65:
+        return max(5.0, target * 0.15)
+    return max(10.0, target * 0.04)
+
+
 def _has_disallowed_variant(title, cand_title):
     return any(pat.search(cand_title) for pat in BAD_WORD_PATTERNS) and not any(
         pat.search(title) for pat in ALLOWED_WORD_PATTERNS
@@ -866,7 +883,7 @@ def score_candidate(track, candidate):
     overlap = len(t_tokens & c_tokens) / max(1, len(t_tokens))
 
     # Hard-filter candidates with zero title overlap and low fuzzy similarity.
-    if t_tokens and overlap == 0 and _fuzzy_ratio(title, cand_title) < 0.45:
+    if t_tokens and overlap == 0 and _token_sort_ratio(title, cand_title) < 0.45:
         return -999.0, diff
 
     bad = _has_disallowed_variant(title, cand_title)
@@ -920,15 +937,16 @@ def score_candidate(track, candidate):
         score -= 70
 
     if target > 0:
+        dur_limit = _duration_limit(target)
         if diff <= 2:
             score += 25
         elif diff <= 5:
             score += 12
         quad_pen = ((diff * diff) / max(30.0, target)) * 45.0
         score -= min(95.0, diff * 3.5 + quad_pen)
-        if diff > 10:
+        if diff > dur_limit:
             score -= 35
-        if diff > 20:
+        if diff > dur_limit * 2:
             score -= 30
     return score, diff
 
@@ -1258,6 +1276,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
 def ranked_matches(track, candidates):
     title = clean_text(track.get("title") or "")
     artists = [a for a in (clean_text(p) for p in (track.get("artist") or "").split(",")) if a]
+    dur_limit = _duration_limit((track.get("duration_ms") or 0) / 1000.0)
     scored = []
     for candidate in candidates:
         score, diff = score_candidate(track, candidate)
@@ -1277,7 +1296,7 @@ def ranked_matches(track, candidates):
             "url": cand_url,
             "score": round(score, 1),
             "diff": round(diff, 1),
-            "confidence": "low" if (bad or artist_miss or diff > 10 or score < 55) else "good",
+            "confidence": "low" if (bad or artist_miss or diff > dur_limit or score < 55) else "good",
         }))
     scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
@@ -1544,6 +1563,12 @@ def selftest():
     wrong_artist_cand = {"title": "Maahi Mere", "channel": "Release - Topic", "duration": 196, "from_ytm": True}
     assert ranked_matches({"title": "Mere Sohneya", "artist": "Sachet Tandon", "duration_ms": 193000}, [wrong_artist_cand])[0]["confidence"] == "low"
     assert hasattr(w := sys.modules[__name__], "find_second_opinion_candidates")
+    assert _duration_limit(40) == 6.0
+    assert _duration_limit(200) == 10.0
+    assert _duration_limit(600) == 24.0
+    assert _token_sort_ratio("artist song", "song artist") == 1.0
+    ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
+    assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
