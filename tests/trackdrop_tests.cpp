@@ -401,6 +401,9 @@ private slots:
         QCOMPARE(backend.progress(), 100);
         QCOMPARE(backend.tracks().first().toMap().value("status").toString(), QString("done"));
         QCOMPARE(backend.tracks().first().toMap().value("matchTitle").toString(), QString("First Song"));
+        backend.selectFailedTracks();
+        QVERIFY(!backend.tracks().first().toMap().value("selected").toBool());
+        backend.selectAllTracks(true);
         QFile argsFile(dir.path() + "/args.txt");
         QVERIFY2(argsFile.open(QIODevice::ReadOnly), qPrintable(argsFile.errorString() + " in " + dir.path()));
         const QString args = QString::fromUtf8(argsFile.readAll());

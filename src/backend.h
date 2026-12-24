@@ -140,6 +140,8 @@ public:
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
+    Q_INVOKABLE void selectRemainingTracks();
+    Q_INVOKABLE void selectFailedTracks();
     Q_INVOKABLE void setTrackCustomUrl(int index, const QString &url);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void clear();

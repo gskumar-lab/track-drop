@@ -753,6 +753,27 @@ void Backend::selectAllTracks(bool selected) {
     emit tracksChanged();
 }
 
+void Backend::selectRemainingTracks() {
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        const QString status = track.value(QStringLiteral("status")).toString();
+        track.insert(QStringLiteral("selected"),
+                     status != QStringLiteral("done") && status != QStringLiteral("skipped"));
+        m_tracks[i] = track;
+    }
+    emit tracksChanged();
+}
+
+void Backend::selectFailedTracks() {
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        track.insert(QStringLiteral("selected"),
+                     track.value(QStringLiteral("status")).toString() == QStringLiteral("error"));
+        m_tracks[i] = track;
+    }
+    emit tracksChanged();
+}
+
 void Backend::setTrackCustomUrl(int index, const QString &url) {
     const QString cleaned = url.trimmed();
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {

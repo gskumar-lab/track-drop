@@ -21,6 +21,7 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property real zoomFactor: backend.zoomFactor
     readonly property color subtleText: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.72)
+    property bool hideFinished: false
 
     function zoomIn() {
         backend.zoomFactor = Math.min(1.75, Math.round((backend.zoomFactor + 0.1) * 10) / 10)
@@ -396,6 +397,28 @@ ApplicationWindow {
                                 font.pixelSize: 15
                                 elide: Text.ElideRight
                             }
+                            ActionButton {
+                                visible: !backend.busy && backend.tracks.length > 1
+                                         && (backend.downloadedCount > 0 || backend.skippedCount > 0 || backend.failedCount > 0)
+                                implicitWidth: 74
+                                implicitHeight: 26
+                                text: qsTr("Remaining")
+                                onClicked: backend.selectRemainingTracks()
+                            }
+                            ActionButton {
+                                visible: !backend.busy && backend.failedCount > 0
+                                implicitWidth: 56
+                                implicitHeight: 26
+                                text: qsTr("Failed")
+                                onClicked: backend.selectFailedTracks()
+                            }
+                            ActionButton {
+                                visible: backend.tracks.length > 1 && (backend.downloadedCount > 0 || backend.skippedCount > 0)
+                                implicitWidth: 78
+                                implicitHeight: 26
+                                text: win.hideFinished ? qsTr("Show all") : qsTr("Hide saved")
+                                onClicked: win.hideFinished = !win.hideFinished
+                            }
                             Rectangle {
                                 objectName: "linkTypeBadge"
                                 visible: backend.linkType !== ""
@@ -432,8 +455,10 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
+                                readonly property bool hiddenRow: win.hideFinished && (modelData.status === "done" || modelData.status === "skipped")
+                                visible: !hiddenRow
                                 width: ListView.view.width
-                                height: 56
+                                height: hiddenRow ? 0 : 56
                                 radius: Math.min(4, theme.radius)
                                 color: index % 2 === 1 ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03) : "transparent"
 
