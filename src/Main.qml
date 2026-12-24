@@ -1148,6 +1148,22 @@ ApplicationWindow {
                 }
             }
 
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Preview: %1").arg(
+                    backend.filenameTemplate
+                        .replace("{index}", "01")
+                        .replace("{disc}", "01")
+                        .replace("{artist}", "Artist")
+                        .replace("{title}", "Song")
+                        .replace("{album}", "Album")
+                    + "." + backend.format
+                )
+                color: win.subtleText
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Label {
