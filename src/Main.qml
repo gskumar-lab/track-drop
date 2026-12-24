@@ -865,6 +865,16 @@ ApplicationWindow {
                                     onClicked: backend.retryFailed()
                                 }
 
+                                ActionButton {
+                                    id: matchOnlyButton
+                                    objectName: "matchOnlyButton"
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: qsTr("Match only")
+                                    enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                                    onClicked: backend.matchOnly()
+                                }
+
                                 Button {
                                     id: downloadButton
                                     objectName: "downloadButton"

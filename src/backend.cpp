@@ -853,6 +853,7 @@ void Backend::downloadAll() {
     QDir().mkpath(m_outputDir);
     m_downloaded = m_failed = m_skipped = 0;
     m_jobTotal = static_cast<int>(selectedTracks.size());
+    m_matchOnlyJob = false;
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
     QStringList args{QStringLiteral("download"),
@@ -886,6 +887,46 @@ void Backend::downloadAll() {
     startWorker(Mode::Download, args);
 }
 
+void Backend::matchOnly() {
+    if (m_busy || m_tracks.isEmpty() || !m_ready)
+        return;
+    QVariantList selectedTracks;
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        const bool isSelected = track.value(QStringLiteral("selected"), true).toBool();
+        track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+        track.insert(QStringLiteral("matchTitle"), QString());
+        track.insert(QStringLiteral("matchChannel"), QString());
+        track.insert(QStringLiteral("confidence"), QString());
+        track.insert(QStringLiteral("file"), QString());
+        track.insert(QStringLiteral("error"), QString());
+        track.insert(QStringLiteral("progress"), 0);
+        m_tracks[i] = track;
+        if (isSelected)
+            selectedTracks.append(track);
+    }
+    emit tracksChanged();
+    if (selectedTracks.isEmpty())
+        return;
+
+    const QString tracksFile = writeTracksFile(selectedTracks);
+    if (tracksFile.isEmpty()) {
+        setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
+        return;
+    }
+    m_downloaded = m_failed = m_skipped = 0;
+    m_jobTotal = static_cast<int>(selectedTracks.size());
+    m_matchOnlyJob = true;
+    emit countsChanged();
+    setStatus(QStringLiteral("downloading"));
+    const QStringList args{QStringLiteral("download"),
+                           QStringLiteral("--tracks"), tracksFile,
+                           QStringLiteral("--out"), m_outputDir,
+                           QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
+                           QStringLiteral("--match-only")};
+    startWorker(Mode::Download, args);
+}
+
 void Backend::retryFailed() {
     if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
         return;
@@ -911,6 +952,7 @@ void Backend::retryFailed() {
     }
     m_downloaded = m_failed = m_skipped = 0;
     m_jobTotal = static_cast<int>(failedTracks.size());
+    m_matchOnlyJob = false;
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
     QStringList args{QStringLiteral("download"),
@@ -1213,11 +1255,12 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
         updateTrack(object);
         if (type == QStringLiteral("track")) {
             const QString status = object.value(QStringLiteral("status")).toString();
-            if (status == QStringLiteral("done")) ++m_downloaded;
+            if (status == QStringLiteral("done") || (m_matchOnlyJob && status == QStringLiteral("matched")))
+                ++m_downloaded;
             else if (status == QStringLiteral("skipped")) ++m_skipped;
             else if (status == QStringLiteral("error")) ++m_failed;
             if (status == QStringLiteral("done") || status == QStringLiteral("skipped")
-                || status == QStringLiteral("error")) {
+                || status == QStringLiteral("error") || (m_matchOnlyJob && status == QStringLiteral("matched"))) {
                 emit countsChanged();
                 const int total = std::max(1, m_jobTotal > 0 ? m_jobTotal : static_cast<int>(m_tracks.size()));
                 m_progress = std::min(100, static_cast<int>(
@@ -1236,7 +1279,7 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
         emit progressChanged();
         setStatus(m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done"));
         notifyFinished();
-        if (m_openWhenDone && (m_downloaded > 0 || m_skipped > 0)
+        if (!m_matchOnlyJob && m_openWhenDone && (m_downloaded > 0 || m_skipped > 0)
             && QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
             openOutputFolder();
         }

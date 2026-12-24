@@ -1410,7 +1410,8 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
 def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, force=False,
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate="",
-                 sponsorblock=False, save_cover=False, trim_silence=False, embed_lyrics=False):
+                 sponsorblock=False, save_cover=False, trim_silence=False, embed_lyrics=False,
+                 match_only=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -1441,7 +1442,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
     with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
         cover_path = (
             fetch_cover_art(cover_url, cover_dir)
-            if cover_url and ((embed_art and use_spotify_cover) or save_cover)
+            if (not match_only) and cover_url and ((embed_art and use_spotify_cover) or save_cover)
             else None
         )
         if save_cover and cover_path and entity_type != "track":
@@ -1459,21 +1460,22 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
         ):
             for track in tracks:
                 index = track["index"]
-                _, existing = track_output_path(track, out_dir, audio_format, template)
-                if not os.path.exists(existing) and not force:
-                    indexed = find_indexed_file(out_dir, track, uri_index)
-                    if indexed:
-                        existing = indexed
-                if os.path.exists(existing) and not force:
-                    counts["skipped"] += 1
-                    files_by_index[index] = existing
-                    uri = (track.get("uri") or "").strip()
-                    rel = os.path.basename(existing)
-                    if uri and uri_index.get(uri) != rel:
-                        uri_index[uri] = rel
-                        index_dirty = True
-                    emit({"type": "track", "index": index, "status": "skipped", "file": existing, "error": ""})
-                    continue
+                if not match_only:
+                    _, existing = track_output_path(track, out_dir, audio_format, template)
+                    if not os.path.exists(existing) and not force:
+                        indexed = find_indexed_file(out_dir, track, uri_index)
+                        if indexed:
+                            existing = indexed
+                    if os.path.exists(existing) and not force:
+                        counts["skipped"] += 1
+                        files_by_index[index] = existing
+                        uri = (track.get("uri") or "").strip()
+                        rel = os.path.basename(existing)
+                        if uri and uri_index.get(uri) != rel:
+                            uri_index[uri] = rel
+                            index_dirty = True
+                        emit({"type": "track", "index": index, "status": "skipped", "file": existing, "error": ""})
+                        continue
                 match_futures.append(match_pool.submit(match_track, track))
 
             for future in concurrent.futures.as_completed(match_futures):
@@ -1484,6 +1486,9 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                     counts["error"] += 1
                     continue
                 emit({"type": "track", "index": index, "status": "matched", "match": matches[0]})
+                if match_only:
+                    counts["done"] += 1
+                    continue
                 emit({"type": "track", "index": index, "status": "downloading"})
                 fut = download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
@@ -1684,6 +1689,7 @@ def main():
     download.add_argument("--trim-silence", action="store_true")
     download.add_argument("--cookies", default="")
     download.add_argument("--proxy", default="")
+    download.add_argument("--match-only", action="store_true")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -1712,7 +1718,8 @@ def main():
                          quality=args.quality, template=args.template, m3u8=args.m3u8,
                          save_lyrics=args.lyrics, limit_rate=args.limit_rate,
                          sponsorblock=args.sponsorblock, save_cover=args.save_cover,
-                         trim_silence=args.trim_silence, embed_lyrics=args.embed_lyrics)
+                         trim_silence=args.trim_silence, embed_lyrics=args.embed_lyrics,
+                         match_only=args.match_only)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

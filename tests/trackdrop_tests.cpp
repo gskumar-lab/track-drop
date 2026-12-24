@@ -417,6 +417,12 @@ private slots:
         QVERIFY(args.contains("--save-cover"));
         QVERIFY(args.contains("--trim-silence"));
         QVERIFY(args.contains("--embed-lyrics"));
+
+        backend.matchOnly();
+        QTRY_VERIFY(!backend.busy());
+        QFile argsFile2(dir.path() + "/args.txt");
+        QVERIFY(argsFile2.open(QIODevice::ReadOnly));
+        QVERIFY(QString::fromUtf8(argsFile2.readAll()).contains("--match-only"));
         QVERIFY(args.contains("--match-jobs 6"));
         QVERIFY(args.contains("--jobs 2"));
         QVERIFY(args.contains("--no-art"));

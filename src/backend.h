@@ -142,6 +142,7 @@ public:
 
     Q_INVOKABLE void fetchPlaylist();
     Q_INVOKABLE void downloadAll();
+    Q_INVOKABLE void matchOnly();
     Q_INVOKABLE void togglePreview(const QString &uri, const QString &previewUrl);
     Q_INVOKABLE void stopPreview();
     Q_INVOKABLE void fetchCandidates(int trackIndex);
@@ -258,6 +259,7 @@ private:
     QProcess *m_installProcess = nullptr;
     int m_downloaded = 0, m_failed = 0, m_skipped = 0;
     int m_jobTotal = 0;
+    bool m_matchOnlyJob = false;
 
     QString m_workerScript;
     QString m_ytDlp = "yt-dlp";
