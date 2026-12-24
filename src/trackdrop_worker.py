@@ -730,10 +730,22 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
             pass
 
 
+def _search_title(title):
+    cleaned = re.sub(
+        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
+        r"|\s+-\s+from\s+\"?[^\"-]+\"?",
+        " ",
+        title or "",
+        flags=re.IGNORECASE,
+    )
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def find_candidates(track):
     """Search YouTube Music's Songs section first, then unfiltered YTM and plain YouTube."""
     lead = (track.get("artist") or "").split(",")[0].strip()
-    title = (track.get("title") or "").strip()
+    raw_title = (track.get("title") or "").strip()
+    title = _search_title(raw_title) or raw_title
     album = (track.get("album") or "").strip()
     isrc = (track.get("isrc") or "").strip()
     query = f"{lead} - {title}".strip(" -")
@@ -782,7 +794,8 @@ def find_candidates(track):
 def find_second_opinion_candidates(track, seen_urls):
     """Run broader YTM/YouTube queries when initial candidates only yield low confidence."""
     lead = (track.get("artist") or "").split(",")[0].strip()
-    title = (track.get("title") or "").strip()
+    raw_title = (track.get("title") or "").strip()
+    title = _search_title(raw_title) or raw_title
     album = (track.get("album") or "").strip()
     extra = []
     ytm_ids = set()
@@ -1606,6 +1619,7 @@ def selftest():
     assert _duration_limit(200) == 10.0
     assert _duration_limit(600) == 24.0
     assert _token_sort_ratio("artist song", "song artist") == 1.0
+    assert _search_title('Pathikichu (From "Vidamuyarchi")') == "Pathikichu"
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
