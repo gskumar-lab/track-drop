@@ -298,6 +298,7 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
             "date": (album.get("release_date") or "")[:10],
             "duration_ms": int(entity.get("duration_ms") or 0),
             "uri": entity.get("uri", ""),
+            "isrc": ((entity.get("external_ids") or {}).get("isrc") or "").strip(),
             "preview": entity.get("preview_url") or "",
         })
     else:
@@ -320,6 +321,7 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
                     "date": album_date or (tr_album.get("release_date") or "")[:10],
                     "duration_ms": int(track_obj.get("duration_ms") or 0),
                     "uri": track_obj.get("uri", ""),
+                    "isrc": ((track_obj.get("external_ids") or {}).get("isrc") or "").strip(),
                     "preview": track_obj.get("preview_url") or "",
                 })
                 idx += 1
@@ -695,11 +697,15 @@ def find_candidates(track):
     lead = (track.get("artist") or "").split(",")[0].strip()
     title = (track.get("title") or "").strip()
     album = (track.get("album") or "").strip()
+    isrc = (track.get("isrc") or "").strip()
     query = f"{lead} - {title}".strip(" -")
     found = []
     ytm_ids = set()
 
-    _search_ytm(query, found, ytm_ids, songs_only=True)
+    if isrc:
+        _search_ytm(isrc, found, ytm_ids, songs_only=True)
+    if len(found) < 2:
+        _search_ytm(query, found, ytm_ids, songs_only=True)
     if len(found) < 2 and album and clean_text(album) not in clean_text(query):
         album_query = f"{lead} {title} {album}".strip()
         _search_ytm(album_query, found, ytm_ids, songs_only=True)
