@@ -726,6 +726,18 @@ def find_candidates(track):
                             found.append(url)
             except json.JSONDecodeError:
                 pass
+
+    if not found:
+        result = run_ytdlp(["--flat-playlist", "--dump-single-json", "scsearch4:" + query], timeout=60)
+        if result.returncode == 0 and result.stdout.strip():
+            try:
+                entries = json.loads(result.stdout).get("entries") or []
+                for entry in iter_entries(entries):
+                    sc_url = (entry.get("webpage_url") or entry.get("url") or "").strip()
+                    if sc_url.startswith("http") and sc_url not in found:
+                        found.append(sc_url)
+            except json.JSONDecodeError:
+                pass
     return query, found[:4], ytm_ids
 
 
@@ -1088,12 +1100,15 @@ def ranked_matches(track, candidates):
         score, diff = score_candidate(track, candidate)
         if score <= -500:
             continue
+        cand_url = (candidate.get("webpage_url") or "").strip()
+        if not cand_url:
+            cand_url = "https://www.youtube.com/watch?v=" + candidate.get("id", "")
         scored.append((score, {
             "id": candidate.get("id", ""),
             "title": candidate.get("title", ""),
-            "channel": candidate.get("channel", ""),
+            "channel": candidate.get("channel", "") or candidate.get("uploader", ""),
             "duration": candidate.get("duration") or 0,
-            "url": "https://www.youtube.com/watch?v=" + candidate.get("id", ""),
+            "url": cand_url,
             "score": round(score, 1),
             "diff": round(diff, 1),
             "confidence": "low" if diff > 10 or score < 55 else "good",
@@ -1336,6 +1351,9 @@ def selftest():
     fuzzy_good = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Slumdog", "duration": 220}
     fuzzy_bad_alb = {"title": "Jai Ho", "artist": "A.R. Rahman", "album": "Live Tour", "duration": 220}
     assert score_candidate(fuzzy_track, fuzzy_good)[0] > score_candidate(fuzzy_track, fuzzy_bad_alb)[0]
+    sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
+                                        "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
+    assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
