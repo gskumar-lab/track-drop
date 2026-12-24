@@ -59,15 +59,18 @@ APPLE_LD_JSON = re.compile(
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 PERCENT = re.compile(r"\[download\]\s+(\d+(?:\.\d+)?)%")
 BAD_WORDS = (
-    "lyrics", "karaoke", "cover", "live at", "reaction", "tutorial", "instrumental",
-    "official video", "music video", "visualizer", "slowed", "sped up", "nightcore",
-    "8d audio", "unplugged", "full video", "video song", "jukebox", "promo",
-    "teaser", "trailer",
+    "lyrics", "karaoke", "cover", "live", "live at", "concert", "tour", "unplugged",
+    "acoustic", "reaction", "tutorial", "instrumental", "official video", "music video",
+    "visualizer", "slowed", "sped up", "nightcore", "8d audio", "8d", "3d audio", "3d",
+    "spatial audio", "bass boosted", "megamix", "mashup", "remix", "full video",
+    "video song", "jukebox", "promo", "teaser", "trailer",
 )
 ALLOWED_BAD_WORDS = (
     "live", "remix", "cover", "karaoke", "instrumental", "acoustic", "unplugged",
-    "slowed", "sped up", "nightcore",
+    "slowed", "sped up", "nightcore", "mashup", "8d", "3d",
 )
+BAD_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in BAD_WORDS)
+ALLOWED_WORD_PATTERNS = tuple(re.compile(rf"\b{re.escape(w)}\b") for w in ALLOWED_BAD_WORDS)
 
 
 _emit_lock = threading.Lock()
@@ -666,9 +669,11 @@ def iter_entries(entries):
             yield entry
 
 
-def _search_ytm(query, found, ytm_ids):
+def _search_ytm(query, found, ytm_ids, songs_only=True):
     ytm = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query)
-    result = run_ytdlp(["--flat-playlist", "--dump-single-json", ytm], timeout=60)
+    if songs_only:
+        ytm += "#songs"
+    result = run_ytdlp(["--flat-playlist", "--playlist-end", "6", "--dump-single-json", ytm], timeout=60)
     if result.returncode == 0 and result.stdout.strip():
         try:
             entries = json.loads(result.stdout).get("entries") or []
@@ -685,7 +690,7 @@ def _search_ytm(query, found, ytm_ids):
 
 
 def find_candidates(track):
-    """Ask YouTube Music first (including movie/album context), then plain YouTube."""
+    """Search YouTube Music's Songs section first, then unfiltered YTM and plain YouTube."""
     lead = (track.get("artist") or "").split(",")[0].strip()
     title = (track.get("title") or "").strip()
     album = (track.get("album") or "").strip()
@@ -693,10 +698,12 @@ def find_candidates(track):
     found = []
     ytm_ids = set()
 
-    _search_ytm(query, found, ytm_ids)
+    _search_ytm(query, found, ytm_ids, songs_only=True)
     if len(found) < 2 and album and clean_text(album) not in clean_text(query):
         album_query = f"{lead} {title} {album}".strip()
-        _search_ytm(album_query, found, ytm_ids)
+        _search_ytm(album_query, found, ytm_ids, songs_only=True)
+    if len(found) < 2:
+        _search_ytm(query, found, ytm_ids, songs_only=False)
 
     if len(found) < 2:
         yt_query = f"{title} {album} {lead}".strip() if album else query
@@ -736,8 +743,8 @@ def score_candidate(track, candidate):
     c_tokens = set(cand_title.split())
     overlap = len(t_tokens & c_tokens) / max(1, len(t_tokens))
 
-    bad = any(word in cand_title for word in BAD_WORDS) and not any(
-        word in title for word in ALLOWED_BAD_WORDS
+    bad = any(pat.search(cand_title) for pat in BAD_WORD_PATTERNS) and not any(
+        pat.search(title) for pat in ALLOWED_WORD_PATTERNS
     )
     official = (
         "topic" in cand_channel
@@ -1269,6 +1276,15 @@ def selftest():
     film_audio = {"title": "Chaleya", "channel": "Arijit Singh - Topic", "album": "Jawan", "duration": 200, "from_ytm": True}
     film_video = {"title": "Chaleya Full Video Song | Jawan", "channel": "T-Series", "duration": 225}
     assert score_candidate(film_track, film_audio)[0] > score_candidate(film_track, film_video)[0]
+    audio_8d = {"title": "Stop The Wedding! (8D Audio)", "channel": "8D Tunes", "duration": 199}
+    audio_3d = {"title": "Stop The Wedding! (3D Audio)", "channel": "3D Tunes", "duration": 199}
+    concert = {"title": "Stop The Wedding! Concert Unplugged", "channel": "Fan", "duration": 199}
+    assert score_candidate(track, official)[0] > score_candidate(track, audio_8d)[0]
+    assert score_candidate(track, official)[0] > score_candidate(track, audio_3d)[0]
+    assert score_candidate(track, official)[0] > score_candidate(track, concert)[0]
+    alive_track = {"title": "Alive", "artist": "Artist", "duration_ms": 200000}
+    alive_cand = {"title": "Alive", "channel": "Artist - Topic", "duration": 200}
+    assert score_candidate(alive_track, alive_cand)[0] > 80
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
