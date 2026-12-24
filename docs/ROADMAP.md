@@ -13,3 +13,11 @@ Planned medium and large features for future releases:
 - **Hard candidate filtering**: Reject candidates with zero title-word overlap or > 1 hour duration (full-album / loop / jukebox uploads) instead of downloading a bad fallback.
 - **Quadratic duration penalty**: Scale duration mismatch penalties quadratically (`diff² / target_duration`) so 1–3s differences are forgiven while 15–40s video-song intros drop steeply.
 - **JioSaavn link support**: Add JioSaavn song, album, and playlist support (great for Bollywood / Indian film music).
+
+## 4. Search, History & Convenience
+- **Search by song or artist name**: Allow typing a plain query into the link box to search YouTube Music `#songs` directly without needing to copy a URL.
+- **Recent playlists / download history**: Save a list of recently loaded playlists/albums for one-click re-opening.
+- **Embed lyrics in audio tags**: Write fetched lyrics directly into `.m4a` / `.mp3` / `.opus` metadata tags in addition to `.lrc` sidecar files.
+- **Row filtering & quick selection**: Filter/hide `Already there` or `Saved` rows and add quick actions like **Select remaining** / **Select failed** for large playlists.
+- **Playlist sync mode (`--sync`)**: Remember playlist URLs per output folder to easily fetch and download only newly added tracks.
+- **Auto-open folder when done**: Optional Settings toggle to open the output folder automatically when a download finishes.
