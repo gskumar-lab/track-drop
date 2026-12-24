@@ -922,7 +922,7 @@ def vorbis_picture_block(cover_path):
     return base64.b64encode(header + img).decode("ascii")
 
 
-def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
+def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None, lyrics_text=""):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not os.path.exists(audio_path):
         return False
@@ -946,6 +946,8 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
         cmd += ["-metadata", f"album={track['album']}"]
     if track.get("date"):
         cmd += ["-metadata", f"date={track['date']}"]
+    if lyrics_text:
+        cmd += ["-metadata", f"lyrics={lyrics_text}"]
     if is_opus and cover_path and os.path.exists(cover_path):
         cmd += ["-metadata", f"metadata_block_picture={vorbis_picture_block(cover_path)}"]
 
@@ -962,11 +964,25 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None):
     return False
 
 
+def _lyrics_match_ok(track, data):
+    want_title = clean_text(track.get("title") or "")
+    want_artist = clean_text((track.get("artist") or "").split(",")[0])
+    got_title = clean_text(data.get("trackName") or "")
+    got_artist = clean_text(data.get("artistName") or "")
+    if got_title and want_title:
+        if want_title not in got_title and got_title not in want_title and _fuzzy_ratio(want_title, got_title) < 0.75:
+            return False
+    if got_artist and want_artist:
+        if want_artist not in got_artist and got_artist not in want_artist and _fuzzy_ratio(want_artist, got_artist) < 0.70:
+            return False
+    return True
+
+
 def fetch_and_save_lyrics(track, audio_path):
     title = (track.get("title") or "").strip()
     artist = (track.get("artist") or "").split(",")[0].strip()
     if not title or not artist:
-        return False
+        return ""
     params = {"track_name": title, "artist_name": artist}
     if track.get("album"):
         params["album_name"] = track["album"]
@@ -977,15 +993,17 @@ def fetch_and_save_lyrics(track, audio_path):
         req = urllib.request.Request(url, headers={"User-Agent": "TrackDrop/0.1"})
         with urlopen_with_fallback(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))
+        if not _lyrics_match_ok(track, data):
+            return ""
         lyrics = (data.get("syncedLyrics") or data.get("plainLyrics") or "").strip()
         if not lyrics:
-            return False
+            return ""
         lrc_path = os.path.splitext(audio_path)[0] + ".lrc"
         with open(lrc_path, "w", encoding="utf-8") as f:
             f.write(lyrics + "\n")
-        return True
+        return (data.get("plainLyrics") or lyrics).strip()
     except Exception:
-        return False
+        return ""
 
 
 def convert_audio_ffmpeg(src_path, dst_path, audio_format, quality="0"):
@@ -1088,9 +1106,12 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
                 return "error", "", f"Could not convert audio to {audio_format}"
         else:
             return "error", "", "Download finished but no audio file was written"
-    embed_metadata_ffmpeg(final, track, audio_format, cover_path=cover_path if use_spotify_cover else None)
-    if save_lyrics:
-        fetch_and_save_lyrics(track, final)
+    lyrics_text = fetch_and_save_lyrics(track, final) if save_lyrics else ""
+    embed_metadata_ffmpeg(
+        final, track, audio_format,
+        cover_path=cover_path if use_spotify_cover else None,
+        lyrics_text=lyrics_text,
+    )
     return "done", final, ""
 
 
@@ -1354,6 +1375,8 @@ def selftest():
     sc_ranked = ranked_matches(track, [{"title": "Stop The Wedding!", "uploader": "Ashe", "duration": 199,
                                         "webpage_url": "https://soundcloud.com/ashe/stop-the-wedding"}])
     assert sc_ranked and sc_ranked[0]["url"] == "https://soundcloud.com/ashe/stop-the-wedding"
+    assert _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Chaleya", "artistName": "Arijit Singh"})
+    assert not _lyrics_match_ok({"title": "Chaleya", "artist": "Arijit Singh"}, {"trackName": "Other Song", "artistName": "Someone Else"})
     assert ranked_matches(track, [live, lyrics, official])[0]["confidence"] == "good"
     assert ranked_matches(track, [live])[0]["confidence"] == "low"
     assert ranked_matches({"title": "Stop The Wedding!", "artist": "Ashe"}, [official])[0]["confidence"] == "good"
