@@ -191,6 +191,10 @@ ApplicationWindow {
             if (saveCoverSwitch.checked !== backend.saveCoverFile)
                 saveCoverSwitch.checked = backend.saveCoverFile
         }
+        function onTrimSilenceChanged() {
+            if (trimSilenceSwitch.checked !== backend.trimSilence)
+                trimSilenceSwitch.checked = backend.trimSilence
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1206,6 +1210,16 @@ ApplicationWindow {
                 text: qsTr("Save cover.jpg in album/playlist folder")
                 checked: backend.saveCoverFile
                 onToggled: if (backend.saveCoverFile !== checked) backend.saveCoverFile = checked
+            }
+
+            Switch {
+                id: trimSilenceSwitch
+                objectName: "trimSilenceSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Trim leading/trailing silence")
+                checked: backend.trimSilence
+                onToggled: if (backend.trimSilence !== checked) backend.trimSilence = checked
             }
 
             RowLayout {

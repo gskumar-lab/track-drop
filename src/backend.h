@@ -27,6 +27,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool saveLyrics READ saveLyrics WRITE setSaveLyrics NOTIFY saveLyricsChanged)
     Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
     Q_PROPERTY(bool saveCoverFile READ saveCoverFile WRITE setSaveCoverFile NOTIFY saveCoverFileChanged)
+    Q_PROPERTY(bool trimSilence READ trimSilence WRITE setTrimSilence NOTIFY trimSilenceChanged)
     Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
     Q_PROPERTY(QString spotifyClientId READ spotifyClientId WRITE setSpotifyClientId NOTIFY spotifyCredentialsChanged)
     Q_PROPERTY(QString spotifyClientSecret READ spotifyClientSecret WRITE setSpotifyClientSecret NOTIFY spotifyCredentialsChanged)
@@ -80,6 +81,8 @@ public:
     void setSponsorBlock(bool enabled);
     bool saveCoverFile() const { return m_saveCoverFile; }
     void setSaveCoverFile(bool enabled);
+    bool trimSilence() const { return m_trimSilence; }
+    void setTrimSilence(bool enabled);
     double zoomFactor() const { return m_zoomFactor; }
     void setZoomFactor(double factor);
     QString spotifyClientId() const { return m_spotifyClientId; }
@@ -153,6 +156,7 @@ signals:
     void saveLyricsChanged();
     void sponsorBlockChanged();
     void saveCoverFileChanged();
+    void trimSilenceChanged();
     void zoomFactorChanged();
     void spotifyCredentialsChanged();
     void matchJobsChanged();
@@ -205,6 +209,7 @@ private:
     bool m_saveLyrics = false;
     bool m_sponsorBlock = false;
     bool m_saveCoverFile = false;
+    bool m_trimSilence = false;
     double m_zoomFactor = 1.0;
     QString m_spotifyClientId;
     QString m_spotifyClientSecret;
