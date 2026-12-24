@@ -420,6 +420,7 @@ private slots:
 
         backend.matchOnly();
         QTRY_VERIFY(!backend.busy());
+        QCOMPARE(backend.statusCode(), QString("matched"));
         QFile argsFile2(dir.path() + "/args.txt");
         QVERIFY(argsFile2.open(QIODevice::ReadOnly));
         QVERIFY(QString::fromUtf8(argsFile2.readAll()).contains("--match-only"));

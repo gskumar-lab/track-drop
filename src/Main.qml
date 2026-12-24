@@ -75,12 +75,22 @@ ApplicationWindow {
             return qsTr("Downloading… %1 of %2 finished")
                 .arg(backend.downloadedCount + backend.skippedCount + backend.failedCount)
                 .arg(backend.tracks.length)
+        case "matching":
+            return qsTr("Matching… %1 of %2 finished")
+                .arg(backend.downloadedCount + backend.failedCount)
+                .arg(backend.tracks.length)
         case "done":
             return qsTr("Finished: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
+        case "matched":
+            return qsTr("Matched: %1 found, %2 failed")
+                .arg(backend.downloadedCount).arg(backend.failedCount)
         case "done_with_errors":
             return qsTr("Finished with errors: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
+        case "matched_with_errors":
+            return qsTr("Matched with errors: %1 found, %2 failed")
+                .arg(backend.downloadedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
         case "cancelled": return qsTr("Cancelled.")
         default: return qsTr("Paste a Spotify or YouTube link and press Load")
@@ -90,12 +100,15 @@ ApplicationWindow {
     function statusColor() {
         switch (backend.statusCode) {
         case "error":
-        case "done_with_errors": return theme.colors.red || theme.foreground
+        case "done_with_errors":
+        case "matched_with_errors": return theme.colors.red || theme.foreground
         case "done":
+        case "matched":
         case "fetched": return theme.colors.green || theme.foreground
         case "fetching":
         case "empty": return theme.colors.yellow || theme.foreground
-        case "downloading": return theme.colors.blue || theme.foreground
+        case "downloading":
+        case "matching": return theme.colors.blue || theme.foreground
         case "cancelled": return theme.colors.orange || theme.colors.yellow || theme.foreground
         default: return win.subtleText
         }
@@ -687,7 +700,8 @@ ApplicationWindow {
                                             color: theme.colors.green || theme.foreground
                                         }
                                         Label {
-                                            text: qsTr("Saved") + ": " + backend.downloadedCount
+                                            text: ((backend.statusCode === "matching" || backend.statusCode === "matched" || backend.statusCode === "matched_with_errors")
+                                                   ? qsTr("Matched") : qsTr("Saved")) + ": " + backend.downloadedCount
                                             color: theme.colors.green || theme.foreground
                                             font.pixelSize: 12
                                             font.weight: Font.Medium

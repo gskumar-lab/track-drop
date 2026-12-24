@@ -642,10 +642,12 @@ void Backend::notifyFinished() const {
         QStringLiteral("/org/freedesktop/Notifications"),
         QStringLiteral("org.freedesktop.Notifications"),
         QStringLiteral("Notify"));
-    const QString body = tr("Finished: %1 downloaded, %2 already present, %3 failed")
-                             .arg(m_downloaded)
-                             .arg(m_skipped)
-                             .arg(m_failed);
+    const QString body = m_matchOnlyJob
+                             ? tr("Matched: %1 found, %2 failed").arg(m_downloaded).arg(m_failed)
+                             : tr("Finished: %1 downloaded, %2 already present, %3 failed")
+                                   .arg(m_downloaded)
+                                   .arg(m_skipped)
+                                   .arg(m_failed);
     msg << QStringLiteral("TrackDrop") << uint(0) << QStringLiteral("trackdrop")
         << QStringLiteral("TrackDrop") << body << QStringList{} << QVariantMap{} << int(5000);
     QDBusConnection::sessionBus().send(msg);
@@ -918,7 +920,7 @@ void Backend::matchOnly() {
     m_jobTotal = static_cast<int>(selectedTracks.size());
     m_matchOnlyJob = true;
     emit countsChanged();
-    setStatus(QStringLiteral("downloading"));
+    setStatus(QStringLiteral("matching"));
     const QStringList args{QStringLiteral("download"),
                            QStringLiteral("--tracks"), tracksFile,
                            QStringLiteral("--out"), m_outputDir,
@@ -1277,7 +1279,9 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
         emit countsChanged();
         m_progress = 100;
         emit progressChanged();
-        setStatus(m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done"));
+        setStatus(m_matchOnlyJob
+                      ? (m_failed > 0 ? QStringLiteral("matched_with_errors") : QStringLiteral("matched"))
+                      : (m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done")));
         notifyFinished();
         if (!m_matchOnlyJob && m_openWhenDone && (m_downloaded > 0 || m_skipped > 0)
             && QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
@@ -1300,6 +1304,8 @@ void Backend::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
     if (cancelled || m_statusCode == QStringLiteral("error")
         || m_statusCode == QStringLiteral("done")
         || m_statusCode == QStringLiteral("done_with_errors")
+        || m_statusCode == QStringLiteral("matched")
+        || m_statusCode == QStringLiteral("matched_with_errors")
         || m_statusCode == QStringLiteral("fetched")
         || m_statusCode == QStringLiteral("empty"))
         return;
@@ -1316,7 +1322,9 @@ void Backend::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
     } else if (mode == Mode::Download) {
         m_progress = 100;
         emit progressChanged();
-        setStatus(m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done"));
+        setStatus(m_matchOnlyJob
+                      ? (m_failed > 0 ? QStringLiteral("matched_with_errors") : QStringLiteral("matched"))
+                      : (m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done")));
     }
 }
 
