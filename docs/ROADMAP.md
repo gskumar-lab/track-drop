@@ -12,7 +12,7 @@ Planned medium and large features for future releases:
 - **Fuzzy artist & proportion matching**: Use fuzzy string similarity (`difflib.SequenceMatcher`) and score the fraction of matched artists (`matched / total`) to handle spelling/transliteration variations.
 - **Hard candidate filtering**: Reject candidates with zero title-word overlap or > 1 hour duration (full-album / loop / jukebox uploads) instead of downloading a bad fallback.
 - **Quadratic duration penalty**: Scale duration mismatch penalties quadratically (`diff² / target_duration`) so 1–3s differences are forgiven while 15–40s video-song intros drop steeply.
-- **JioSaavn link support**: Add JioSaavn song, album, and playlist support (great for Bollywood / Indian film music).
+- **JioSaavn support (links + audio matching/fallback)**: Support `jiosaavn.com` song/album/playlist links directly, and use JioSaavn (320 kbps studio AAC) as a fallback or optional preferred audio source (*"Prefer JioSaavn when available"*) for Spotify and Apple Music playlists, especially Indian/film music.
 
 ## 4. Search, History & Convenience
 - **Search by song or artist name**: Allow typing a plain query into the link box to search YouTube Music `#songs` directly without needing to copy a URL.
