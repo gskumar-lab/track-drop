@@ -385,6 +385,7 @@ private slots:
         backend.setForceOverwrite(true);
         backend.setSaveLyrics(true);
         backend.setEmbedLyrics(true);
+        backend.setPreferJioSaavn(true);
         backend.setSponsorBlock(true);
         backend.setSaveCoverFile(true);
         backend.setTrimSilence(true);
@@ -418,6 +419,7 @@ private slots:
         QVERIFY(args.contains("--save-cover"));
         QVERIFY(args.contains("--trim-silence"));
         QVERIFY(args.contains("--embed-lyrics"));
+        QVERIFY(args.contains("--prefer-jiosaavn"));
 
         backend.matchOnly();
         QTRY_VERIFY(!backend.busy());

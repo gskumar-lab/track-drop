@@ -509,6 +509,14 @@ void Backend::setOpenWhenDone(bool enabled) {
     emit openWhenDoneChanged();
 }
 
+void Backend::setPreferJioSaavn(bool enabled) {
+    if (m_preferJioSaavn == enabled)
+        return;
+    m_preferJioSaavn = enabled;
+    saveSettings();
+    emit preferJioSaavnChanged();
+}
+
 void Backend::setZoomFactor(double factor) {
     factor = std::clamp(std::round(factor * 10.0) / 10.0, 0.75, 1.75);
     if (qFuzzyCompare(m_zoomFactor, factor))
@@ -614,6 +622,7 @@ void Backend::loadSettings() {
     m_saveCoverFile = settings.value(QStringLiteral("saveCoverFile"), m_saveCoverFile).toBool();
     m_trimSilence = settings.value(QStringLiteral("trimSilence"), m_trimSilence).toBool();
     m_openWhenDone = settings.value(QStringLiteral("openWhenDone"), m_openWhenDone).toBool();
+    m_preferJioSaavn = settings.value(QStringLiteral("preferJioSaavn"), m_preferJioSaavn).toBool();
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
@@ -642,6 +651,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("saveCoverFile"), m_saveCoverFile);
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
     settings.setValue(QStringLiteral("openWhenDone"), m_openWhenDone);
+    settings.setValue(QStringLiteral("preferJioSaavn"), m_preferJioSaavn);
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
@@ -891,6 +901,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--lyrics");
     if (m_embedLyrics)
         args += QStringLiteral("--embed-lyrics");
+    if (m_preferJioSaavn)
+        args += QStringLiteral("--prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)
@@ -934,11 +946,13 @@ void Backend::matchOnly() {
     m_matchOnlyJob = true;
     emit countsChanged();
     setStatus(QStringLiteral("matching"));
-    const QStringList args{QStringLiteral("download"),
-                           QStringLiteral("--tracks"), tracksFile,
-                           QStringLiteral("--out"), m_outputDir,
-                           QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
-                           QStringLiteral("--match-only")};
+    QStringList args{QStringLiteral("download"),
+                     QStringLiteral("--tracks"), tracksFile,
+                     QStringLiteral("--out"), m_outputDir,
+                     QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
+                     QStringLiteral("--match-only")};
+    if (m_preferJioSaavn)
+        args += QStringLiteral("--prefer-jiosaavn");
     startWorker(Mode::Download, args);
 }
 
@@ -990,6 +1004,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--lyrics");
     if (m_embedLyrics)
         args += QStringLiteral("--embed-lyrics");
+    if (m_preferJioSaavn)
+        args += QStringLiteral("--prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)

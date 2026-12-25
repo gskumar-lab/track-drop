@@ -226,6 +226,10 @@ ApplicationWindow {
             if (openWhenDoneSwitch.checked !== backend.openWhenDone)
                 openWhenDoneSwitch.checked = backend.openWhenDone
         }
+        function onPreferJioSaavnChanged() {
+            if (preferJioSaavnSwitch.checked !== backend.preferJioSaavn)
+                preferJioSaavnSwitch.checked = backend.preferJioSaavn
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1371,6 +1375,16 @@ ApplicationWindow {
                 text: qsTr("Open output folder when done")
                 checked: backend.openWhenDone
                 onToggled: if (backend.openWhenDone !== checked) backend.openWhenDone = checked
+            }
+
+            Switch {
+                id: preferJioSaavnSwitch
+                objectName: "preferJioSaavnSwitch"
+                Layout.fillWidth: true
+                enabled: !backend.busy
+                text: qsTr("Prefer JioSaavn for audio matching")
+                checked: backend.preferJioSaavn
+                onToggled: if (backend.preferJioSaavn !== checked) backend.preferJioSaavn = checked
             }
 
             RowLayout {

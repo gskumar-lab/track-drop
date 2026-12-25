@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <url>                    Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print track metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -117,6 +117,7 @@ int runCli(const QStringList &args) {
     bool saveCover = false;
     bool trimSilence = false;
     bool matchOnly = false;
+    bool preferJioSaavn = false;
     for (int i = 1; i < args.size(); ++i) {
         const QString &arg = args[i];
         if (arg == QStringLiteral("--out") && i + 1 < args.size()) {
@@ -159,6 +160,8 @@ int runCli(const QStringList &args) {
             trimSilence = true;
         } else if (arg == QStringLiteral("--match-only")) {
             matchOnly = true;
+        } else if (arg == QStringLiteral("--prefer-jiosaavn")) {
+            preferJioSaavn = true;
         } else if (arg.startsWith(QLatin1Char('-'))) {
             fprintf(stderr, "trackdrop: unknown or incomplete option '%s'\n", qPrintable(arg));
             return 1;
@@ -282,6 +285,8 @@ int runCli(const QStringList &args) {
         downloadArgs += {QStringLiteral("--proxy"), proxy};
     if (matchOnly)
         downloadArgs += QStringLiteral("--match-only");
+    if (preferJioSaavn)
+        downloadArgs += QStringLiteral("--prefer-jiosaavn");
     return runProcess(python, downloadArgs);
 }
 
