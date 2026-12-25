@@ -514,6 +514,17 @@ void Backend::setProxyUrl(const QString &url) {
     emit proxyUrlChanged();
 }
 
+void Backend::setPipedUrl(const QString &url) {
+    QString cleaned = url.trimmed();
+    while (cleaned.endsWith(QLatin1Char('/')))
+        cleaned.chop(1);
+    if (m_pipedUrl == cleaned)
+        return;
+    m_pipedUrl = cleaned;
+    saveSettings();
+    emit pipedUrlChanged();
+}
+
 void Backend::setExportPlaylist(bool enabled) {
     if (m_exportPlaylist == enabled)
         return;
@@ -699,6 +710,7 @@ void Backend::loadSettings() {
         m_rateLimit = rate;
     m_cookiesSource = settings.value(QStringLiteral("cookiesSource"), m_cookiesSource).toString().trimmed();
     m_proxyUrl = settings.value(QStringLiteral("proxyUrl"), m_proxyUrl).toString().trimmed();
+    m_pipedUrl = settings.value(QStringLiteral("pipedUrl"), m_pipedUrl).toString().trimmed();
     m_matchJobs = std::clamp(settings.value(QStringLiteral("matchJobs"), m_matchJobs).toInt(), 1, 16);
     m_downloadJobs = std::clamp(settings.value(QStringLiteral("downloadJobs"), m_downloadJobs).toInt(), 1, 16);
     m_embedArt = settings.value(QStringLiteral("embedArt"), m_embedArt).toBool();
@@ -735,6 +747,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("rateLimit"), m_rateLimit);
     settings.setValue(QStringLiteral("cookiesSource"), m_cookiesSource);
     settings.setValue(QStringLiteral("proxyUrl"), m_proxyUrl);
+    settings.setValue(QStringLiteral("pipedUrl"), m_pipedUrl);
     settings.setValue(QStringLiteral("matchJobs"), m_matchJobs);
     settings.setValue(QStringLiteral("downloadJobs"), m_downloadJobs);
     settings.setValue(QStringLiteral("embedArt"), m_embedArt);
@@ -854,6 +867,8 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     if (!m_proxyUrl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
+    if (!m_pipedUrl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_PIPED_URL"), m_pipedUrl);
     if (!m_deezerArl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_DEEZER_ARL"), m_deezerArl);
     m_process.setProcessEnvironment(env);
@@ -1268,6 +1283,8 @@ void Backend::fetchCandidates(int trackIndex) {
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     if (!m_proxyUrl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
+    if (!m_pipedUrl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_PIPED_URL"), m_pipedUrl);
     if (!m_deezerArl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_DEEZER_ARL"), m_deezerArl);
     m_candidateProcess.setProcessEnvironment(env);

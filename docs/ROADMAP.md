@@ -10,7 +10,6 @@ Planned medium and large features for future releases:
 
 ## 3. Matching & Additional Sources
 - **Gaana support**: Secondary Indian/film music source alongside JioSaavn for links and fallback matching.
-- **Piped / Invidious fallback (inspired by Spotube)**: Fall back to a Piped/Invidious instance for search and audio streams when YouTube triggers bot-checks or rate limits (`429`).
 
 ## 4. Search, History & Convenience
 - **Recent playlists / download history**: Save a list of recently loaded playlists/albums for one-click re-opening.

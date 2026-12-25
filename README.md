@@ -71,7 +71,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Filename format**: `{index} - {artist} - {title}`, `{disc}-{index} - {artist} - {title}`, `{artist} - {title}`, `{title}`, `{artist}/{album}/{index} - {title}`, or `{artist}/{album} ({year})/{index} - {title}`, with a live preview.
 - **Plex / Jellyfin / Navidrome preset**: One-click button in Settings to configure `Artist/Album (Year)/01 - Title` folders, embedded/folder cover art, and `.lrc` lyrics.
 - **Download speed limit**: Cap download bandwidth (`Unlimited`, `500 KB/s`, `1 MB/s`, `2 MB/s`, or `5 MB/s`).
-- **YouTube cookies** & **Proxy URL**: Use browser cookies (`firefox`, `chrome`, `chromium`, `brave`, `edge`) or an HTTP/SOCKS5 proxy when needed.
+- **YouTube cookies**, **Proxy URL**, & **Piped / Invidious**: Use browser cookies (`firefox`, `chrome`, `chromium`, `brave`, `edge`), an HTTP/SOCKS5 proxy, or a custom Piped/Invidious instance URL as a fallback when YouTube rate-limits or blocks requests.
 - **Trim non-music intros/outros (SponsorBlock)** & **Trim leading/trailing silence**: Strip spoken intros/outros or dead air.
 - **Save `cover.jpg` in album/playlist folder** & **Open output folder when done**: Extra library-folder convenience toggles.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.

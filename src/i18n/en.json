@@ -101,7 +101,9 @@
   "Parallel downloading": "Parallel downloading",
   "Parallel matching": "Parallel matching",
   "Paste a Spotify or YouTube link and press Load": "Paste a Spotify or YouTube link and press Load",
+  "Optional YouTube fallback URL (e.g. https://pipedapi.kavin.rocks)": "Optional YouTube fallback URL (e.g. https://pipedapi.kavin.rocks)",
   "Paste a YouTube or JioSaavn link to override automatic matching": "Paste a YouTube or JioSaavn link to override automatic matching",
+  "Piped / Invidious": "Piped / Invidious",
   "Preview: %1": "Preview: %1",
   "Proxy URL": "Proxy URL",
   "Search for music or podcasts above, paste a link, or drop a URL here": "Search for music or podcasts above, paste a link, or drop a URL here",
@@ -126,7 +128,6 @@
   "Search results": "Search results",
   "Search & sources": "Search & sources",
   "No results found": "No results found",
-  "Searching JioSaavn, Deezer, Spotify, and YouTube Music…": "Searching JioSaavn, Deezer, Spotify, and YouTube Music…",
   "Searching…": "Searching…",
   "Select": "Select",
   "Select or deselect all tracks": "Select or deselect all tracks",
@@ -160,5 +161,13 @@
   "Zoom in / out": "Zoom in / out",
   "m4a + Best — great balance for iPhone, macOS, and modern players": "m4a + Best — great balance for iPhone, macOS, and modern players",
   "mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)": "mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)",
-  "opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)": "opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)"
+  "opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)": "opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)",
+  "%1 of %2 shown": "%1 of %2 shown",
+  "All sources": "All sources",
+  "Click a result or press ↑/↓ and Enter to load": "Click a result or press ↑/↓ and Enter to load",
+  "No results match this filter": "No results match this filter",
+  "Search songs, albums, playlists, or podcasts…": "Search songs, albums, playlists, or podcasts…",
+  "Searching JioSaavn, Deezer, Spotify, YouTube Music, and Podcasts…": "Searching JioSaavn, Deezer, Spotify, YouTube Music, and Podcasts…",
+  "Help & Shortcuts": "Help & Shortcuts",
+  "Selected": "Selected"
 }
