@@ -1,6 +1,6 @@
 # TrackDrop
 
-Paste or drop any **Spotify**, **Apple Music**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
+Search by **song, album, or artist name** — or paste/drop any **Spotify**, **Apple Music**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** link — and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files, with no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -47,7 +47,7 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** — or simply type any **song, album, or artist name** to search across **JioSaavn**, **Deezer**, **YouTube Music**, and **Spotify** *(when API credentials are configured)*.
 3. Paste the link or type a search query into the top box (or drag-and-drop a link onto the window) and click **Load** / **Search** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Playlist**, or **Search** query, and lets you filter search results by **All**, **Songs**, **Albums**, or **Playlists**.
-4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube and JioSaavn candidates (**Find matches**) or paste a custom YouTube/JioSaavn URL.
+4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top JioSaavn, YouTube, and Deezer candidates (**Find matches**) or paste a custom YouTube/JioSaavn/Deezer URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
 6. Click **Match only** to preview matches (`✓` good / `⚠` low confidence, with a matched source badge such as `JioSaavn 320k`, `YouTube Music`, or `Deezer`) without downloading, or click **Download** (`Ctrl+S`). Already-matched tracks are reused automatically when you click **Download**.
@@ -88,8 +88,8 @@ All preferences are saved automatically between launches.
 
 | Key | Action |
 | --- | --- |
-| `Ctrl+L` | Focus the link box |
-| `Ctrl+Return` | Load the link |
+| `Ctrl+L` | Focus the link / search box |
+| `Ctrl+Return` | Load the link or run search |
 | `Ctrl+S` | Start downloading |
 | `Ctrl+O` | Choose the output folder |
 | `Ctrl+E` | Open the output folder |
@@ -121,4 +121,5 @@ Running `trackdrop <url>` opens the window with that link ready to load.
 - **50-track embed limit**: Without optional Spotify API credentials in **Settings**, Spotify's public embed page includes up to 50 tracks per playlist.
 - **Public links only**: Private playlists and personalized mixes (like Discover Weekly) require a logged-in Spotify session and won't load here.
 - **IPv4-first networking**: Network requests prefer IPv4 first (with IPv6 fallback) to avoid IPv6 stalls on dual-stack networks.
+- **Terminal logs**: Launching `trackdrop` from a terminal prints live search, match, source, and download logs to `stderr`.
 - Use only with music you are entitled to download.
