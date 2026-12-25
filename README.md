@@ -44,7 +44,7 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
+2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp**.
 3. Paste it into the top box (or drag-and-drop it onto the window) and click **Load** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, or **Playlist**.
 4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube candidates (**Find matches**) or paste a custom URL.
@@ -76,6 +76,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
 - **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
+- **Prefer JioSaavn for audio matching**: Prioritizes 320 kbps AAC studio audio from JioSaavn before falling back to YouTube Music (JioSaavn is also used automatically as a fallback when YouTube Music returns no match or a low-confidence match).
 - **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
 
 All preferences are saved automatically between launches.
@@ -107,7 +108,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--prefer-jiosaavn] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```

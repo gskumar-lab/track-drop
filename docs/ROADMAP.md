@@ -9,7 +9,6 @@ Planned medium and large features for future releases:
 - **Loudness / ReplayGain normalization**: Optional volume normalization across a playlist so tracks play at a consistent level.
 
 ## 3. Matching & Additional Sources
-- **JioSaavn support (links + audio matching/fallback)**: Support `jiosaavn.com` song/album/playlist links directly, and use JioSaavn (320 kbps studio AAC) as a fallback or optional preferred audio source (*"Prefer JioSaavn when available"*) for Spotify and Apple Music playlists, especially Indian/film music.
 - **Gaana support**: Secondary Indian/film music source alongside JioSaavn for links and fallback matching.
 - **Optional Deezer (ARL) lossless source**: Optional user-supplied Deezer ARL token in Settings for ISRC-matched 320 kbps MP3 / 16-bit FLAC downloads.
 - **Piped / Invidious fallback (inspired by Spotube)**: Fall back to a Piped/Invidious instance for search and audio streams when YouTube triggers bot-checks or rate limits (`429`).
