@@ -1,6 +1,6 @@
 # TrackDrop
 
-Search by **song, album, or artist name** — or paste/drop any **Spotify**, **Apple Music**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** link — and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files, with no login or API keys required.
+Search by **song, album, artist, or podcast name** — or paste/drop any **Spotify** (music or podcast), **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or **RSS feed** link — and save the audio to your computer as tagged `.m4a`, `.mp3`, or `.opus` files, with no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -44,9 +44,9 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a **song**, **album**, or **playlist** link from **Spotify** (including `spotify.link` short links), **Apple Music**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** — or simply type any **song, album, or artist name** to search across **JioSaavn**, **Deezer**, **YouTube Music**, and **Spotify** *(when API credentials are configured)*.
+2. Copy a **song**, **album**, **playlist**, or **podcast** link from **Spotify** (including `spotify.link` short links and `show`/`episode` links), **Apple Music**, **Apple Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or a **direct RSS feed** — or simply type any **song, album, artist, or podcast name** to search across **JioSaavn**, **Deezer**, **YouTube Music**, **Apple Podcasts**, and **Spotify** *(when API credentials are configured)*.
 3. Paste the link or type a search query into the top box (or drag-and-drop a link onto the window) and click **Load** / **Search** (`Ctrl+Return`).
-   - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Playlist**, or **Search** query, and lets you filter search results by **All**, **Songs**, **Albums**, or **Playlists**.
+   - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Playlist**, **Podcast**, or **Search** query, and lets you filter search results by **All**, **Songs**, **Albums**, **Playlists**, or **Podcasts**. *(Spotify podcasts are resolved to the publisher's public RSS feed and downloaded directly with `Range` resume support.)*
 4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top JioSaavn, YouTube, and Deezer candidates (**Find matches**) or paste a custom YouTube/JioSaavn/Deezer URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.

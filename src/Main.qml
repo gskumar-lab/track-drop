@@ -386,7 +386,7 @@ ApplicationWindow {
                     objectName: "urlField"
                     Layout.fillWidth: true
                     enabled: !backend.busy
-                    placeholderText: qsTr("Paste a link or search songs, albums, or playlists")
+                    placeholderText: qsTr("Paste a link or search songs, albums, playlists, or podcasts")
                     text: backend.playlistUrl
                     onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()
@@ -2001,7 +2001,8 @@ ApplicationWindow {
                         { key: "all", label: qsTr("All") },
                         { key: "track", label: qsTr("Songs") },
                         { key: "album", label: qsTr("Albums") },
-                        { key: "playlist", label: qsTr("Playlists") }
+                        { key: "playlist", label: qsTr("Playlists") },
+                        { key: "podcast", label: qsTr("Podcasts") }
                     ]
                     delegate: ActionButton {
                         required property var modelData
@@ -2108,7 +2109,11 @@ ApplicationWindow {
                                     Label {
                                         id: typePillLbl
                                         anchors.centerIn: parent
-                                        text: modelData.type === "album" ? qsTr("Album") : (modelData.type === "playlist" ? qsTr("Playlist") : qsTr("Song"))
+                                        text: modelData.type === "album"
+                                              ? qsTr("Album")
+                                              : (modelData.type === "playlist"
+                                                 ? qsTr("Playlist")
+                                                 : (modelData.type === "podcast" ? qsTr("Podcast") : qsTr("Song")))
                                         color: theme.foreground
                                         font.pixelSize: 12
                                     }

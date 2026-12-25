@@ -26,6 +26,8 @@ import time
 import unicodedata
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 
 YTDLP = os.environ.get("TRACKDROP_YTDLP") or shutil.which("yt-dlp") or "yt-dlp"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
@@ -40,6 +42,14 @@ SPOTIFY_PATTERN = re.compile(
 )
 PODCAST_PATTERN = re.compile(
     r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(episode|show)[:/]([A-Za-z0-9]+)",
+    re.IGNORECASE,
+)
+APPLE_PODCAST_PATTERN = re.compile(
+    r"^https?://podcasts\.apple\.com/(?:[a-z]{2}/)?podcast/(?:[^/]+/)?id(\d+)",
+    re.IGNORECASE,
+)
+RSS_URL_PATTERN = re.compile(
+    r"^https?://[^\s]+(?:\.rss|\.xml|/rss|/feed)(?:[/?#].*)?$",
     re.IGNORECASE,
 )
 YOUTUBE_PATTERN = re.compile(
@@ -1087,9 +1097,316 @@ def search_deezer_matches(track):
         return []
 
 
+def _parse_podcast_duration(raw):
+    text = str(raw or "").strip()
+    if not text:
+        return 0
+    if text.isdigit():
+        return int(text) * 1000
+    parts = [p for p in text.split(":") if p.isdigit()]
+    if len(parts) == 2:
+        return (int(parts[0]) * 60 + int(parts[1])) * 1000
+    if len(parts) == 3:
+        return (int(parts[0]) * 3600 + int(parts[1]) * 60 + int(parts[2])) * 1000
+    return 0
+
+
+def _norm_podcast_title(text):
+    return re.sub(r"[^\w]+", "", (text or "").casefold()).strip()
+
+
+def parse_rss_feed(xml_text, feed_url=""):
+    root = ET.fromstring(xml_text.strip())
+    ch = root.find("channel") if root.tag != "channel" else root
+    if ch is None:
+        ch = root
+    itunes_ns = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
+    show_title = (ch.findtext("title") or "Podcast").strip()
+    author = (ch.findtext(f"{itunes_ns}author") or ch.findtext("author") or "").strip()
+    show_img_el = ch.find(f"{itunes_ns}image")
+    cover = show_img_el.attrib.get("href", "").strip() if show_img_el is not None else ""
+    if not cover:
+        cover = (ch.findtext("image/url") or "").strip()
+
+    entries = []
+    for item in ch.findall("item"):
+        title = (item.findtext("title") or "").strip()
+        enc = item.find("enclosure")
+        enc_url = enc.attrib.get("url", "").strip() if enc is not None else ""
+        enc_type = (enc.attrib.get("type", "") if enc is not None else "").lower().strip()
+        if not enc_url or enc_type.startswith("video/"):
+            continue
+        pub_raw = (item.findtext("pubDate") or "").strip()
+        pub_date = ""
+        if pub_raw:
+            try:
+                pub_date = parsedate_to_datetime(pub_raw).strftime("%Y-%m-%d")
+            except Exception:
+                pub_date = pub_raw[:10]
+        dur_ms = _parse_podcast_duration(item.findtext(f"{itunes_ns}duration") or "")
+        ep_img = item.find(f"{itunes_ns}image")
+        ep_cover = ep_img.attrib.get("href", "").strip() if ep_img is not None else ""
+        entries.append({
+            "title": title or "Episode",
+            "artist": author,
+            "date": pub_date,
+            "duration_ms": dur_ms,
+            "enclosure_url": enc_url,
+            "enclosure_type": enc_type,
+            "cover": ep_cover or cover,
+        })
+    if not entries:
+        raise ValueError("No downloadable audio episodes found in that RSS feed")
+    return {"title": show_title, "subtitle": author, "cover": cover, "url": feed_url, "entries": entries}
+
+
+def score_itunes_podcast(item, show_name, publisher=""):
+    if not isinstance(item, dict) or not item.get("feedUrl"):
+        return -1
+    col = (item.get("collectionName") or "").casefold().strip()
+    art = (item.get("artistName") or "").casefold().strip()
+    want_name = (show_name or "").casefold().strip()
+    want_pub = (publisher or "").casefold().strip()
+    score = 0
+    if col and want_name:
+        if col == want_name:
+            score += 3
+        elif want_name in col or col in want_name:
+            score += 1
+    if art and want_pub and (art == want_pub or want_pub in art or art in want_pub):
+        score += 2
+    return score
+
+
+def resolve_podcast_rss(show_name, publisher="", description=""):
+    if show_name:
+        try:
+            url = "https://itunes.apple.com/search?" + urllib.parse.urlencode({
+                "term": show_name, "entity": "podcast", "limit": "10",
+            })
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urlopen_with_fallback(req, timeout=12) as resp:
+                results = json.loads(resp.read().decode("utf-8", "replace")).get("results") or []
+            best = max(results, key=lambda r: score_itunes_podcast(r, show_name, publisher), default=None)
+            if best and score_itunes_podcast(best, show_name, publisher) >= 1:
+                return best["feedUrl"].strip()
+        except Exception:
+            pass
+    if description:
+        for m in re.finditer(r"https?://[^\s<>\"')]+(?:rss|feed|\.xml)[^\s<>\"')]*", description, re.IGNORECASE):
+            cand = m.group(0).rstrip(".,;:")
+            if not any(bad in cand.lower() for bad in ("discord.", "patreon.", "instagram.", "twitter.", "x.com")):
+                return cand
+    return ""
+
+
+def verify_podcast_feed(feed, show_name, spotify_episodes):
+    ft = clean_text(feed.get("title") or "")
+    sn = clean_text(show_name or "")
+    ft_toks, sn_toks = set(ft.split()), set(sn.split())
+    jacc = len(ft_toks & sn_toks) / max(1, len(ft_toks | sn_toks))
+    title_ok = bool(ft and sn and (ft == sn or sn in ft or ft in sn or jacc >= 0.6))
+    if title_ok:
+        return True
+    if not spotify_episodes or not feed.get("entries"):
+        return False
+    rss_titles = {_norm_podcast_title(e["title"]) for e in feed["entries"]}
+    hits = sum(1 for ep in spotify_episodes if _norm_podcast_title(ep.get("title", "")) in rss_titles)
+    denom = min(len(spotify_episodes), len(feed["entries"]))
+    return denom > 0 and (hits / denom) >= 0.5
+
+
+def match_podcast_episodes(spotify_episodes, feed_entries):
+    used = set()
+    matched = []
+    norm_entries = [(_norm_podcast_title(e["title"]), e) for e in feed_entries]
+    for idx, ep in enumerate(spotify_episodes, 1):
+        want_norm = _norm_podcast_title(ep.get("title", ""))
+        want_date = (ep.get("date") or "")[:10]
+        want_dur = int(ep.get("duration_ms") or 0)
+        picked = None
+        for i, (enorm, entry) in enumerate(norm_entries):
+            if i not in used and want_norm and enorm == want_norm:
+                picked = (i, entry)
+                break
+        if picked is None:
+            for i, (enorm, entry) in enumerate(norm_entries):
+                if i not in used and want_norm and enorm and (want_norm in enorm or enorm in want_norm):
+                    picked = (i, entry)
+                    break
+        if picked is None and want_date:
+            for i, (_, entry) in enumerate(norm_entries):
+                if i not in used and entry.get("date") == want_date:
+                    if not want_dur or not entry.get("duration_ms") or abs(want_dur - entry["duration_ms"]) <= 60000:
+                        picked = (i, entry)
+                        break
+        if picked is None:
+            continue
+        i, entry = picked
+        used.add(i)
+        matched.append({
+            "index": idx,
+            "title": ep.get("title") or entry["title"],
+            "artist": ep.get("artist") or entry.get("artist") or "",
+            "album": ep.get("album") or "",
+            "album_artist": ep.get("artist") or entry.get("artist") or "",
+            "date": ep.get("date") or entry.get("date") or "",
+            "duration_ms": ep.get("duration_ms") or entry.get("duration_ms") or 0,
+            "genre": "Podcast",
+            "cover": ep.get("cover") or entry.get("cover") or "",
+            "uri": ep.get("uri") or "",
+            "directUrl": entry["enclosure_url"],
+            "is_podcast": True,
+            "preview": ep.get("preview") or "",
+        })
+    return matched
+
+
+def _fetch_rss_feed(feed_url):
+    req = urllib.request.Request(feed_url, headers={"User-Agent": USER_AGENT})
+    with urlopen_with_fallback(req, timeout=20) as resp:
+        xml_text = resp.read().decode("utf-8", "replace")
+    return parse_rss_feed(xml_text, feed_url=feed_url)
+
+
+def fetch_podcast(url):
+    raw = (url or "").strip()
+    if RSS_URL_PATTERN.search(raw):
+        feed = _fetch_rss_feed(raw)
+        tracks = [{
+            "index": i,
+            "title": e["title"],
+            "artist": e["artist"] or feed["subtitle"],
+            "album": feed["title"],
+            "album_artist": feed["subtitle"],
+            "date": e["date"],
+            "duration_ms": e["duration_ms"],
+            "genre": "Podcast",
+            "cover": e["cover"] or feed["cover"],
+            "uri": f"rss:episode:{i}",
+            "directUrl": e["enclosure_url"],
+            "is_podcast": True,
+            "preview": "",
+        } for i, e in enumerate(feed["entries"], 1)]
+        return {"title": feed["title"], "subtitle": feed["subtitle"], "cover": feed["cover"],
+                "type": "podcast", "url": raw, "tracks": tracks}
+
+    am = APPLE_PODCAST_PATTERN.search(raw)
+    if am:
+        req = urllib.request.Request(
+            f"https://itunes.apple.com/lookup?id={am.group(1)}&entity=podcast",
+            headers={"User-Agent": USER_AGENT},
+        )
+        with urlopen_with_fallback(req, timeout=12) as resp:
+            res = (json.loads(resp.read().decode("utf-8", "replace")).get("results") or [])
+        feed_url = (res[0].get("feedUrl") or "").strip() if res else ""
+        if not feed_url:
+            raise ValueError("No public RSS feed found for that Apple Podcasts link")
+        return fetch_podcast(feed_url)
+
+    pm = PODCAST_PATTERN.search(raw)
+    if not pm:
+        raise ValueError("Invalid podcast link")
+    kind, ident = pm.group(1).lower(), pm.group(2)
+    cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+    csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
+    show_name, publisher, desc, cover, sp_eps = "", "", "", "", []
+    if cid and csec:
+        token = _spotify_api_token(cid, csec)
+
+        def _sp_get(path):
+            r = urllib.request.Request(f"https://api.spotify.com/v1/{path}", headers={"Authorization": f"Bearer {token}"})
+            with urlopen_with_fallback(r, timeout=15) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        if kind == "episode":
+            ep = _sp_get(f"episodes/{ident}")
+            show = ep.get("show") or {}
+            show_name = (show.get("name") or "").strip()
+            publisher = (show.get("publisher") or "").strip()
+            desc = (show.get("description") or "") + " " + (ep.get("description") or "")
+            imgs = show.get("images") or ep.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            sp_eps = [{
+                "title": (ep.get("name") or "").strip(),
+                "artist": publisher,
+                "album": show_name,
+                "date": (ep.get("release_date") or "")[:10],
+                "duration_ms": int(ep.get("duration_ms") or 0),
+                "cover": cover,
+                "uri": f"spotify:episode:{ident}",
+                "preview": ep.get("audio_preview_url") or "",
+            }]
+        else:
+            show = _sp_get(f"shows/{ident}")
+            show_name = (show.get("name") or "").strip()
+            publisher = (show.get("publisher") or "").strip()
+            desc = show.get("description") or ""
+            imgs = show.get("images") or []
+            cover = imgs[0].get("url", "") if imgs else ""
+            next_url = f"shows/{ident}/episodes?limit=50"
+            while next_url:
+                page = _sp_get(next_url) if not next_url.startswith("http") else json.loads(
+                    urlopen_with_fallback(urllib.request.Request(next_url, headers={"Authorization": f"Bearer {token}"}), timeout=15).read().decode("utf-8")
+                )
+                for ep in page.get("items") or []:
+                    if not isinstance(ep, dict):
+                        continue
+                    sp_eps.append({
+                        "title": (ep.get("name") or "").strip(),
+                        "artist": publisher,
+                        "album": show_name,
+                        "date": (ep.get("release_date") or "")[:10],
+                        "duration_ms": int(ep.get("duration_ms") or 0),
+                        "cover": cover,
+                        "uri": ep.get("uri") or "",
+                        "preview": ep.get("audio_preview_url") or "",
+                    })
+                next_url = page.get("next") or ""
+    else:
+        embed_url = f"https://open.spotify.com/embed/{kind}/{ident}"
+        req = urllib.request.Request(embed_url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
+        html_doc = urlopen_with_fallback(req, timeout=12).read().decode("utf-8", "replace")
+        parsed_emb = parse_embed(html_doc, embed_url)
+        show_name = parsed_emb["title"] if kind == "show" else (parsed_emb["subtitle"] or parsed_emb["title"])
+        publisher = parsed_emb["subtitle"]
+        cover = parsed_emb["cover"]
+        sp_eps = parsed_emb["tracks"]
+        if kind == "episode" and not sp_eps and parsed_emb.get("title"):
+            sp_eps = [{
+                "title": parsed_emb["title"],
+                "artist": publisher,
+                "album": show_name,
+                "date": "",
+                "duration_ms": 0,
+                "cover": cover,
+                "uri": f"spotify:episode:{ident}",
+                "preview": "",
+            }]
+
+    rss_url = resolve_podcast_rss(show_name, publisher=publisher, description=desc)
+    if not rss_url:
+        raise ValueError(f"No public RSS feed found for '{show_name or ident}'")
+    feed = _fetch_rss_feed(rss_url)
+    if not verify_podcast_feed(feed, show_name, sp_eps):
+        raise ValueError(f"Discovered RSS feed '{feed['title']}' did not match '{show_name}'")
+    tracks = match_podcast_episodes(sp_eps, feed["entries"])
+    if not tracks:
+        raise ValueError(f"No matching audio episodes found in RSS feed for '{show_name}'")
+    return {
+        "title": show_name or feed["title"],
+        "subtitle": publisher or feed["subtitle"],
+        "cover": cover or feed["cover"],
+        "type": "track" if kind == "episode" else "podcast",
+        "url": raw,
+        "tracks": tracks,
+    }
+
+
 def fetch_playlist(url, html_file=None):
-    if PODCAST_PATTERN.search((url or "").strip()):
-        raise ValueError("Spotify podcast episodes and shows are not supported.")
+    raw_url = (url or "").strip()
+    if not html_file and (PODCAST_PATTERN.search(raw_url) or APPLE_PODCAST_PATTERN.search(raw_url) or RSS_URL_PATTERN.search(raw_url)):
+        return fetch_podcast(raw_url)
     if not html_file and is_jiosaavn_url(url):
         return fetch_jiosaavn(url)
     if not html_file and is_deezer_url(url):
@@ -1384,17 +1701,49 @@ def search_ytm_catalog(query):
     return items
 
 
+def search_podcast_catalog(query):
+    """Search public podcasts via iTunes Search API."""
+    items = []
+    try:
+        url = "https://itunes.apple.com/search?" + urllib.parse.urlencode({
+            "term": query, "entity": "podcast", "limit": "6",
+        })
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=10) as resp:
+            results = json.loads(resp.read().decode("utf-8", "replace")).get("results") or []
+        for row in results:
+            if not isinstance(row, dict) or not row.get("feedUrl"):
+                continue
+            artist = (row.get("artistName") or "").strip()
+            count = row.get("trackCount") or 0
+            sub = " · ".join(p for p in (artist, f"{count} episodes" if count else "") if p)
+            items.append({
+                "type": "podcast",
+                "source": "Apple Podcasts",
+                "title": (row.get("collectionName") or "").strip(),
+                "subtitle": sub,
+                "duration_ms": 0,
+                "url": row["feedUrl"].strip(),
+                "cover": (row.get("artworkUrl600") or row.get("artworkUrl100") or "").strip(),
+                "jiosaavn_320": False,
+            })
+    except Exception:
+        pass
+    return items
+
+
 def search_music(query):
-    """Search JioSaavn, Deezer, Spotify (when configured), and YouTube Music in parallel."""
+    """Search JioSaavn, Deezer, Spotify (when configured), YouTube Music, and Podcasts in parallel."""
     q = (query or "").strip()
     if not q:
         return {"results": []}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         futs = [
             pool.submit(search_jiosaavn_catalog, q),
             pool.submit(search_deezer_catalog, q),
             pool.submit(search_spotify_catalog, q),
             pool.submit(search_ytm_catalog, q),
+            pool.submit(search_podcast_catalog, q),
         ]
         all_items = []
         for f in futs:
@@ -1402,8 +1751,8 @@ def search_music(query):
                 all_items.extend(f.result())
             except Exception:
                 pass
-    order = {"track": 0, "album": 1, "playlist": 2}
-    src_order = {"JioSaavn": 0, "Spotify": 1, "Deezer": 2, "YouTube Music": 3}
+    order = {"track": 0, "album": 1, "playlist": 2, "podcast": 3}
+    src_order = {"JioSaavn": 0, "Spotify": 1, "Deezer": 2, "YouTube Music": 3, "Apple Podcasts": 4}
     all_items.sort(key=lambda it: (order.get(it.get("type"), 9), src_order.get(it.get("source"), 9)))
     return {"results": all_items}
 
@@ -2065,6 +2414,56 @@ def jiosaavn_download_audio(match, final, audio_format, quality="0"):
                 pass
 
 
+def podcast_download_audio(track, match, final, audio_format, quality="0"):
+    url = (match.get("url") or track.get("directUrl") or "").strip()
+    if not url:
+        return False, "Missing podcast audio URL"
+    part = final + ".part"
+    try:
+        existing = os.path.getsize(part) if os.path.exists(part) else 0
+        headers = {"User-Agent": USER_AGENT}
+        if existing > 0:
+            headers["Range"] = f"bytes={existing}-"
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            resp = urlopen_with_fallback(req, timeout=60)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416 and existing > 0:
+                resp = None
+            else:
+                raise
+        if resp is not None:
+            with resp:
+                status = getattr(resp, "status", 200)
+                mode = "ab" if (status == 206 and existing > 0) else "wb"
+                total = int(resp.headers.get("Content-Length") or 0) + (existing if mode == "ab" else 0)
+                done_bytes = existing if mode == "ab" else 0
+                last_pct = -1
+                with open(part, mode) as out:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        done_bytes += len(chunk)
+                        if total > 0:
+                            pct = min(99, int(done_bytes * 100 / total))
+                            if pct >= last_pct + 5:
+                                last_pct = pct
+                                emit({"type": "progress", "index": track["index"], "percent": pct})
+        url_ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower().lstrip(".")
+        if (not quality or quality == "0") and url_ext == audio_format:
+            os.replace(part, final)
+            return True, ""
+        if convert_audio_ffmpeg(part, final, audio_format, quality):
+            if os.path.exists(part):
+                os.remove(part)
+            return True, ""
+        return False, f"Could not convert podcast audio to {audio_format}"
+    except Exception as exc:
+        return False, str(exc)
+
+
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
                    limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
@@ -2072,6 +2471,20 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     if os.path.exists(final) and not force:
         return "skipped", final, ""
     os.makedirs(os.path.dirname(final), exist_ok=True)
+
+    if track.get("is_podcast") or match.get("source") == "Podcast RSS":
+        ok, err = podcast_download_audio(track, match, final, audio_format, quality)
+        if not ok:
+            return "error", "", err
+        emit({"type": "progress", "index": track["index"], "percent": 100})
+        if trim_silence:
+            trim_silence_ffmpeg(final, audio_format, quality)
+        embed_metadata_ffmpeg(
+            final, track, audio_format,
+            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
+            lyrics_text="",
+        )
+        return "done", final, ""
 
     if match.get("deezer_id") and os.environ.get("TRACKDROP_DEEZER_ARL", "").strip():
         ok, err = deezer_download_audio(match, final, audio_format, quality)
@@ -2389,6 +2802,18 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True, allow_jiosaavn=T
         }], ""
     custom_url = (track.get("customUrl") or track.get("directUrl") or "").strip()
     if custom_url:
+        if track.get("is_podcast"):
+            return track, [{
+                "id": "",
+                "title": track.get("title", ""),
+                "channel": track.get("artist", "") or "Podcast RSS",
+                "source": "Podcast RSS",
+                "duration": int((track.get("duration_ms") or 0) / 1000),
+                "url": custom_url,
+                "score": 100.0,
+                "diff": 0.0,
+                "confidence": "good",
+            }], ""
         if custom_url.startswith("jiosaavn://") or is_jiosaavn_url(custom_url):
             try:
                 js_match = resolve_jiosaavn_override(custom_url)
@@ -2843,6 +3268,21 @@ def selftest():
     assert track_output_path({"index": 2, "disc": 3, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{disc}-{index} - {title}")[0] == "03-02 - Song"
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{index} - {artist} - {title}")[0] == "01 - Art - Song"
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{artist} - {title}")[0] == "Art - Song"
+    assert _parse_podcast_duration("1:02:03") == 3723000
+    assert _parse_podcast_duration("02:03") == 123000
+    assert _parse_podcast_duration("45") == 45000
+    rss_xml = """<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+        <title>Wild South Raiders Podcast</title><itunes:author>WSR</itunes:author>
+        <item><title>S01E23: Dorothy</title><pubDate>Sat, 05 Dec 2026 10:00:00 +0000</pubDate>
+        <itunes:duration>01:15:00</itunes:duration>
+        <enclosure url="https://cdn.example/ep23.mp3" type="audio/mpeg" length="12345"/></item>
+    </channel></rss>"""
+    parsed_rss = parse_rss_feed(rss_xml, "https://example.com/rss")
+    assert parsed_rss["title"] == "Wild South Raiders Podcast" and len(parsed_rss["entries"]) == 1
+    assert verify_podcast_feed(parsed_rss, "Wild South Raiders Podcast", [])
+    assert not verify_podcast_feed(parsed_rss, "Completely Different Show", [{"title": "Unrelated"}])
+    ep_matches = match_podcast_episodes([{"title": "S01E23 Dorothy", "date": "2026-12-05", "duration_ms": 4500000}], parsed_rss["entries"])
+    assert len(ep_matches) == 1 and ep_matches[0]["directUrl"] == "https://cdn.example/ep23.mp3"
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{title}")[0] == "Song"
     assert track_output_path(
         {"index": 1, "artist": "Art", "album": "Alb", "date": "2024-05-01", "title": "Song"},

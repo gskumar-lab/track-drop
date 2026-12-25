@@ -762,8 +762,10 @@ private slots:
 
         field->setProperty("text", "https://open.spotify.com/episode/123abc");
         QCOMPARE(backend.linkType(), QString("podcast"));
-        backend.fetchPlaylist();
-        QCOMPARE(backend.statusCode(), QString("error"));
+        field->setProperty("text", "https://podcasts.apple.com/us/podcast/demo/id123456");
+        QCOMPARE(backend.linkType(), QString("podcast"));
+        field->setProperty("text", "https://anchor.fm/s/1082563c8/podcast/rss");
+        QCOMPARE(backend.linkType(), QString("podcast"));
 
         field->setProperty("text", "https://www.jiosaavn.com/song/pathikichu/KiwfdyV2e3A");
         QCOMPARE(backend.linkType(), QString("track"));

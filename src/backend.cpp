@@ -80,6 +80,18 @@ QString detectLinkType(const QString &url) {
     if (podcastPattern.match(trimmed).hasMatch())
         return QStringLiteral("podcast");
 
+    static const QRegularExpression applePodcastPattern(
+        QStringLiteral("^https?://podcasts\\.apple\\.com/(?:[a-z]{2}/)?podcast/(?:[^/]+/)?id\\d+"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (applePodcastPattern.match(trimmed).hasMatch())
+        return QStringLiteral("podcast");
+
+    static const QRegularExpression rssPattern(
+        QStringLiteral("^https?://[^\\s]+(?:\\.rss|\\.xml|/rss|/feed)(?:[/?#].*)?$"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (rssPattern.match(trimmed).hasMatch())
+        return QStringLiteral("podcast");
+
     static const QRegularExpression jsPattern(
         QStringLiteral("^https?://(?:www\\.)?jiosaavn\\.com/(song|album|featured|s/playlist)/\\S+"),
         QRegularExpression::CaseInsensitiveOption);
@@ -864,10 +876,6 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
 void Backend::fetchPlaylist() {
     if (m_busy || m_playlistUrl.isEmpty())
         return;
-    if (m_linkType == QStringLiteral("podcast")) {
-        setStatus(QStringLiteral("error"), tr("Spotify podcast episodes and shows are not supported."));
-        return;
-    }
     if (m_linkType == QStringLiteral("search")) {
         m_searchResults.clear();
         emit searchResultsChanged();
