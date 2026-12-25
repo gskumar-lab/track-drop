@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <url>                    Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print track metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn]\n"
+           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn] [--deezer-arl TOKEN]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -106,7 +106,7 @@ int runCli(const QStringList &args) {
         return runProcess(python, {QStringLiteral("-u"), script, QStringLiteral("fetch"), url});
     }
 
-    QString url, outDir, format, quality, tmpl, limit, limitRate, jobs, matchJobs, cookies, proxy;
+    QString url, outDir, format, quality, tmpl, limit, limitRate, jobs, matchJobs, cookies, proxy, deezerArl;
     bool noArt = false;
     bool noSpotifyCover = false;
     bool force = false;
@@ -140,6 +140,8 @@ int runCli(const QStringList &args) {
             cookies = args[++i];
         } else if (arg == QStringLiteral("--proxy") && i + 1 < args.size()) {
             proxy = args[++i];
+        } else if (arg == QStringLiteral("--deezer-arl") && i + 1 < args.size()) {
+            deezerArl = args[++i];
         } else if (arg == QStringLiteral("--no-art")) {
             noArt = true;
         } else if (arg == QStringLiteral("--no-spotify-cover")) {
@@ -287,6 +289,8 @@ int runCli(const QStringList &args) {
         downloadArgs += QStringLiteral("--match-only");
     if (preferJioSaavn)
         downloadArgs += QStringLiteral("--prefer-jiosaavn");
+    if (!deezerArl.isEmpty())
+        downloadArgs += {QStringLiteral("--deezer-arl"), deezerArl};
     return runProcess(python, downloadArgs);
 }
 

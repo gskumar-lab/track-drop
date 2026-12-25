@@ -551,6 +551,15 @@ void Backend::setSpotifyClientSecret(const QString &secret) {
     emit spotifyCredentialsChanged();
 }
 
+void Backend::setDeezerArl(const QString &arl) {
+    const QString cleaned = arl.trimmed();
+    if (m_deezerArl == cleaned)
+        return;
+    m_deezerArl = cleaned;
+    saveSettings();
+    emit deezerArlChanged();
+}
+
 void Backend::setMatchJobs(int jobs) {
     jobs = std::clamp(jobs, 1, 16);
     if (m_matchJobs == jobs)
@@ -633,6 +642,7 @@ void Backend::loadSettings() {
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
+    m_deezerArl = settings.value(QStringLiteral("deezerArl")).toString().trimmed();
 }
 
 void Backend::saveSettings() const {
@@ -662,6 +672,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
+    settings.setValue(QStringLiteral("deezerArl"), m_deezerArl);
 }
 
 void Backend::notifyFinished() const {
@@ -762,6 +773,8 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     if (!m_proxyUrl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
+    if (!m_deezerArl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_DEEZER_ARL"), m_deezerArl);
     m_process.setProcessEnvironment(env);
 
     m_mode = mode;
@@ -1138,6 +1151,8 @@ void Backend::fetchCandidates(int trackIndex) {
         env.insert(QStringLiteral("TRACKDROP_COOKIES"), m_cookiesSource);
     if (!m_proxyUrl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
+    if (!m_deezerArl.isEmpty())
+        env.insert(QStringLiteral("TRACKDROP_DEEZER_ARL"), m_deezerArl);
     m_candidateProcess.setProcessEnvironment(env);
     QStringList args{
         script,

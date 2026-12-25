@@ -10,6 +10,7 @@ import argparse
 import base64
 import concurrent.futures
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -875,6 +876,186 @@ def fetch_deezer(url):
     return parse_deezer_data(data, kind, url)
 
 
+def _deezer_track_key(track_id):
+    h = hashlib.md5(str(track_id).encode("ascii")).hexdigest().encode("ascii")
+    secret = b"g4el58wc0zvf9na1"
+    return bytes(h[i] ^ h[i + 16] ^ secret[i] for i in range(16))
+
+
+def _deezer_decrypt_chunk(chunk, key):
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    iv = b"\x00\x01\x02\x03\x04\x05\x06\x07"
+    cipher = Cipher(algorithms.Blowfish(key), modes.CBC(iv))
+    decryptor = cipher.decryptor()
+    return decryptor.update(chunk) + decryptor.finalize()
+
+
+def _deezer_gw_call(method, arl, api_token="null", payload=None):
+    url = (
+        f"https://www.deezer.com/ajax/gw-light.php?method={urllib.parse.quote(method)}"
+        f"&input=3&api_version=1.0&api_token={urllib.parse.quote(api_token)}"
+    )
+    body = json.dumps(payload or {}).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=body,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Content-Type": "application/json",
+            "Cookie": f"arl={arl}",
+        },
+    )
+    with urlopen_with_fallback(req, timeout=15) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def deezer_stream_info(track_id, arl, want_flac=True):
+    """Fetch a signed Deezer CDN stream URL and format for track_id using an ARL token."""
+    user = _deezer_gw_call("deezer.getUserData", arl)
+    res = user.get("results") if isinstance(user, dict) else {}
+    check_form = (res or {}).get("checkForm") or ""
+    license_token = ((res or {}).get("USER") or {}).get("OPTIONS", {}).get("license_token") or ""
+    if not check_form or not license_token:
+        raise ValueError("Invalid or expired Deezer ARL token")
+    song_resp = _deezer_gw_call("song.getData", arl, api_token=check_form, payload={"sng_id": str(track_id)})
+    track_token = ((song_resp or {}).get("results") or {}).get("TRACK_TOKEN") or ""
+    if not track_token:
+        raise ValueError("Deezer track token unavailable")
+    formats = ([{"cipher": "BF_CBC_STRIPE", "format": "FLAC"}] if want_flac else []) + [
+        {"cipher": "BF_CBC_STRIPE", "format": "MP3_320"},
+        {"cipher": "BF_CBC_STRIPE", "format": "MP3_128"},
+    ]
+    media_req = urllib.request.Request(
+        "https://media.deezer.com/v1/get_url",
+        data=json.dumps({
+            "license_token": license_token,
+            "media": [{"type": "FULL", "formats": formats}],
+            "track_tokens": [track_token],
+        }).encode("utf-8"),
+        headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
+    )
+    with urlopen_with_fallback(media_req, timeout=15) as resp:
+        media_data = json.loads(resp.read().decode("utf-8", "replace"))
+    item = ((media_data.get("data") or [{}])[0].get("media") or [{}])[0]
+    sources = item.get("sources") or []
+    if not sources or not sources[0].get("url"):
+        raise ValueError("No Deezer stream URL returned (account may not allow this quality)")
+    return sources[0]["url"], (item.get("format") or "MP3_320")
+
+
+def deezer_download_audio(match, final_path, audio_format, quality):
+    arl = os.environ.get("TRACKDROP_DEEZER_ARL", "").strip()
+    track_id = str(match.get("deezer_id") or match.get("id") or "").strip()
+    if not arl or not track_id:
+        return False, "Missing Deezer ARL or track ID"
+    try:
+        want_flac = quality in ("0", "")
+        stream_url, src_fmt = deezer_stream_info(track_id, arl, want_flac=want_flac)
+    except Exception as exc:
+        return False, f"Deezer stream failed: {exc}"
+    raw_ext = ".flac" if "FLAC" in src_fmt.upper() else ".mp3"
+    raw_path = final_path + ".dz" + raw_ext
+    key = _deezer_track_key(track_id)
+    try:
+        req = urllib.request.Request(stream_url, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=60) as resp, open(raw_path, "wb") as out:
+            idx = 0
+            while True:
+                buf = bytearray()
+                while len(buf) < 2048:
+                    part = resp.read(2048 - len(buf))
+                    if not part:
+                        break
+                    buf.extend(part)
+                if not buf:
+                    break
+                chunk = bytes(buf)
+                if idx % 3 == 0 and len(chunk) == 2048:
+                    chunk = _deezer_decrypt_chunk(chunk, key)
+                out.write(chunk)
+                idx += 1
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            if os.path.exists(raw_path):
+                os.remove(raw_path)
+            return False, "ffmpeg is required to process Deezer audio"
+        cmd = [ffmpeg, "-y", "-i", raw_path, "-vn"]
+        if audio_format == "mp3":
+            br = "320k" if quality in ("0", "320K", "") else quality.lower()
+            cmd += ["-c:a", "libmp3lame", "-b:a", br]
+        elif audio_format == "opus":
+            br = "192k" if quality in ("0", "320K", "") else quality.lower()
+            cmd += ["-c:a", "libopus", "-b:a", br]
+        else:
+            cmd += ["-c:a", "aac", "-b:a", "256k" if quality in ("0", "320K", "") else quality.lower()]
+        cmd.append(final_path)
+        run_cmd(cmd, check=True)
+        return True, ""
+    except Exception as exc:
+        return False, f"Deezer download failed: {exc}"
+    finally:
+        if os.path.exists(raw_path):
+            try:
+                os.remove(raw_path)
+            except OSError:
+                pass
+
+
+def parse_deezer_search_results(results):
+    candidates = []
+    for song in results or []:
+        if not isinstance(song, dict) or not song.get("id"):
+            continue
+        tid = str(song["id"])
+        artist_obj = song.get("artist") if isinstance(song.get("artist"), dict) else {}
+        album_obj = song.get("album") if isinstance(song.get("album"), dict) else {}
+        candidates.append({
+            "id": tid,
+            "title": (song.get("title") or "").strip(),
+            "channel": "Deezer",
+            "artist": (artist_obj.get("name") or "").strip(),
+            "album": (album_obj.get("title") or "").strip(),
+            "duration": float(song.get("duration") or 0),
+            "webpage_url": (song.get("link") or f"https://www.deezer.com/track/{tid}").strip(),
+            "deezer_id": tid,
+        })
+    return candidates
+
+
+def search_deezer_matches(track):
+    isrc = (track.get("isrc") or "").strip()
+    if isrc:
+        try:
+            exact = _deezer_api(f"track/isrc:{urllib.parse.quote(isrc)}")
+            if isinstance(exact, dict) and exact.get("id"):
+                cands = parse_deezer_search_results([exact])
+                if cands:
+                    return [{
+                        "id": cands[0]["id"],
+                        "title": cands[0]["title"],
+                        "channel": "Deezer",
+                        "source": "Deezer",
+                        "duration": cands[0]["duration"],
+                        "url": cands[0]["webpage_url"],
+                        "deezer_id": cands[0]["deezer_id"],
+                        "score": 100.0,
+                        "diff": 0.0,
+                        "confidence": "good",
+                    }]
+        except Exception:
+            pass
+    lead = (track.get("artist") or "").split(",")[0].strip()
+    title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
+    query = f"{title} {lead}".strip()
+    if not query:
+        return []
+    try:
+        data = _deezer_api("search?" + urllib.parse.urlencode({"q": query, "limit": "4"}))
+        cands = parse_deezer_search_results(data.get("data") or [])
+        return ranked_matches(track, cands)
+    except Exception:
+        return []
+
+
 def fetch_playlist(url, html_file=None):
     if PODCAST_PATTERN.search((url or "").strip()):
         raise ValueError("Spotify podcast episodes and shows are not supported.")
@@ -1502,6 +1683,25 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     if os.path.exists(final) and not force:
         return "skipped", final, ""
 
+    if match.get("deezer_id") and os.environ.get("TRACKDROP_DEEZER_ARL", "").strip():
+        ok, err = deezer_download_audio(match, final, audio_format, quality)
+        if not ok:
+            return "error", "", err
+        emit({"type": "progress", "index": track["index"], "percent": 100})
+        if trim_silence:
+            trim_silence_ffmpeg(final, audio_format, quality)
+        lyrics_text = (
+            fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
+            if (save_lyrics or embed_lyrics)
+            else ""
+        )
+        embed_metadata_ffmpeg(
+            final, track, audio_format,
+            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
+            lyrics_text=lyrics_text if embed_lyrics else "",
+        )
+        return "done", final, ""
+
     if match.get("jiosaavn_enc") or (match.get("url") or "").startswith("jiosaavn://"):
         ok, err = jiosaavn_download_audio(match, final, audio_format, quality)
         if not ok:
@@ -1624,9 +1824,13 @@ def ranked_matches(track, candidates):
         if not cand_url:
             cand_url = "https://www.youtube.com/watch?v=" + candidate.get("id", "")
         source = (
-            "JioSaavn"
-            if candidate.get("jiosaavn_enc")
-            else ("YouTube Music" if "music.youtube.com" in cand_url else "YouTube")
+            "Deezer"
+            if candidate.get("deezer_id")
+            else (
+                "JioSaavn"
+                if candidate.get("jiosaavn_enc")
+                else ("YouTube Music" if "music.youtube.com" in cand_url else "YouTube")
+            )
         )
         entry = {
             "id": candidate.get("id", ""),
@@ -1639,6 +1843,8 @@ def ranked_matches(track, candidates):
             "diff": round(diff, 1),
             "confidence": "low" if (bad or artist_miss or lang_mismatch or diff > dur_limit or score < 55) else "good",
         }
+        if candidate.get("deezer_id"):
+            entry["deezer_id"] = candidate["deezer_id"]
         if candidate.get("jiosaavn_enc"):
             entry["jiosaavn_enc"] = candidate["jiosaavn_enc"]
             entry["jiosaavn_320"] = bool(candidate.get("jiosaavn_320", True))
@@ -1719,12 +1925,17 @@ def find_multi_source_candidates(track, prefer_jiosaavn=False):
     def _js():
         return search_jiosaavn_matches(track)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         yt_fut = pool.submit(_yt)
         js_fut = pool.submit(_js)
+        dz_fut = pool.submit(search_deezer_matches, track) if os.environ.get("TRACKDROP_DEEZER_ARL", "").strip() else None
         yt_matches = yt_fut.result()
         js_matches = js_fut.result()
-    return _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn)
+        dz_matches = dz_fut.result() if dz_fut else []
+    merged_yt_js = _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn)
+    if dz_matches:
+        return _merge_multi_source_candidates(dz_matches, merged_yt_js, prefer_jiosaavn=False, limit=6)
+    return merged_yt_js
 
 
 def match_track(track, prefer_jiosaavn=False):
@@ -1780,6 +1991,10 @@ def match_track(track, prefer_jiosaavn=False):
             "confidence": "good",
         }], ""
     try:
+        if os.environ.get("TRACKDROP_DEEZER_ARL", "").strip():
+            dz_matches = search_deezer_matches(track)
+            if dz_matches and dz_matches[0].get("confidence") == "good":
+                return track, dz_matches, ""
         js_matches = search_jiosaavn_matches(track) if prefer_jiosaavn else []
         if js_matches and js_matches[0].get("confidence") == "good":
             return track, js_matches, ""
@@ -2078,6 +2293,14 @@ def selftest():
     }, "track", "https://www.deezer.com/track/3135556")
     assert dz_data["type"] == "track" and dz_data["tracks"][0]["isrc"] == "GBDUW0000059"
     assert dz_data["tracks"][0]["duration_ms"] == 224000
+    dz_key = _deezer_track_key("3135556")
+    assert len(dz_key) == 16
+    dz_cands = parse_deezer_search_results([
+        {"id": 3135556, "title": "Harder, Better, Faster, Stronger", "duration": 224,
+         "artist": {"name": "Daft Punk"}, "album": {"title": "Discovery"}}
+    ])
+    dz_ranked = ranked_matches({"title": "Harder, Better, Faster, Stronger", "artist": "Daft Punk", "duration_ms": 224000}, dz_cands)
+    assert dz_ranked and dz_ranked[0]["source"] == "Deezer" and dz_ranked[0]["deezer_id"] == "3135556"
     js_data = parse_jiosaavn_data({
         "songs": [{"id": "8mu91AdM", "title": "Pathikichu", "image": "https://img/150x150.jpg",
                    "more_info": {"album": "Vidaamuyarchi", "duration": "208", "320kbps": "true",
@@ -2189,6 +2412,7 @@ def main():
     download.add_argument("--proxy", default="")
     download.add_argument("--match-only", action="store_true")
     download.add_argument("--prefer-jiosaavn", action="store_true")
+    download.add_argument("--deezer-arl", default="")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -2210,6 +2434,8 @@ def main():
                 os.environ["TRACKDROP_COOKIES"] = args.cookies
             if getattr(args, "proxy", ""):
                 os.environ["TRACKDROP_PROXY"] = args.proxy
+            if getattr(args, "deezer_arl", ""):
+                os.environ["TRACKDROP_DEEZER_ARL"] = args.deezer_arl
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,

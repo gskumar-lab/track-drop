@@ -420,6 +420,8 @@ private slots:
         QVERIFY(args.contains("--trim-silence"));
         QVERIFY(args.contains("--embed-lyrics"));
         QVERIFY(args.contains("--prefer-jiosaavn"));
+        backend.setDeezerArl("test_arl");
+        QCOMPARE(backend.deezerArl(), QString("test_arl"));
 
         backend.matchOnly();
         QTRY_VERIFY(!backend.busy());

@@ -236,6 +236,10 @@ ApplicationWindow {
             if (clientSecretField.text !== backend.spotifyClientSecret)
                 clientSecretField.text = backend.spotifyClientSecret
         }
+        function onDeezerArlChanged() {
+            if (deezerArlField.text !== backend.deezerArl)
+                deezerArlField.text = backend.deezerArl
+        }
     }
 
     function linkTypeLabel() {
@@ -1522,6 +1526,28 @@ ApplicationWindow {
                                 placeholderText: qsTr("Optional (for 50+ track playlists)")
                                 text: backend.spotifyClientSecret
                                 onTextChanged: if (backend.spotifyClientSecret !== text) backend.spotifyClientSecret = text
+                                selectByMouse: true
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Label {
+                                Layout.preferredWidth: 145
+                                text: qsTr("Deezer ARL")
+                                font.pixelSize: 14
+                            }
+                            TextField {
+                                id: deezerArlField
+                                objectName: "deezerArlField"
+                                Layout.fillWidth: true
+                                enabled: !backend.busy
+                                font.pixelSize: 14
+                                echoMode: TextInput.Password
+                                placeholderText: qsTr("Optional (320k MP3 / FLAC via Deezer)")
+                                text: backend.deezerArl
+                                onTextChanged: if (backend.deezerArl !== text) backend.deezerArl = text
                                 selectByMouse: true
                             }
                         }
