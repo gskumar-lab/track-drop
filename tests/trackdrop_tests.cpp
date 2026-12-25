@@ -767,6 +767,13 @@ private slots:
         field->setProperty("text", "https://www.jiosaavn.com/featured/top-hits/xyz789");
         QCOMPARE(backend.linkType(), QString("playlist"));
 
+        field->setProperty("text", "https://www.deezer.com/track/3135556");
+        QCOMPARE(backend.linkType(), QString("track"));
+        field->setProperty("text", "https://www.deezer.com/en/album/302127");
+        QCOMPARE(backend.linkType(), QString("album"));
+        field->setProperty("text", "https://www.deezer.com/playlist/908622995");
+        QCOMPARE(backend.linkType(), QString("playlist"));
+
         QCOMPARE(backend.previewingUri(), QString(""));
         backend.togglePreview(QString(), QString());
         backend.stopPreview();

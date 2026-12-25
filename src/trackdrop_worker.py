@@ -60,6 +60,10 @@ JIOSAAVN_PATTERN = re.compile(
     r"^https?://(?:www\.)?jiosaavn\.com/(song|album|featured|s/playlist)/[^\s?#]+/([A-Za-z0-9_,-]+)",
     re.IGNORECASE,
 )
+DEEZER_PATTERN = re.compile(
+    r"^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(track|album|playlist)/(\d+)",
+    re.IGNORECASE,
+)
 APPLE_SERIALIZED_DATA = re.compile(
     r'<script[^>]+id=["\']serialized-server-data["\'][^>]*>(.*?)</script>', re.DOTALL
 )
@@ -795,18 +799,96 @@ def jiosaavn_stream_url(enc_url, high_bitrate=True):
     return auth_url
 
 
+def is_deezer_url(url):
+    return bool(DEEZER_PATTERN.search((url or "").strip()))
+
+
+def _deezer_api(path):
+    url = "https://api.deezer.com/" + path.lstrip("/")
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urlopen_with_fallback(req, timeout=12) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _deezer_song_to_track(song, index, fallback_album="", fallback_artist=""):
+    artist_obj = song.get("artist") if isinstance(song.get("artist"), dict) else {}
+    album_obj = song.get("album") if isinstance(song.get("album"), dict) else {}
+    contributors = song.get("contributors") if isinstance(song.get("contributors"), list) else []
+    artists = ", ".join(c.get("name", "") for c in contributors if isinstance(c, dict) and c.get("name"))
+    if not artists:
+        artists = (artist_obj.get("name") or fallback_artist or "").strip()
+    tid = str(song.get("id") or "").strip()
+    return {
+        "index": index,
+        "title": (song.get("title") or song.get("title_short") or "Unknown").strip(),
+        "artist": artists,
+        "album": (album_obj.get("title") or fallback_album or "").strip(),
+        "album_artist": (artist_obj.get("name") or fallback_artist or artists.split(",")[0]).strip(),
+        "date": (song.get("release_date") or album_obj.get("release_date") or "")[:10],
+        "duration_ms": int(float(song.get("duration") or 0) * 1000),
+        "isrc": (song.get("isrc") or "").strip(),
+        "uri": f"deezer:track:{tid}" if tid else "",
+        "preview": (song.get("preview") or "").strip(),
+    }
+
+
+def parse_deezer_data(data, kind, source_url):
+    if not isinstance(data, dict) or data.get("error"):
+        msg = (data.get("error") or {}).get("message") if isinstance(data, dict) else ""
+        raise ValueError(msg or "Could not load that Deezer link")
+    if kind == "track":
+        title = (data.get("title") or "Deezer").strip()
+        artist = ((data.get("artist") or {}).get("name") or "").strip()
+        cover = ((data.get("album") or {}).get("cover_xl") or (data.get("album") or {}).get("cover_big") or "").strip()
+        tracks = [_deezer_song_to_track(data, 1)]
+    else:
+        raw_tracks = (data.get("tracks") or {}).get("data") or []
+        title = (data.get("title") or "Deezer").strip()
+        if kind == "album":
+            artist = ((data.get("artist") or {}).get("name") or "").strip()
+            cover = (data.get("cover_xl") or data.get("cover_big") or "").strip()
+        else:
+            artist = ((data.get("creator") or {}).get("name") or "").strip()
+            cover = (data.get("picture_xl") or data.get("picture_big") or "").strip()
+        tracks = [
+            _deezer_song_to_track(t, i, fallback_album=title if kind == "album" else "", fallback_artist=artist if kind == "album" else "")
+            for i, t in enumerate(raw_tracks, 1) if isinstance(t, dict)
+        ]
+    if not tracks:
+        raise ValueError("No tracks found in that Deezer link")
+    return {
+        "title": title,
+        "subtitle": artist,
+        "cover": cover,
+        "type": kind,
+        "url": source_url.strip(),
+        "tracks": tracks,
+    }
+
+
+def fetch_deezer(url):
+    match = DEEZER_PATTERN.search(url.strip())
+    if not match:
+        raise ValueError("Invalid Deezer link")
+    kind, item_id = match.group(1).lower(), match.group(2)
+    data = _deezer_api(f"{kind}/{item_id}")
+    return parse_deezer_data(data, kind, url)
+
+
 def fetch_playlist(url, html_file=None):
     if PODCAST_PATTERN.search((url or "").strip()):
         raise ValueError("Spotify podcast episodes and shows are not supported.")
     if not html_file and is_jiosaavn_url(url):
         return fetch_jiosaavn(url)
+    if not html_file and is_deezer_url(url):
+        return fetch_deezer(url)
     if is_apple_music_url(url):
         return fetch_apple_music(url, html_file=html_file)
     if not html_file and is_direct_ytdlp_url(url):
         return fetch_youtube(url)
     parsed = normalize_spotify_url(url)
     if not parsed:
-        raise ValueError("That is not a Spotify, Apple Music, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
+        raise ValueError("That is not a Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
@@ -1987,6 +2069,15 @@ def selftest():
     stay_extra = {"title": "Stay With Me", "channel": "Artist - Topic", "duration": 180}
     assert score_candidate(stay_tr, stay_exact)[0] > score_candidate(stay_tr, stay_extra)[0]
     assert is_jiosaavn_url("https://www.jiosaavn.com/song/pathikichu/KiwfdyV2e3A")
+    assert is_deezer_url("https://www.deezer.com/track/3135556")
+    assert is_deezer_url("https://www.deezer.com/en/album/302127")
+    dz_data = parse_deezer_data({
+        "id": 3135556, "title": "Harder, Better, Faster, Stronger", "duration": 224,
+        "isrc": "GBDUW0000059", "artist": {"name": "Daft Punk"},
+        "album": {"title": "Discovery", "cover_xl": "https://dz/cover.jpg"},
+    }, "track", "https://www.deezer.com/track/3135556")
+    assert dz_data["type"] == "track" and dz_data["tracks"][0]["isrc"] == "GBDUW0000059"
+    assert dz_data["tracks"][0]["duration_ms"] == 224000
     js_data = parse_jiosaavn_data({
         "songs": [{"id": "8mu91AdM", "title": "Pathikichu", "image": "https://img/150x150.jpg",
                    "more_info": {"album": "Vidaamuyarchi", "duration": "208", "320kbps": "true",

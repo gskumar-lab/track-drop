@@ -87,6 +87,13 @@ QString detectLinkType(const QString &url) {
             return QStringLiteral("album");
         return QStringLiteral("playlist");
     }
+
+    static const QRegularExpression dzPattern(
+        QStringLiteral("^https?://(?:www\\.)?deezer\\.com/(?:[a-z]{2}/)?(track|album|playlist)/\\d+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto dzMatch = dzPattern.match(trimmed);
+    if (dzMatch.hasMatch())
+        return dzMatch.captured(1).toLower();
     return {};
 }
 
