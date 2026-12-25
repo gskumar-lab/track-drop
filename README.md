@@ -66,19 +66,21 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 
 Click **Settings** (or press `Ctrl+,`) to configure:
 - **Parallel matching** & **Parallel downloading**: How many tracks are matched and downloaded concurrently.
-- **Embed cover art** & **Use Spotify cover art**: Embeds Spotify's square cover art (`m4a`, `mp3`, and `opus`), or falls back to the YouTube thumbnail when off.
+- **Embed cover art**, **Use Spotify cover art**, & **Cover art size**: Embeds per-track or playlist square cover art (`Original`, `640 px`, or `300 px`), or falls back to the YouTube thumbnail when off.
 - **Overwrite existing files**: Re-download and replace files that already exist.
-- **Filename format**: `{index} - {artist} - {title}`, `{disc}-{index} - {artist} - {title}`, `{artist} - {title}`, or `{title}`, with a live filename preview.
+- **Filename format**: `{index} - {artist} - {title}`, `{disc}-{index} - {artist} - {title}`, `{artist} - {title}`, `{title}`, `{artist}/{album}/{index} - {title}`, or `{artist}/{album} ({year})/{index} - {title}`, with a live preview.
+- **Plex / Jellyfin / Navidrome preset**: One-click button in Settings to configure `Artist/Album (Year)/01 - Title` folders, embedded/folder cover art, and `.lrc` lyrics.
 - **Download speed limit**: Cap download bandwidth (`Unlimited`, `500 KB/s`, `1 MB/s`, `2 MB/s`, or `5 MB/s`).
 - **YouTube cookies** & **Proxy URL**: Use browser cookies (`firefox`, `chrome`, `chromium`, `brave`, `edge`) or an HTTP/SOCKS5 proxy when needed.
 - **Trim non-music intros/outros (SponsorBlock)** & **Trim leading/trailing silence**: Strip spoken intros/outros or dead air.
 - **Save `cover.jpg` in album/playlist folder** & **Open output folder when done**: Extra library-folder convenience toggles.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
 - **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
+- **Enrich tags via MusicBrainz**: Optionally query MusicBrainz for missing album, release year, and genre tags.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
 - **Deezer ARL** *(optional)*: Supply a Deezer ARL token for ISRC-matched 320 kbps MP3 / FLAC downloads from Deezer.
 - **Preferred audio source** *(default: `JioSaavn (320k)`)*: Choose between `JioSaavn (320k)` and `YouTube Music` for confident matches (the other source is still used automatically as fallback).
-- **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
+- **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Copy diagnostics**, **Recheck**, and **Install missing** buttons.
 
 All preferences are saved automatically between launches.
 
@@ -109,7 +111,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```
