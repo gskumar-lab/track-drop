@@ -77,7 +77,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
 - **Deezer ARL** *(optional)*: Supply a Deezer ARL token for ISRC-matched 320 kbps MP3 / FLAC downloads from Deezer.
-- **Prefer JioSaavn for audio matching** *(enabled by default)*: Prioritizes 320 kbps AAC studio audio from JioSaavn when a good match is found before falling back to YouTube Music (turn off to prefer YouTube Music first).
+- **Preferred audio source** *(default: `JioSaavn (320k)`)*: Choose between `JioSaavn (320k)` and `YouTube Music` for confident matches (the other source is still used automatically as fallback).
 - **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
 
 All preferences are saved automatically between launches.

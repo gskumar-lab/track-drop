@@ -227,8 +227,9 @@ ApplicationWindow {
                 openWhenDoneSwitch.checked = backend.openWhenDone
         }
         function onPreferJioSaavnChanged() {
-            if (preferJioSaavnSwitch.checked !== backend.preferJioSaavn)
-                preferJioSaavnSwitch.checked = backend.preferJioSaavn
+            const idx = backend.preferJioSaavn ? 0 : 1
+            if (preferJioSaavnBox.currentIndex !== idx)
+                preferJioSaavnBox.currentIndex = idx
         }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
@@ -1296,15 +1297,29 @@ ApplicationWindow {
                             }
                         }
 
-                        Switch {
-                            id: preferJioSaavnSwitch
-                            objectName: "preferJioSaavnSwitch"
+                        RowLayout {
                             Layout.fillWidth: true
-                            enabled: !backend.busy
-                            font.pixelSize: 14
-                            text: qsTr("Prefer JioSaavn for audio matching")
-                            checked: backend.preferJioSaavn
-                            onToggled: if (backend.preferJioSaavn !== checked) backend.preferJioSaavn = checked
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Preferred audio source")
+                                font.pixelSize: 14
+                            }
+                            ComboBox {
+                                id: preferJioSaavnBox
+                                objectName: "preferJioSaavnBox"
+                                enabled: !backend.busy
+                                Layout.preferredWidth: 180
+                                font.pixelSize: 14
+                                popup.font.pixelSize: 14
+                                model: [qsTr("JioSaavn (320k)"), qsTr("YouTube Music")]
+                                readonly property var values: [true, false]
+                                currentIndex: backend.preferJioSaavn ? 0 : 1
+                                onActivated: function(index) {
+                                    if (index >= 0)
+                                        backend.preferJioSaavn = values[index]
+                                }
+                                onCurrentIndexChanged: if (currentIndex >= 0 && backend.preferJioSaavn !== values[currentIndex]) backend.preferJioSaavn = values[currentIndex]
+                            }
                         }
 
                         Switch {

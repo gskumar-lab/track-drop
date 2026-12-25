@@ -638,7 +638,8 @@ void Backend::loadSettings() {
     m_saveCoverFile = settings.value(QStringLiteral("saveCoverFile"), m_saveCoverFile).toBool();
     m_trimSilence = settings.value(QStringLiteral("trimSilence"), m_trimSilence).toBool();
     m_openWhenDone = settings.value(QStringLiteral("openWhenDone"), m_openWhenDone).toBool();
-    m_preferJioSaavn = settings.value(QStringLiteral("preferJioSaavn"), m_preferJioSaavn).toBool();
+    const QString prefSrc = settings.value(QStringLiteral("preferredSource"), QStringLiteral("jiosaavn")).toString().trimmed().toLower();
+    m_preferJioSaavn = (prefSrc != QStringLiteral("youtube"));
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
@@ -668,7 +669,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("saveCoverFile"), m_saveCoverFile);
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
     settings.setValue(QStringLiteral("openWhenDone"), m_openWhenDone);
-    settings.setValue(QStringLiteral("preferJioSaavn"), m_preferJioSaavn);
+    settings.setValue(QStringLiteral("preferredSource"), m_preferJioSaavn ? QStringLiteral("jiosaavn") : QStringLiteral("youtube"));
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
