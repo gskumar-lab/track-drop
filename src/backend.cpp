@@ -1528,6 +1528,7 @@ void Backend::handleFetchLine(const QJsonObject &object) {
             {QStringLiteral("album_artist"), track.value(QStringLiteral("album_artist")).toString()},
             {QStringLiteral("date"), track.value(QStringLiteral("date")).toString()},
             {QStringLiteral("isrc"), track.value(QStringLiteral("isrc")).toString()},
+            {QStringLiteral("is_podcast"), track.value(QStringLiteral("is_podcast")).toBool()},
             {QStringLiteral("cover"), track.value(QStringLiteral("cover")).toString()},
             {QStringLiteral("genre"), track.value(QStringLiteral("genre")).toString()},
             {QStringLiteral("preview"), track.value(QStringLiteral("preview")).toString()},
