@@ -10,7 +10,6 @@ Planned medium and large features for future releases:
 
 ## 3. Matching & Additional Sources
 - **Gaana support**: Secondary Indian/film music source alongside JioSaavn for links and fallback matching.
-- **Optional Deezer (ARL) lossless source**: Optional user-supplied Deezer ARL token in Settings for ISRC-matched 320 kbps MP3 / 16-bit FLAC downloads.
 - **Piped / Invidious fallback (inspired by Spotube)**: Fall back to a Piped/Invidious instance for search and audio streams when YouTube triggers bot-checks or rate limits (`429`).
 
 ## 4. Search, History & Convenience
