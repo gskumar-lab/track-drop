@@ -77,7 +77,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
 - **Spotify Client ID / Secret** *(optional)*: Load playlists with 50+ tracks via Spotify's Web API (and enable ISRC-first matching).
 - **Deezer ARL** *(optional)*: Supply a Deezer ARL token for ISRC-matched 320 kbps MP3 / FLAC downloads from Deezer.
-- **Prefer JioSaavn for audio matching**: Prioritizes 320 kbps AAC studio audio from JioSaavn before falling back to YouTube Music (JioSaavn is also used automatically as a fallback when YouTube Music returns no match or a low-confidence match).
+- **Prefer JioSaavn for audio matching** *(enabled by default)*: Prioritizes 320 kbps AAC studio audio from JioSaavn when a good match is found before falling back to YouTube Music (turn off to prefer YouTube Music first).
 - **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Recheck** and **Install missing** buttons.
 
 All preferences are saved automatically between launches.
@@ -109,7 +109,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
+trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```

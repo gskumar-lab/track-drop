@@ -241,7 +241,7 @@ private:
     bool m_saveCoverFile = false;
     bool m_trimSilence = false;
     bool m_openWhenDone = false;
-    bool m_preferJioSaavn = false;
+    bool m_preferJioSaavn = true;
     double m_zoomFactor = 1.0;
     QString m_spotifyClientId;
     QString m_spotifyClientSecret;

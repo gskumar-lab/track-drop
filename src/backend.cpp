@@ -923,6 +923,8 @@ void Backend::downloadAll() {
         args += QStringLiteral("--embed-lyrics");
     if (m_preferJioSaavn)
         args += QStringLiteral("--prefer-jiosaavn");
+    else
+        args += QStringLiteral("--no-prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)
@@ -973,6 +975,8 @@ void Backend::matchOnly() {
                      QStringLiteral("--match-only")};
     if (m_preferJioSaavn)
         args += QStringLiteral("--prefer-jiosaavn");
+    else
+        args += QStringLiteral("--no-prefer-jiosaavn");
     startWorker(Mode::Download, args);
 }
 
@@ -1026,6 +1030,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--embed-lyrics");
     if (m_preferJioSaavn)
         args += QStringLiteral("--prefer-jiosaavn");
+    else
+        args += QStringLiteral("--no-prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
     if (m_saveCoverFile)
@@ -1163,6 +1169,8 @@ void Backend::fetchCandidates(int trackIndex) {
     };
     if (m_preferJioSaavn)
         args << QStringLiteral("--prefer-jiosaavn");
+    else
+        args << QStringLiteral("--no-prefer-jiosaavn");
     m_candidateProcess.start(m_python, args);
 }
 
