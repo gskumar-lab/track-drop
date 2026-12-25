@@ -1981,7 +1981,8 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
         return track, [{
             "id": (track.get("uri") or "").split(":")[-1],
             "title": track.get("title", ""),
-            "channel": "JioSaavn",
+            "channel": track.get("artist", "") or "JioSaavn",
+            "source": "JioSaavn",
             "duration": int((track.get("duration_ms") or 0) / 1000),
             "url": track.get("directUrl") or track.get("uri") or "jiosaavn://",
             "jiosaavn_enc": track.get("jiosaavn_enc"),
@@ -2015,6 +2016,7 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
                     "id": c.get("id", ""),
                     "title": c.get("title", track.get("title", "")),
                     "channel": c.get("channel", ""),
+                    "source": "YouTube Music" if "music.youtube.com" in custom_url else "YouTube",
                     "duration": c.get("duration") or 0,
                     "url": custom_url,
                     "score": 100.0,

@@ -210,14 +210,17 @@ void Backend::loadDemo() {
                     {QStringLiteral("duration_ms"), 204000},
                     {QStringLiteral("status"), QStringLiteral("done")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Morning Light")},
-                    {QStringLiteral("matchChannel"), QStringLiteral("North Harbor - Topic")}},
+                    {QStringLiteral("matchChannel"), QStringLiteral("North Harbor - Topic")},
+                    {QStringLiteral("matchSource"), QStringLiteral("YouTube Music")}},
         QVariantMap{{QStringLiteral("index"), 2}, {QStringLiteral("title"), QStringLiteral("Paper Planes (feat. Juniper)")},
                     {QStringLiteral("artist"), QStringLiteral("The Long Way")},
                     {QStringLiteral("duration"), QStringLiteral("4:02")},
                     {QStringLiteral("duration_ms"), 242000},
                     {QStringLiteral("status"), QStringLiteral("done")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Paper Planes")},
-                    {QStringLiteral("matchChannel"), QStringLiteral("The Long Way - Topic")}},
+                    {QStringLiteral("matchChannel"), QStringLiteral("The Long Way - Topic")},
+                    {QStringLiteral("matchSource"), QStringLiteral("JioSaavn")},
+                    {QStringLiteral("match320"), true}},
         QVariantMap{{QStringLiteral("index"), 3}, {QStringLiteral("title"), QStringLiteral("Slow Motion")},
                     {QStringLiteral("artist"), QStringLiteral("Vera Sol")},
                     {QStringLiteral("duration"), QStringLiteral("2:58")},
@@ -225,6 +228,7 @@ void Backend::loadDemo() {
                     {QStringLiteral("status"), QStringLiteral("downloading")},
                     {QStringLiteral("matchTitle"), QStringLiteral("Slow Motion")},
                     {QStringLiteral("matchChannel"), QStringLiteral("Vera Sol - Topic")},
+                    {QStringLiteral("matchSource"), QStringLiteral("YouTube Music")},
                     {QStringLiteral("progress"), 60}},
         QVariantMap{{QStringLiteral("index"), 4}, {QStringLiteral("title"), QStringLiteral("Afterglow")},
                     {QStringLiteral("artist"), QStringLiteral("Kite & Compass")},
@@ -879,6 +883,8 @@ void Backend::downloadAll() {
         track.insert(QStringLiteral("status"), isSelected ? QStringLiteral("pending") : QStringLiteral("skipped"));
         track.insert(QStringLiteral("matchTitle"), QString());
         track.insert(QStringLiteral("matchChannel"), QString());
+        track.insert(QStringLiteral("matchSource"), QString());
+        track.insert(QStringLiteral("match320"), false);
         track.insert(QStringLiteral("confidence"), QString());
         track.insert(QStringLiteral("file"), QString());
         track.insert(QStringLiteral("error"), QString());
@@ -947,6 +953,8 @@ void Backend::matchOnly() {
         track.insert(QStringLiteral("status"), QStringLiteral("pending"));
         track.insert(QStringLiteral("matchTitle"), QString());
         track.insert(QStringLiteral("matchChannel"), QString());
+        track.insert(QStringLiteral("matchSource"), QString());
+        track.insert(QStringLiteral("match320"), false);
         track.insert(QStringLiteral("confidence"), QString());
         track.insert(QStringLiteral("file"), QString());
         track.insert(QStringLiteral("error"), QString());
@@ -1266,6 +1274,8 @@ void Backend::handleFetchLine(const QJsonObject &object) {
             {QStringLiteral("status"), QStringLiteral("pending")},
             {QStringLiteral("matchTitle"), QString()},
             {QStringLiteral("matchChannel"), QString()},
+            {QStringLiteral("matchSource"), QString()},
+            {QStringLiteral("match320"), false},
             {QStringLiteral("confidence"), QString()},
             {QStringLiteral("file"), QString()},
             {QStringLiteral("error"), QString()},
@@ -1302,6 +1312,8 @@ void Backend::updateTrack(const QJsonObject &object) {
         if (!match.isEmpty()) {
             track.insert(QStringLiteral("matchTitle"), match.value(QStringLiteral("title")).toString());
             track.insert(QStringLiteral("matchChannel"), match.value(QStringLiteral("channel")).toString());
+            track.insert(QStringLiteral("matchSource"), match.value(QStringLiteral("source")).toString());
+            track.insert(QStringLiteral("match320"), match.value(QStringLiteral("jiosaavn_320")).toBool());
             track.insert(QStringLiteral("confidence"), match.value(QStringLiteral("confidence")).toString());
         }
         m_tracks[i] = track;

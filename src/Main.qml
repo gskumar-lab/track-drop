@@ -561,6 +561,26 @@ ApplicationWindow {
                                         }
                                     }
 
+                                    Rectangle {
+                                        visible: !!(modelData.matchSource) && modelData.status !== "pending"
+                                        implicitWidth: rowSourceLbl.implicitWidth + 12
+                                        implicitHeight: 22
+                                        radius: 4
+                                        color: modelData.matchSource === "JioSaavn"
+                                               ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
+                                               : theme.colors.selection
+                                        Label {
+                                            id: rowSourceLbl
+                                            anchors.centerIn: parent
+                                            text: (modelData.matchSource || "") + (modelData.match320 ? " 320k" : "")
+                                            color: modelData.matchSource === "JioSaavn"
+                                                   ? (theme.colors.green || theme.accent)
+                                                   : theme.accent
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                        }
+                                    }
+
                                     ActionButton {
                                         visible: !!(modelData.preview)
                                         implicitWidth: 32
