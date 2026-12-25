@@ -378,6 +378,8 @@ private slots:
         QVERIFY(QFile::copy(m_fixtures + "/fake_worker.py", script));
         Backend backend(script);
         backend.setOutputDir(dir.path());
+        QVERIFY(!backend.convertAudio());
+        backend.setConvertAudio(true);
         backend.setFormat("mp3");
         backend.setQuality("320K");
         backend.setMatchJobs(6);

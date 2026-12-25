@@ -20,6 +20,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString playlistUrl READ playlistUrl WRITE setPlaylistUrl NOTIFY playlistUrlChanged)
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY outputDirChanged)
     Q_PROPERTY(QString format READ format WRITE setFormat NOTIFY formatChanged)
+    Q_PROPERTY(bool convertAudio READ convertAudio WRITE setConvertAudio NOTIFY convertAudioChanged)
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY qualityChanged)
     Q_PROPERTY(QString filenameTemplate READ filenameTemplate WRITE setFilenameTemplate NOTIFY filenameTemplateChanged)
     Q_PROPERTY(QString rateLimit READ rateLimit WRITE setRateLimit NOTIFY rateLimitChanged)
@@ -76,6 +77,8 @@ public:
     void setOutputDir(const QString &dir);
     QString format() const { return m_format; }
     void setFormat(const QString &format);
+    bool convertAudio() const { return m_convertAudio; }
+    void setConvertAudio(bool enabled);
     QString quality() const { return m_quality; }
     void setQuality(const QString &quality);
     QString filenameTemplate() const { return m_filenameTemplate; }
@@ -180,6 +183,7 @@ signals:
     void playlistUrlChanged();
     void outputDirChanged();
     void formatChanged();
+    void convertAudioChanged();
     void qualityChanged();
     void filenameTemplateChanged();
     void rateLimitChanged();
@@ -248,6 +252,7 @@ private:
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QVariantList m_searchResults;
     QString m_format = "m4a";
+    bool m_convertAudio = false;
     QString m_quality = "0";
     QString m_filenameTemplate = "{index} - {artist} - {title}";
     QString m_rateLimit;

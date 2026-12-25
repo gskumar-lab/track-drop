@@ -839,6 +839,17 @@ ApplicationWindow {
                                 }
                             }
 
+                            CheckBox {
+                                id: convertSwitch
+                                objectName: "convertSwitch"
+                                Layout.fillWidth: true
+                                enabled: !backend.busy
+                                text: qsTr("Convert audio format")
+                                checked: backend.convertAudio
+                                onToggled: if (backend.convertAudio !== checked) backend.convertAudio = checked
+                                font.pixelSize: 13
+                            }
+
                             GridLayout {
                                 Layout.fillWidth: true
                                 columns: 2
@@ -865,7 +876,7 @@ ApplicationWindow {
                                     objectName: "formatBox"
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
-                                    enabled: !backend.busy
+                                    enabled: !backend.busy && backend.convertAudio
                                     font.pixelSize: 14
                                     popup.font.pixelSize: 14
                                     model: ["m4a", "mp3", "opus"]
@@ -882,7 +893,7 @@ ApplicationWindow {
                                     objectName: "qualityBox"
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
-                                    enabled: !backend.busy
+                                    enabled: !backend.busy && backend.convertAudio
                                     font.pixelSize: 14
                                     popup.font.pixelSize: 14
                                     model: [qsTr("Best"), "320k", "192k", "128k"]

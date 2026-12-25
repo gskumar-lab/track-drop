@@ -1014,6 +1014,10 @@ def deezer_download_audio(match, final_path, audio_format, quality):
                     chunk = _deezer_decrypt_chunk(chunk, key)
                 out.write(chunk)
                 idx += 1
+        if audio_format == "original":
+            target_path = os.path.splitext(final_path)[0] + raw_ext
+            os.replace(raw_path, target_path)
+            return True, ""
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             if os.path.exists(raw_path):
@@ -2158,6 +2162,10 @@ def fetch_cover_art(cover_url, tmp_dir, max_size=0, filename="cover.jpg"):
         if not data:
             return None
         path = os.path.join(tmp_dir, filename)
+        if audio_format == "original":
+            target_path = os.path.splitext(final_path)[0] + raw_ext
+            os.replace(raw_path, target_path)
+            return True, ""
         ffmpeg = shutil.which("ffmpeg")
         if data[:3] == b"\xff\xd8\xff" and not max_size:
             with open(path, "wb") as f:
@@ -2469,7 +2477,7 @@ def podcast_download_audio(track, match, final, audio_format, quality="0"):
                                 last_pct = pct
                                 emit({"type": "progress", "index": track["index"], "percent": pct})
         url_ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower().lstrip(".")
-        if (not quality or quality == "0") and url_ext == audio_format:
+        if audio_format == "original" or ((not quality or quality == "0") and url_ext == audio_format):
             os.replace(part, final)
             return True, ""
         if convert_audio_ffmpeg(part, final, audio_format, quality):
@@ -2481,70 +2489,85 @@ def podcast_download_audio(track, match, final, audio_format, quality="0"):
         return False, str(exc)
 
 
+def _find_existing_original(out_dir, stem):
+    base_dir = os.path.dirname(os.path.join(out_dir, stem))
+    prefix = os.path.basename(stem) + "."
+    if not os.path.isdir(base_dir):
+        return ""
+    for ext in ("m4a", "mp3", "opus", "ogg", "flac", "aac", "wav", "webm"):
+        cand = os.path.join(base_dir, prefix + ext)
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+def _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence):
+    actual_fmt = os.path.splitext(final)[1].lstrip(".").lower() or audio_format
+    emit({"type": "progress", "index": track["index"], "percent": 100})
+    if trim_silence and actual_fmt in ("m4a", "mp3", "opus"):
+        trim_silence_ffmpeg(final, actual_fmt, quality)
+    lyrics_text = (
+        fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
+        if (save_lyrics or embed_lyrics) and not track.get("is_podcast")
+        else ""
+    )
+    if actual_fmt in ("m4a", "mp3", "opus", "flac", "ogg"):
+        embed_metadata_ffmpeg(
+            final, track, actual_fmt,
+            cover_path=cover_path if (embed_art and cover_path and actual_fmt in ("m4a", "mp3", "opus")) else None,
+            lyrics_text=lyrics_text if embed_lyrics else "",
+        )
+    return "done", final, ""
+
+
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
                    limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
-    if os.path.exists(final) and not force:
+    if audio_format == "original":
+        existing = _find_existing_original(out_dir, stem)
+        if existing and not force:
+            return "skipped", existing, ""
+    elif os.path.exists(final) and not force:
         return "skipped", final, ""
     os.makedirs(os.path.dirname(final), exist_ok=True)
 
     if track.get("is_podcast") or match.get("source") == "Podcast RSS":
-        ok, err = podcast_download_audio(track, match, final, audio_format, quality)
+        if audio_format == "original":
+            url_ext = os.path.splitext(urllib.parse.urlparse(match.get("url") or track.get("directUrl") or "").path)[1].lower().lstrip(".")
+            pod_ext = url_ext if url_ext in ("mp3", "m4a", "aac", "ogg", "wav", "opus") else "mp3"
+            final = os.path.splitext(final)[0] + "." + pod_ext
+        ok, err = podcast_download_audio(track, match, final, "original" if audio_format == "original" else audio_format, quality)
         if not ok:
             return "error", "", err
-        emit({"type": "progress", "index": track["index"], "percent": 100})
-        if trim_silence:
-            trim_silence_ffmpeg(final, audio_format, quality)
-        embed_metadata_ffmpeg(
-            final, track, audio_format,
-            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
-            lyrics_text="",
-        )
-        return "done", final, ""
+        return _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
 
     if match.get("deezer_id") and os.environ.get("TRACKDROP_DEEZER_ARL", "").strip():
+        if audio_format == "original":
+            final_base = os.path.splitext(final)[0]
+            ok, err = deezer_download_audio(match, final_base + ".mp3", "original", quality)
+            actual = _find_existing_original(out_dir, stem) or (final_base + ".mp3")
+            if not ok:
+                return "error", "", err
+            return _tag_and_finish(track, actual, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
         ok, err = deezer_download_audio(match, final, audio_format, quality)
         if not ok:
             return "error", "", err
-        emit({"type": "progress", "index": track["index"], "percent": 100})
-        if trim_silence:
-            trim_silence_ffmpeg(final, audio_format, quality)
-        lyrics_text = (
-            fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
-            if (save_lyrics or embed_lyrics)
-            else ""
-        )
-        embed_metadata_ffmpeg(
-            final, track, audio_format,
-            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
-            lyrics_text=lyrics_text if embed_lyrics else "",
-        )
-        return "done", final, ""
+        return _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
 
     if match.get("jiosaavn_enc") or (match.get("url") or "").startswith("jiosaavn://"):
-        ok, err = jiosaavn_download_audio(match, final, audio_format, quality)
+        if audio_format == "original":
+            final = os.path.splitext(final)[0] + ".m4a"
+        ok, err = jiosaavn_download_audio(match, final, "m4a" if audio_format == "original" else audio_format, quality)
         if not ok:
             return "error", "", err
-        emit({"type": "progress", "index": track["index"], "percent": 100})
-        if trim_silence:
-            trim_silence_ffmpeg(final, audio_format, quality)
-        lyrics_text = (
-            fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
-            if (save_lyrics or embed_lyrics)
-            else ""
-        )
-        embed_metadata_ffmpeg(
-            final, track, audio_format,
-            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
-            lyrics_text=lyrics_text if embed_lyrics else "",
-        )
-        return "done", final, ""
+        return _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
 
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
+    yt_fmt = "best" if audio_format == "original" else audio_format
     base_args = [
         "--retries", "3", "--fragment-retries", "3", "--retry-sleep", "http:exp=1:16",
-        "-x", "--audio-format", audio_format, "--audio-quality", quality or "0",
+        "-x", "--audio-format", yt_fmt, "--audio-quality", "0" if audio_format == "original" else (quality or "0"),
         "--add-metadata", "--newline",
     ]
     if limit_rate:
@@ -2595,36 +2618,25 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     else:
         return "error", "", last_error or f"yt-dlp exited with status {last_code}"
 
+    if audio_format == "original":
+        found_orig = _find_existing_original(out_dir, stem)
+        if not found_orig:
+            return "error", "", "Download finished but no audio file was written"
+        return _tag_and_finish(track, found_orig, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
+
     if not os.path.exists(final):
-        ignored = (".webp", ".jpg", ".jpeg", ".png", ".part", ".ytdl", ".temp")
-        found = [
-            os.path.join(out_dir, name) for name in os.listdir(out_dir)
-            if name.startswith(stem + ".") and not name.endswith(ignored)
-        ]
-        if found:
-            src = found[0]
-            if convert_audio_ffmpeg(src, final, audio_format, quality):
+        found_alt = _find_existing_original(out_dir, stem)
+        if found_alt:
+            if convert_audio_ffmpeg(found_alt, final, audio_format, quality):
                 try:
-                    os.remove(src)
+                    os.remove(found_alt)
                 except OSError:
                     pass
             else:
                 return "error", "", f"Could not convert audio to {audio_format}"
         else:
             return "error", "", "Download finished but no audio file was written"
-    if trim_silence:
-        trim_silence_ffmpeg(final, audio_format, quality)
-    lyrics_text = (
-        fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
-        if (save_lyrics or embed_lyrics)
-        else ""
-    )
-    embed_metadata_ffmpeg(
-        final, track, audio_format,
-        cover_path=cover_path if use_spotify_cover else None,
-        lyrics_text=lyrics_text if embed_lyrics else "",
-    )
-    return "done", final, ""
+    return _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
 
 
 def ranked_matches(track, candidates):
@@ -3060,12 +3072,14 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
             for track in tracks:
                 index = track["index"]
                 if not match_only:
-                    _, existing = track_output_path(track, out_dir, audio_format, template)
-                    if not os.path.exists(existing) and not force:
+                    stem, existing = track_output_path(track, out_dir, audio_format, template)
+                    if audio_format == "original":
+                        existing = _find_existing_original(out_dir, stem)
+                    if (not existing or not os.path.exists(existing)) and not force:
                         indexed = find_indexed_file(out_dir, track, uri_index)
                         if indexed:
                             existing = indexed
-                    if os.path.exists(existing) and not force:
+                    if existing and os.path.exists(existing) and not force:
                         counts["skipped"] += 1
                         files_by_index[index] = existing
                         uri = (track.get("uri") or "").strip()
@@ -3362,7 +3376,7 @@ def main():
     download = sub.add_parser("download")
     download.add_argument("--tracks", required=True)
     download.add_argument("--out", required=True)
-    download.add_argument("--format", default="m4a", choices=("m4a", "mp3", "opus"))
+    download.add_argument("--format", default="original", choices=("original", "m4a", "mp3", "opus"))
     download.add_argument("--quality", default="0", type=lambda s: s if s == "0" else s.upper(),
                           choices=("0", "320K", "192K", "128K"))
     download.add_argument("--template", default=DEFAULT_TEMPLATE)

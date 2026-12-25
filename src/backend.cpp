@@ -454,6 +454,14 @@ void Backend::setFormat(const QString &format) {
     emit formatChanged();
 }
 
+void Backend::setConvertAudio(bool enabled) {
+    if (m_convertAudio == enabled)
+        return;
+    m_convertAudio = enabled;
+    saveSettings();
+    emit convertAudioChanged();
+}
+
 void Backend::setQuality(const QString &quality) {
     const QString normalized = quality == QStringLiteral("0") ? quality : quality.toUpper();
     if (normalized != QStringLiteral("0") && normalized != QStringLiteral("320K")
@@ -677,6 +685,7 @@ void Backend::loadSettings() {
     if (fmt == QStringLiteral("m4a") || fmt == QStringLiteral("mp3")
         || fmt == QStringLiteral("opus"))
         m_format = fmt;
+    m_convertAudio = settings.value(QStringLiteral("convertAudio"), m_convertAudio).toBool();
     const QString qual = settings.value(QStringLiteral("quality")).toString();
     if (qual == QStringLiteral("0") || qual == QStringLiteral("320K")
         || qual == QStringLiteral("192K") || qual == QStringLiteral("128K"))
@@ -720,6 +729,7 @@ void Backend::saveSettings() const {
     QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
     settings.setValue(QStringLiteral("outputDir"), m_outputDir);
     settings.setValue(QStringLiteral("format"), m_format);
+    settings.setValue(QStringLiteral("convertAudio"), m_convertAudio);
     settings.setValue(QStringLiteral("quality"), m_quality);
     settings.setValue(QStringLiteral("filenameTemplate"), m_filenameTemplate);
     settings.setValue(QStringLiteral("rateLimit"), m_rateLimit);
@@ -994,8 +1004,8 @@ void Backend::downloadAll() {
     QStringList args{QStringLiteral("download"),
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
-                     QStringLiteral("--format"), m_format,
-                     QStringLiteral("--quality"), m_quality,
+                     QStringLiteral("--format"), m_convertAudio ? m_format : QStringLiteral("original"),
+                     QStringLiteral("--quality"), m_convertAudio ? m_quality : QStringLiteral("0"),
                      QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};
@@ -1108,8 +1118,8 @@ void Backend::retryFailed() {
     QStringList args{QStringLiteral("download"),
                      QStringLiteral("--tracks"), tracksFile,
                      QStringLiteral("--out"), m_outputDir,
-                     QStringLiteral("--format"), m_format,
-                     QStringLiteral("--quality"), m_quality,
+                     QStringLiteral("--format"), m_convertAudio ? m_format : QStringLiteral("original"),
+                     QStringLiteral("--quality"), m_convertAudio ? m_quality : QStringLiteral("0"),
                      QStringLiteral("--template"), m_filenameTemplate,
                      QStringLiteral("--match-jobs"), QString::number(m_matchJobs),
                      QStringLiteral("--jobs"), QString::number(m_downloadJobs)};

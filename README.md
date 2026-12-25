@@ -1,6 +1,6 @@
 # TrackDrop
 
-Search by **song, album, artist, or podcast name** — or paste/drop any **Spotify** (music or podcast), **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or **RSS feed** link — and save the audio to your computer as tagged `.m4a`, `.mp3`, or `.opus` files, with no login or API keys required.
+Search by **song, album, artist, or podcast name** — or paste/drop any **Spotify** (music or podcast), **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or **RSS feed** link — and save the audio to your computer in its **original format** (or optionally convert to tagged `.m4a`, `.mp3`, or `.opus`), with no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -48,8 +48,7 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 3. Paste the link or type a search query into the top box (or drag-and-drop a link onto the window) and click **Load** / **Search** (`Ctrl+Return`).
    - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Playlist**, **Podcast**, or **Search** query, and lets you filter search results by **All**, **Songs**, **Albums**, **Playlists**, or **Podcasts**. *(Spotify podcasts are resolved to the publisher's public RSS feed and downloaded directly with `Range` resume support.)*
 4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top JioSaavn, YouTube, and Deezer candidates (**Find matches**) or paste a custom YouTube/JioSaavn/Deezer URL.
-5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
-   - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
+5. Choose your **Output folder** (default: `~/Music/TrackDrop`). By default, TrackDrop keeps each source's **original audio format** without re-encoding (e.g., `.mp3` for podcast RSS, `.m4a` for JioSaavn, native Opus/M4A for YouTube). Check **Convert audio format** if you want to convert to **Format** (`m4a`, `mp3`, or `opus`) and **Quality** (`Best`, `320k`, `192k`, `128k`).
 6. Click **Match only** to preview matches (`✓` good / `⚠` low confidence, with a matched source badge such as `JioSaavn 320k`, `YouTube Music`, or `Deezer`) without downloading, or click **Download** (`Ctrl+S`). Already-matched tracks are reused automatically when you click **Download**.
    - Playlists and albums are saved inside their own subfolder.
    - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); failed tracks are automatically retried once at the end of the batch, and you can also click **Retry failed**.
@@ -111,7 +110,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
+trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```

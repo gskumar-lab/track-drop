@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <url>                    Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print track metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN]\n"
+           "  trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -185,9 +185,9 @@ int runCli(const QStringList &args) {
         fprintf(stderr, "trackdrop: download needs a URL and --out DIR\n");
         return 1;
     }
-    if (!format.isEmpty() && format != QStringLiteral("m4a")
+    if (!format.isEmpty() && format != QStringLiteral("original") && format != QStringLiteral("m4a")
         && format != QStringLiteral("mp3") && format != QStringLiteral("opus")) {
-        fprintf(stderr, "trackdrop: invalid format '%s' (expected m4a, mp3, or opus)\n",
+        fprintf(stderr, "trackdrop: invalid format '%s' (expected original, m4a, mp3, or opus)\n",
                 qPrintable(format));
         return 1;
     }
