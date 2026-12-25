@@ -73,7 +73,7 @@ ApplicationWindow {
 
     function statusText() {
         switch (backend.statusCode) {
-        case "fetching": return qsTr("Reading the Spotify playlist…")
+        case "fetching": return qsTr("Loading tracks…")
         case "searching": return qsTr("Searching…")
         case "fetched": return qsTr("%Ln tracks loaded", "", backend.tracks.length)
         case "empty": return qsTr("No tracks found in that link")
@@ -345,7 +345,7 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Save songs, albums, and playlists from Spotify and YouTube as tagged audio")
+                        text: qsTr("Search or paste any music or podcast link to save locally")
                         color: win.subtleText
                         font.pixelSize: 12
                         elide: Text.ElideRight
@@ -492,7 +492,16 @@ ApplicationWindow {
                                 }
                             }
                             Label {
-                                text: qsTr("%Ln tracks", "", backend.tracks.length)
+                                text: {
+                                    var sel = 0
+                                    for (var i = 0; i < backend.tracks.length; ++i) {
+                                        if (backend.tracks[i].selected !== false)
+                                            sel += 1
+                                    }
+                                    return sel === backend.tracks.length
+                                           ? qsTr("%Ln tracks", "", backend.tracks.length)
+                                           : qsTr("%1 / %2 selected").arg(sel).arg(backend.tracks.length)
+                                }
                                 color: win.subtleText
                                 font.pixelSize: 12
                             }
@@ -612,13 +621,13 @@ ApplicationWindow {
                                     }
 
                                     ActionButton {
-                                        visible: !backend.busy
+                                        visible: !backend.busy && !modelData.is_podcast
                                         implicitWidth: (modelData.confidence === "low" || modelData.status === "error") ? 76 : 62
                                         implicitHeight: 28
                                         text: (modelData.confidence === "low" || modelData.status === "error")
                                               ? qsTr("Fix match") : qsTr("Match")
                                         ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Choose a different YouTube match or paste a link")
+                                        ToolTip.text: qsTr("Choose a different match or paste a link")
                                         onClicked: {
                                             backend.clearCandidates()
                                             overridePopup.trackIndex = modelData.index
@@ -690,7 +699,7 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                             color: win.subtleText
                             font.pixelSize: 14
-                            text: qsTr("Paste a link above and press Load")
+                            text: qsTr("Search for music or podcasts above, paste a link, or drop a URL here")
                         }
                     }
                 }
@@ -1049,7 +1058,7 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                         color: win.subtleText
                         font.pixelSize: 11
-                        text: qsTr("Tracks are matched on YouTube Music by title, artist and duration, then tagged and saved locally. Use only with music you are entitled to download.")
+                        text: qsTr("Music & public RSS podcasts. Use only with audio you are entitled to download.")
                     }
                 }
             }
@@ -1108,6 +1117,7 @@ ApplicationWindow {
 
                         Repeater {
                             model: [
+                                { title: qsTr("Original (default)"), desc: qsTr("Keeps each source's native audio stream with zero re-encoding unless Convert audio format is checked") },
                                 { title: "opus + Best", desc: qsTr("opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)") },
                                 { title: "m4a + Best", desc: qsTr("m4a + Best — great balance for iPhone, macOS, and modern players") },
                                 { title: "mp3 + 192k/320k", desc: qsTr("mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)") }
@@ -1165,7 +1175,7 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 14
                                     color: win.subtleText
-                                    text: qsTr("Type any song, album, or artist name to search JioSaavn, Deezer, YouTube Music, and Spotify — or paste a direct link.")
+                                    text: qsTr("Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste a direct link.")
                                 }
                             }
                         }
