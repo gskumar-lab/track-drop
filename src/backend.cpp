@@ -1132,13 +1132,16 @@ void Backend::fetchCandidates(int trackIndex) {
     if (!m_proxyUrl.isEmpty())
         env.insert(QStringLiteral("TRACKDROP_PROXY"), m_proxyUrl);
     m_candidateProcess.setProcessEnvironment(env);
-    m_candidateProcess.start(m_python, {
+    QStringList args{
         script,
         QStringLiteral("candidates"),
         QStringLiteral("--title"), foundTrack.value(QStringLiteral("title")).toString(),
         QStringLiteral("--artist"), foundTrack.value(QStringLiteral("artist")).toString(),
         QStringLiteral("--duration-ms"), QString::number(foundTrack.value(QStringLiteral("duration_ms")).toInt()),
-    });
+    };
+    if (m_preferJioSaavn)
+        args << QStringLiteral("--prefer-jiosaavn");
+    m_candidateProcess.start(m_python, args);
 }
 
 void Backend::clear() {

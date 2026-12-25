@@ -1541,10 +1541,16 @@ def ranked_matches(track, candidates):
         cand_url = (candidate.get("webpage_url") or "").strip()
         if not cand_url:
             cand_url = "https://www.youtube.com/watch?v=" + candidate.get("id", "")
+        source = (
+            "JioSaavn"
+            if candidate.get("jiosaavn_enc")
+            else ("YouTube Music" if "music.youtube.com" in cand_url else "YouTube")
+        )
         entry = {
             "id": candidate.get("id", ""),
             "title": candidate.get("title", ""),
             "channel": candidate.get("channel", "") or candidate.get("uploader", ""),
+            "source": source,
             "duration": candidate.get("duration") or 0,
             "url": cand_url,
             "score": round(score, 1),
@@ -1557,6 +1563,86 @@ def ranked_matches(track, candidates):
         scored.append((score, entry))
     scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
+
+
+def resolve_jiosaavn_override(url):
+    """Resolve a jiosaavn://id or jiosaavn.com song link into a downloadable match dict."""
+    raw = (url or "").strip()
+    if raw.startswith("jiosaavn://"):
+        sid = raw[len("jiosaavn://"):].strip()
+        if not sid:
+            return None
+        data = _jiosaavn_api("song.getDetails", {"pids": sid})
+        songs = data.get("songs") if isinstance(data, dict) else None
+        song = songs[0] if isinstance(songs, list) and songs else (data.get(sid) if isinstance(data, dict) else None)
+        if not isinstance(song, dict):
+            return None
+        tr = _jiosaavn_song_to_track(song, 1)
+    elif is_jiosaavn_url(raw):
+        parsed = fetch_jiosaavn(raw)
+        tr = parsed["tracks"][0] if parsed.get("tracks") else None
+    else:
+        return None
+    if not tr or not tr.get("jiosaavn_enc"):
+        return None
+    return {
+        "id": (tr.get("uri") or "").split(":")[-1],
+        "title": tr.get("title", ""),
+        "channel": "JioSaavn",
+        "source": "JioSaavn",
+        "duration": int((tr.get("duration_ms") or 0) / 1000),
+        "url": tr.get("directUrl") or raw,
+        "jiosaavn_enc": tr["jiosaavn_enc"],
+        "jiosaavn_320": bool(tr.get("jiosaavn_320", True)),
+        "score": 100.0,
+        "diff": 0.0,
+        "confidence": "good",
+    }
+
+
+def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=False, limit=6):
+    """Combine ranked YouTube and JioSaavn candidates, keeping top picks from both sources."""
+    yt_top = list(yt_matches[:3])
+    js_top = list(js_matches[:3])
+    combined = (js_top + yt_top) if prefer_jiosaavn else (yt_top + js_top)
+    seen = set()
+    unique = []
+    for item in combined:
+        key = (item.get("source", ""), item.get("id", "") or item.get("url", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    unique.sort(
+        key=lambda m: (
+            1 if m.get("confidence") == "good" else 0,
+            m.get("score", 0) + (5.0 if prefer_jiosaavn and m.get("source") == "JioSaavn" else 0.0),
+            -(m.get("diff", 0)),
+        ),
+        reverse=True,
+    )
+    return unique[:limit]
+
+
+def find_multi_source_candidates(track, prefer_jiosaavn=False):
+    """Search YouTube/YouTube Music and JioSaavn in parallel for the Find matches dialog."""
+    def _yt():
+        try:
+            _, urls, ytm_ids = find_candidates(track)
+            cands = fetch_candidate_metadata(urls, ytm_ids=ytm_ids)
+            return ranked_matches(track, cands)
+        except Exception:
+            return []
+
+    def _js():
+        return search_jiosaavn_matches(track)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        yt_fut = pool.submit(_yt)
+        js_fut = pool.submit(_js)
+        yt_matches = yt_fut.result()
+        js_matches = js_fut.result()
+    return _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn)
 
 
 def match_track(track, prefer_jiosaavn=False):
@@ -1577,6 +1663,14 @@ def match_track(track, prefer_jiosaavn=False):
         }], ""
     custom_url = (track.get("customUrl") or track.get("directUrl") or "").strip()
     if custom_url:
+        if custom_url.startswith("jiosaavn://") or is_jiosaavn_url(custom_url):
+            try:
+                js_match = resolve_jiosaavn_override(custom_url)
+                if js_match:
+                    return track, [js_match], ""
+            except Exception as exc:
+                return track, None, f"JioSaavn override failed: {exc}"
+            return track, None, f"No JioSaavn match for {custom_url}"
         try:
             candidates = fetch_candidate_metadata([custom_url])
             if candidates:
@@ -1909,6 +2003,11 @@ def selftest():
     ])
     js_ranked = ranked_matches({"title": "Pathikichu", "artist": "Yogi Sekar", "duration_ms": 209000}, js_cands)
     assert js_ranked and js_ranked[0]["confidence"] == "good" and js_ranked[0]["jiosaavn_enc"] == "ENC=="
+    assert js_ranked[0]["source"] == "JioSaavn"
+    yt_mock = [{"id": "yt1", "title": "Pathikichu", "channel": "Anirudh - Topic", "source": "YouTube Music",
+                "duration": 209, "url": "https://music.youtube.com/watch?v=yt1", "score": 92.0, "diff": 0.0, "confidence": "good"}]
+    merged = _merge_multi_source_candidates(yt_mock, js_ranked, prefer_jiosaavn=True)
+    assert len(merged) == 2 and merged[0]["source"] == "JioSaavn" and merged[1]["source"] == "YouTube Music"
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     leo_track = {"title": "Naa Ready", "artist": "Anirudh Ravichander", "album": "Leo (Tamil)", "duration_ms": 248000}
@@ -2004,6 +2103,7 @@ def main():
     cands.add_argument("--title", required=True)
     cands.add_argument("--artist", default="")
     cands.add_argument("--duration-ms", type=int, default=0)
+    cands.add_argument("--prefer-jiosaavn", action="store_true")
 
     sub.add_parser("selftest")
 
@@ -2013,9 +2113,7 @@ def main():
             emit(fetch_playlist(args.url, args.html))
         elif args.command == "candidates":
             tr_obj = {"title": args.title, "artist": args.artist, "duration_ms": args.duration_ms}
-            _, urls, ytm_ids = find_candidates(tr_obj)
-            candidates = fetch_candidate_metadata(urls, ytm_ids=ytm_ids)
-            emit({"candidates": ranked_matches(tr_obj, candidates)[:4]})
+            emit({"candidates": find_multi_source_candidates(tr_obj, prefer_jiosaavn=args.prefer_jiosaavn)})
         elif args.command == "download":
             if getattr(args, "cookies", ""):
                 os.environ["TRACKDROP_COOKIES"] = args.cookies

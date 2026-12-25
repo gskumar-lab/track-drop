@@ -1506,7 +1506,7 @@ ApplicationWindow {
             LayoutMirroring.childrenInherit: true
 
             Label {
-                text: qsTr("Choose YouTube match")
+                text: qsTr("Choose match")
                 font.bold: true
                 font.pixelSize: 18
             }
@@ -1524,7 +1524,7 @@ ApplicationWindow {
                 TextField {
                     id: overrideField
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Paste a YouTube link to override automatic matching")
+                    placeholderText: qsTr("Paste a YouTube or JioSaavn link to override automatic matching")
                     selectByMouse: true
                 }
                 ActionButton {
@@ -1563,7 +1563,16 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    text: (modelData.channel || "") + (modelData.durationText ? " · " + modelData.durationText : "")
+                                    text: {
+                                        var parts = []
+                                        if (modelData.source)
+                                            parts.push(modelData.source + (modelData.jiosaavn_320 ? " (320k)" : ""))
+                                        if (modelData.channel && modelData.channel !== modelData.source)
+                                            parts.push(modelData.channel)
+                                        if (modelData.durationText)
+                                            parts.push(modelData.durationText)
+                                        return parts.join(" · ")
+                                    }
                                     color: win.subtleText
                                     font.pixelSize: 13
                                     elide: Text.ElideRight
