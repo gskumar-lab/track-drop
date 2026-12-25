@@ -1,6 +1,6 @@
 # TrackDrop
 
-Paste or drop any **Spotify**, **Apple Music**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
+Paste or drop any **Spotify**, **Apple Music**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, or **Bandcamp** song, album, or playlist link and save the music to your computer as tagged `.m4a`, `.mp3`, or `.opus` files — no login or API keys required.
 
 ![TrackDrop main window](docs/screenshot.png)
 
@@ -50,7 +50,7 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s Spotify preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top YouTube and JioSaavn candidates (**Find matches**) or paste a custom YouTube/JioSaavn URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`), **Format** (`m4a`, `mp3`, or `opus`), and **Quality** (`Best`, `320k`, `192k`, `128k`).
    - `Best` keeps the highest available stream and avoids unnecessary re-encoding.
-6. Click **Match only** to preview YouTube Music matches (`✓` good / `⚠` low confidence) without downloading, or click **Download** (`Ctrl+S`).
+6. Click **Match only** to preview YouTube Music / JioSaavn matches (`✓` good / `⚠` low confidence) without downloading, or click **Download** (`Ctrl+S`).
    - Playlists and albums are saved inside their own subfolder.
    - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); failed tracks are automatically retried once at the end of the batch, and you can also click **Retry failed**.
 
