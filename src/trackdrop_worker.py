@@ -1368,7 +1368,7 @@ def fetch_podcast(url):
         req = urllib.request.Request(embed_url, headers={"User-Agent": USER_AGENT, "Accept-Language": "en"})
         html_doc = urlopen_with_fallback(req, timeout=12).read().decode("utf-8", "replace")
         parsed_emb = parse_embed(html_doc, embed_url)
-        show_name = parsed_emb["title"] if kind == "show" else (parsed_emb["subtitle"] or parsed_emb["title"])
+        show_name = parsed_emb["subtitle"] or parsed_emb["title"]
         publisher = parsed_emb["subtitle"]
         cover = parsed_emb["cover"]
         sp_eps = parsed_emb["tracks"]
@@ -1390,7 +1390,24 @@ def fetch_podcast(url):
     feed = _fetch_rss_feed(rss_url)
     if not verify_podcast_feed(feed, show_name, sp_eps):
         raise ValueError(f"Discovered RSS feed '{feed['title']}' did not match '{show_name}'")
-    tracks = match_podcast_episodes(sp_eps, feed["entries"])
+    if sp_eps:
+        tracks = match_podcast_episodes(sp_eps, feed["entries"])
+    else:
+        tracks = [{
+            "index": i,
+            "title": e["title"],
+            "artist": publisher or e["artist"] or feed["subtitle"],
+            "album": show_name or feed["title"],
+            "album_artist": publisher or feed["subtitle"],
+            "date": e["date"],
+            "duration_ms": e["duration_ms"],
+            "genre": "Podcast",
+            "cover": cover or e["cover"] or feed["cover"],
+            "uri": f"rss:episode:{i}",
+            "directUrl": e["enclosure_url"],
+            "is_podcast": True,
+            "preview": "",
+        } for i, e in enumerate(feed["entries"], 1)]
     if not tracks:
         raise ValueError(f"No matching audio episodes found in RSS feed for '{show_name}'")
     return {
