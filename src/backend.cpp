@@ -558,6 +558,24 @@ void Backend::setPreferJioSaavn(bool enabled) {
     emit preferJioSaavnChanged();
 }
 
+void Backend::setCoverSize(int size) {
+    if (size != 0 && size != 640 && size != 300)
+        size = 0;
+    if (m_coverSize == size)
+        return;
+    m_coverSize = size;
+    saveSettings();
+    emit coverSizeChanged();
+}
+
+void Backend::setEnrichMetadata(bool enabled) {
+    if (m_enrichMetadata == enabled)
+        return;
+    m_enrichMetadata = enabled;
+    saveSettings();
+    emit enrichMetadataChanged();
+}
+
 void Backend::setZoomFactor(double factor) {
     factor = std::clamp(std::round(factor * 10.0) / 10.0, 0.75, 1.75);
     if (qFuzzyCompare(m_zoomFactor, factor))
@@ -674,6 +692,10 @@ void Backend::loadSettings() {
     m_openWhenDone = settings.value(QStringLiteral("openWhenDone"), m_openWhenDone).toBool();
     const QString prefSrc = settings.value(QStringLiteral("preferredSource"), QStringLiteral("jiosaavn")).toString().trimmed().toLower();
     m_preferJioSaavn = (prefSrc != QStringLiteral("youtube"));
+    m_coverSize = settings.value(QStringLiteral("coverSize"), m_coverSize).toInt();
+    if (m_coverSize != 0 && m_coverSize != 640 && m_coverSize != 300)
+        m_coverSize = 0;
+    m_enrichMetadata = settings.value(QStringLiteral("enrichMetadata"), m_enrichMetadata).toBool();
     m_zoomFactor = std::clamp(settings.value(QStringLiteral("zoomFactor"), m_zoomFactor).toDouble(), 0.75, 1.75);
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
@@ -704,6 +726,8 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
     settings.setValue(QStringLiteral("openWhenDone"), m_openWhenDone);
     settings.setValue(QStringLiteral("preferredSource"), m_preferJioSaavn ? QStringLiteral("jiosaavn") : QStringLiteral("youtube"));
+    settings.setValue(QStringLiteral("coverSize"), m_coverSize);
+    settings.setValue(QStringLiteral("enrichMetadata"), m_enrichMetadata);
     settings.setValue(QStringLiteral("zoomFactor"), m_zoomFactor);
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
@@ -985,6 +1009,10 @@ void Backend::downloadAll() {
         args += QStringLiteral("--no-prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
+    if (m_coverSize > 0)
+        args += {QStringLiteral("--cover-size"), QString::number(m_coverSize)};
+    if (m_enrichMetadata)
+        args += QStringLiteral("--musicbrainz");
     if (m_saveCoverFile)
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
@@ -1095,6 +1123,10 @@ void Backend::retryFailed() {
         args += QStringLiteral("--no-prefer-jiosaavn");
     if (m_sponsorBlock)
         args += QStringLiteral("--sponsorblock");
+    if (m_coverSize > 0)
+        args += {QStringLiteral("--cover-size"), QString::number(m_coverSize)};
+    if (m_enrichMetadata)
+        args += QStringLiteral("--musicbrainz");
     if (m_saveCoverFile)
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
@@ -1478,6 +1510,8 @@ void Backend::handleFetchLine(const QJsonObject &object) {
             {QStringLiteral("album_artist"), track.value(QStringLiteral("album_artist")).toString()},
             {QStringLiteral("date"), track.value(QStringLiteral("date")).toString()},
             {QStringLiteral("isrc"), track.value(QStringLiteral("isrc")).toString()},
+            {QStringLiteral("cover"), track.value(QStringLiteral("cover")).toString()},
+            {QStringLiteral("genre"), track.value(QStringLiteral("genre")).toString()},
             {QStringLiteral("preview"), track.value(QStringLiteral("preview")).toString()},
             {QStringLiteral("duration"), formatDuration(durationMs)},
             {QStringLiteral("duration_ms"), durationMs},

@@ -33,6 +33,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool trimSilence READ trimSilence WRITE setTrimSilence NOTIFY trimSilenceChanged)
     Q_PROPERTY(bool openWhenDone READ openWhenDone WRITE setOpenWhenDone NOTIFY openWhenDoneChanged)
     Q_PROPERTY(bool preferJioSaavn READ preferJioSaavn WRITE setPreferJioSaavn NOTIFY preferJioSaavnChanged)
+    Q_PROPERTY(int coverSize READ coverSize WRITE setCoverSize NOTIFY coverSizeChanged)
+    Q_PROPERTY(bool enrichMetadata READ enrichMetadata WRITE setEnrichMetadata NOTIFY enrichMetadataChanged)
     Q_PROPERTY(double zoomFactor READ zoomFactor WRITE setZoomFactor NOTIFY zoomFactorChanged)
     Q_PROPERTY(QString spotifyClientId READ spotifyClientId WRITE setSpotifyClientId NOTIFY spotifyCredentialsChanged)
     Q_PROPERTY(QString spotifyClientSecret READ spotifyClientSecret WRITE setSpotifyClientSecret NOTIFY spotifyCredentialsChanged)
@@ -100,6 +102,10 @@ public:
     void setOpenWhenDone(bool enabled);
     bool preferJioSaavn() const { return m_preferJioSaavn; }
     void setPreferJioSaavn(bool enabled);
+    int coverSize() const { return m_coverSize; }
+    void setCoverSize(int size);
+    bool enrichMetadata() const { return m_enrichMetadata; }
+    void setEnrichMetadata(bool enabled);
     double zoomFactor() const { return m_zoomFactor; }
     void setZoomFactor(double factor);
     QString spotifyClientId() const { return m_spotifyClientId; }
@@ -187,6 +193,8 @@ signals:
     void trimSilenceChanged();
     void openWhenDoneChanged();
     void preferJioSaavnChanged();
+    void coverSizeChanged();
+    void enrichMetadataChanged();
     void zoomFactorChanged();
     void spotifyCredentialsChanged();
     void deezerArlChanged();
@@ -253,6 +261,8 @@ private:
     bool m_trimSilence = false;
     bool m_openWhenDone = false;
     bool m_preferJioSaavn = true;
+    int m_coverSize = 0;
+    bool m_enrichMetadata = false;
     double m_zoomFactor = 1.0;
     QString m_spotifyClientId;
     QString m_spotifyClientSecret;

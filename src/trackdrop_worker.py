@@ -366,6 +366,7 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
             "duration_ms": int(entity.get("duration_ms") or 0),
             "uri": entity.get("uri", ""),
             "isrc": ((entity.get("external_ids") or {}).get("isrc") or "").strip(),
+            "cover": cover,
             "preview": entity.get("preview_url") or "",
         })
     else:
@@ -731,6 +732,7 @@ def _jiosaavn_song_to_track(song, index, fallback_album=""):
         "directUrl": f"jiosaavn://{sid}" if sid else "",
         "jiosaavn_enc": enc,
         "jiosaavn_320": str(mi.get("320kbps") or "").lower() == "true",
+        "cover": _jiosaavn_cover(song.get("image") or ""),
         "preview": "",
     }
 
@@ -851,6 +853,7 @@ def _deezer_song_to_track(song, index, fallback_album="", fallback_artist=""):
         "date": (song.get("release_date") or album_obj.get("release_date") or "")[:10],
         "duration_ms": int(float(song.get("duration") or 0) * 1000),
         "isrc": (song.get("isrc") or "").strip(),
+        "cover": ((album_obj.get("cover_xl") or album_obj.get("cover_big") or "").strip()),
         "uri": f"deezer:track:{tid}" if tid else "",
         "preview": (song.get("preview") or "").strip(),
     }
@@ -1777,7 +1780,7 @@ def track_output_path(track, out_dir, audio_format, template=DEFAULT_TEMPLATE):
     return stem, os.path.join(out_dir, *parts) + "." + audio_format
 
 
-def fetch_cover_art(cover_url, tmp_dir):
+def fetch_cover_art(cover_url, tmp_dir, max_size=0, filename="cover.jpg"):
     if not cover_url:
         return None
     try:
@@ -1786,25 +1789,82 @@ def fetch_cover_art(cover_url, tmp_dir):
             data = response.read()
         if not data:
             return None
-        path = os.path.join(tmp_dir, "cover.jpg")
+        path = os.path.join(tmp_dir, filename)
+        ffmpeg = shutil.which("ffmpeg")
+        if data[:3] == b"\xff\xd8\xff" and not max_size:
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+        raw_path = os.path.join(tmp_dir, f"{filename}.raw")
+        with open(raw_path, "wb") as f:
+            f.write(data)
+        if ffmpeg:
+            cmd = [ffmpeg, "-y", "-v", "error", "-i", raw_path]
+            if max_size and int(max_size) > 0:
+                n = int(max_size)
+                cmd += ["-vf", f"scale='min({n},iw)':'min({n},ih)':force_original_aspect_ratio=decrease"]
+            cmd += ["-frames:v", "1", path]
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+            if res.returncode == 0 and os.path.exists(path):
+                return path
         if data[:3] == b"\xff\xd8\xff":
             with open(path, "wb") as f:
                 f.write(data)
             return path
-        raw_path = os.path.join(tmp_dir, "cover.raw")
-        with open(raw_path, "wb") as f:
-            f.write(data)
-        ffmpeg = shutil.which("ffmpeg")
-        if ffmpeg:
-            res = subprocess.run(
-                [ffmpeg, "-y", "-v", "error", "-i", raw_path, "-frames:v", "1", path],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15,
-            )
-            if res.returncode == 0 and os.path.exists(path):
-                return path
         return None
     except Exception:
         return None
+
+
+_mb_lock = threading.Lock()
+_mb_last = 0.0
+
+
+def enrich_track_musicbrainz(track):
+    """Fill missing album, date, and genre tags from MusicBrainz when enabled."""
+    if track.get("album") and track.get("date") and track.get("genre"):
+        return track
+    title = (track.get("title") or "").strip()
+    artist = (track.get("artist") or "").split(",")[0].strip()
+    if not title:
+        return track
+    parts = [f'recording:"{title}"']
+    if artist:
+        parts.append(f'artist:"{artist}"')
+    q = " AND ".join(parts)
+    url = "https://musicbrainz.org/ws/2/recording/?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": "1"})
+    global _mb_last
+    with _mb_lock:
+        wait = 1.05 - (time.monotonic() - _mb_last)
+        if wait > 0:
+            time.sleep(wait)
+        _mb_last = time.monotonic()
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "TrackDrop/0.6.0 (https://github.com/gskumar-lab/track-drop)"},
+        )
+        with urlopen_with_fallback(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        recs = data.get("recordings") or []
+        if not recs:
+            return track
+        rec = recs[0]
+        enriched = dict(track)
+        releases = rec.get("releases") or []
+        if releases:
+            if not enriched.get("album") and releases[0].get("title"):
+                enriched["album"] = releases[0]["title"].strip()
+            if not enriched.get("date") and releases[0].get("date"):
+                enriched["date"] = str(releases[0]["date"])[:10]
+        tags = rec.get("tags") or []
+        if not enriched.get("genre") and tags:
+            top_tag = max(tags, key=lambda t: int(t.get("count") or 0))
+            if top_tag.get("name"):
+                enriched["genre"] = str(top_tag["name"]).strip().title()
+        return enriched
+    except Exception:
+        return track
 
 
 def vorbis_picture_block(cover_path):
@@ -1844,6 +1904,8 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None, lyri
         cmd += ["-metadata", f"album={track['album']}"]
     if track.get("date"):
         cmd += ["-metadata", f"date={track['date']}"]
+    if track.get("genre"):
+        cmd += ["-metadata", f"genre={track['genre']}"]
     if lyrics_text:
         cmd += ["-metadata", f"lyrics={lyrics_text}"]
     if is_opus and cover_path and os.path.exists(cover_path):
@@ -2480,7 +2542,7 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                  jobs=4, match_jobs=None, use_spotify_cover=True, quality="0",
                  template=DEFAULT_TEMPLATE, m3u8=False, save_lyrics=False, limit_rate="",
                  sponsorblock=False, save_cover=False, trim_silence=False, embed_lyrics=False,
-                 match_only=False, prefer_jiosaavn=True):
+                 match_only=False, prefer_jiosaavn=True, cover_size=0, enrich_metadata=False):
     with open(tracks_path, encoding="utf-8") as f:
         data = json.load(f)
     cover_url = ""
@@ -2510,10 +2572,27 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
     match_workers = max(1, match_jobs if match_jobs is not None else jobs)
     with tempfile.TemporaryDirectory(prefix="trackdrop-cover-") as cover_dir:
         cover_path = (
-            fetch_cover_art(cover_url, cover_dir)
+            fetch_cover_art(cover_url, cover_dir, max_size=cover_size)
             if (not match_only) and cover_url and ((embed_art and use_spotify_cover) or save_cover)
             else None
         )
+        cover_cache = {cover_url: cover_path} if (cover_url and cover_path) else {}
+        cover_lock = threading.Lock()
+
+        def _track_cover(tr_obj):
+            if not (embed_art and use_spotify_cover):
+                return None
+            t_cov = (tr_obj.get("cover") or "").strip()
+            if not t_cov or t_cov == cover_url:
+                return cover_path
+            with cover_lock:
+                if t_cov in cover_cache:
+                    return cover_cache[t_cov] or cover_path
+            fname = f"cover_{hashlib.md5(t_cov.encode('utf-8')).hexdigest()[:10]}.jpg"
+            fetched = fetch_cover_art(t_cov, cover_dir, max_size=cover_size, filename=fname)
+            with cover_lock:
+                cover_cache[t_cov] = fetched
+            return fetched or cover_path
         if save_cover and cover_path and entity_type != "track":
             try:
                 shutil.copy2(cover_path, os.path.join(out_dir, "cover.jpg"))
@@ -2559,9 +2638,12 @@ def download_all(tracks_path, out_dir, audio_format, limit=0, embed_art=True, fo
                     counts["done"] += 1
                     continue
                 emit({"type": "track", "index": index, "status": "downloading"})
+                if enrich_metadata:
+                    track = enrich_track_musicbrainz(track)
+                tr_cover = _track_cover(track)
                 fut = download_pool.submit(
                     download_matched_track, track, matches, out_dir, audio_format, embed_art,
-                    force, cover_path, quality, template, save_lyrics, limit_rate, sponsorblock,
+                    force, tr_cover, quality, template, save_lyrics, limit_rate, sponsorblock,
                     trim_silence, embed_lyrics, False,
                 )
                 download_futures[fut] = (track, matches)
@@ -2837,6 +2919,8 @@ def main():
     download.add_argument("--prefer-jiosaavn", dest="prefer_jiosaavn", action="store_true", default=True)
     download.add_argument("--no-prefer-jiosaavn", dest="prefer_jiosaavn", action="store_false")
     download.add_argument("--deezer-arl", default="")
+    download.add_argument("--cover-size", type=int, default=0, choices=(0, 640, 300))
+    download.add_argument("--musicbrainz", action="store_true")
 
     cands = sub.add_parser("candidates")
     cands.add_argument("--title", required=True)
@@ -2870,7 +2954,8 @@ def main():
                          save_lyrics=args.lyrics, limit_rate=args.limit_rate,
                          sponsorblock=args.sponsorblock, save_cover=args.save_cover,
                          trim_silence=args.trim_silence, embed_lyrics=args.embed_lyrics,
-                         match_only=args.match_only, prefer_jiosaavn=args.prefer_jiosaavn)
+                         match_only=args.match_only, prefer_jiosaavn=args.prefer_jiosaavn,
+                         cover_size=args.cover_size, enrich_metadata=args.musicbrainz)
         elif args.command == "selftest":
             selftest()
     except Exception as exc:

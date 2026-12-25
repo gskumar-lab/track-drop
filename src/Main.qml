@@ -237,6 +237,15 @@ ApplicationWindow {
             if (preferJioSaavnBox.currentIndex !== idx)
                 preferJioSaavnBox.currentIndex = idx
         }
+        function onCoverSizeChanged() {
+            const idx = coverSizeBox.values.indexOf(backend.coverSize)
+            if (idx >= 0 && coverSizeBox.currentIndex !== idx)
+                coverSizeBox.currentIndex = idx
+        }
+        function onEnrichMetadataChanged() {
+            if (enrichMetadataSwitch.checked !== backend.enrichMetadata)
+                enrichMetadataSwitch.checked = backend.enrichMetadata
+        }
         function onSpotifyCredentialsChanged() {
             if (clientIdField.text !== backend.spotifyClientId)
                 clientIdField.text = backend.spotifyClientId
@@ -1430,6 +1439,42 @@ ApplicationWindow {
                             text: qsTr("Save cover.jpg in album/playlist folder")
                             checked: backend.saveCoverFile
                             onToggled: if (backend.saveCoverFile !== checked) backend.saveCoverFile = checked
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Cover art size")
+                                font.pixelSize: 14
+                            }
+                            ComboBox {
+                                id: coverSizeBox
+                                objectName: "coverSizeBox"
+                                enabled: !backend.busy && (backend.embedArt || backend.saveCoverFile)
+                                Layout.preferredWidth: 140
+                                font.pixelSize: 14
+                                popup.font.pixelSize: 14
+                                model: [qsTr("Original"), qsTr("640 px"), qsTr("300 px")]
+                                readonly property var values: [0, 640, 300]
+                                currentIndex: Math.max(0, values.indexOf(backend.coverSize))
+                                onActivated: function(index) {
+                                    if (index >= 0)
+                                        backend.coverSize = values[index]
+                                }
+                                onCurrentIndexChanged: if (currentIndex >= 0 && backend.coverSize !== values[currentIndex]) backend.coverSize = values[currentIndex]
+                            }
+                        }
+
+                        Switch {
+                            id: enrichMetadataSwitch
+                            objectName: "enrichMetadataSwitch"
+                            Layout.fillWidth: true
+                            enabled: !backend.busy
+                            font.pixelSize: 14
+                            text: qsTr("Enrich tags via MusicBrainz")
+                            checked: backend.enrichMetadata
+                            onToggled: if (backend.enrichMetadata !== checked) backend.enrichMetadata = checked
                         }
 
                         Switch {
