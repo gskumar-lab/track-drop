@@ -11,6 +11,7 @@ import base64
 import concurrent.futures
 import difflib
 import hashlib
+import html
 import json
 import os
 import re
@@ -698,10 +699,10 @@ def _jiosaavn_song_to_track(song, index, fallback_album=""):
     enc = (mi.get("encrypted_media_url") or "").strip()
     return {
         "index": index,
-        "title": (song.get("title") or song.get("song") or "Unknown").strip(),
-        "artist": artists,
-        "album": (mi.get("album") or fallback_album or "").strip(),
-        "album_artist": (mi.get("music") or artists.split(",")[0]).strip(),
+        "title": html.unescape(song.get("title") or song.get("song") or "Unknown").strip(),
+        "artist": html.unescape(artists),
+        "album": html.unescape(mi.get("album") or fallback_album or "").strip(),
+        "album_artist": html.unescape(mi.get("music") or artists.split(",")[0]).strip(),
         "date": (mi.get("release_date") or song.get("year") or "")[:10],
         "duration_ms": int(float(mi.get("duration") or song.get("duration") or 0) * 1000),
         "uri": f"jiosaavn:track:{sid}" if sid else "",
@@ -764,10 +765,10 @@ def parse_jiosaavn_search_results(results):
             artists = (mi.get("singers") or mi.get("music") or song.get("subtitle") or "").strip()
         candidates.append({
             "id": sid,
-            "title": (song.get("title") or song.get("song") or "").strip(),
-            "channel": "JioSaavn",
-            "artist": artists,
-            "album": (mi.get("album") or "").strip(),
+            "title": html.unescape(song.get("title") or song.get("song") or "").strip(),
+            "channel": html.unescape(artists) or "JioSaavn",
+            "artist": html.unescape(artists),
+            "album": html.unescape(mi.get("album") or "").strip(),
             "duration": float(mi.get("duration") or song.get("duration") or 0),
             "webpage_url": f"jiosaavn://{sid}",
             "jiosaavn_enc": enc,
@@ -1379,7 +1380,7 @@ def score_candidate(track, candidate):
             else:
                 score += 8 * (extra_hits / len(artists[1:]))
 
-    if candidate.get("from_ytm"):
+    if candidate.get("from_ytm") or candidate.get("jiosaavn_enc") or candidate.get("deezer_id"):
         score += 20
     if official:
         score += 22
@@ -2371,10 +2372,11 @@ def selftest():
     assert js_data["tracks"][0]["jiosaavn_enc"] == "ENC=="
     assert js_data["tracks"][0]["duration_ms"] == 208000
     js_cands = parse_jiosaavn_search_results([
-        {"id": "8mu91AdM", "title": "Pathikichu",
+        {"id": "8mu91AdM", "title": "Pathikichu (From &quot;Vidaamuyarchi&quot;)",
          "more_info": {"album": "Vidaamuyarchi", "duration": "209", "320kbps": "true",
                        "encrypted_media_url": "ENC==", "singers": "Yogi Sekar"}}
     ])
+    assert js_cands[0]["title"] == 'Pathikichu (From "Vidaamuyarchi")'
     js_ranked = ranked_matches({"title": "Pathikichu", "artist": "Yogi Sekar", "duration_ms": 209000}, js_cands)
     assert js_ranked and js_ranked[0]["confidence"] == "good" and js_ranked[0]["jiosaavn_enc"] == "ENC=="
     assert js_ranked[0]["source"] == "JioSaavn"
