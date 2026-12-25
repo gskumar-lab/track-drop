@@ -109,7 +109,7 @@
   "Trim leading/trailing silence": "Beskær stilhed i start/slut",
   "Spotify Client ID": "Spotify-klient-ID",
   "Spotify Client Secret": "Spotify-klienthemmelighed",
-  "Spotify, Apple Music, YouTube, SoundCloud, or Bandcamp link": "Spotify-, Apple Music-, YouTube-, SoundCloud- eller Bandcamp-link",
+  "Spotify, Apple Music, JioSaavn, YouTube, SoundCloud, or Bandcamp link": "Spotify-, Apple Music-, JioSaavn-, YouTube-, SoundCloud- eller Bandcamp-link",
   "Spotify podcast episodes and shows are not supported.": "Spotify-podcastepisoder og -programmer understøttes ikke.",
   "Start downloading": "Start nedhentning",
   "The XDG desktop portal file chooser is not available.": "XDG-skrivebordsportalens filvælger er ikke tilgængelig.",

@@ -74,6 +74,19 @@ QString detectLinkType(const QString &url) {
         QRegularExpression::CaseInsensitiveOption);
     if (podcastPattern.match(trimmed).hasMatch())
         return QStringLiteral("podcast");
+
+    static const QRegularExpression jsPattern(
+        QStringLiteral("^https?://(?:www\\.)?jiosaavn\\.com/(song|album|featured|s/playlist)/\\S+"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto jsMatch = jsPattern.match(trimmed);
+    if (jsMatch.hasMatch()) {
+        const QString kind = jsMatch.captured(1).toLower();
+        if (kind == QStringLiteral("song"))
+            return QStringLiteral("track");
+        if (kind == QStringLiteral("album"))
+            return QStringLiteral("album");
+        return QStringLiteral("playlist");
+    }
     return {};
 }
 

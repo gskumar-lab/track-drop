@@ -758,6 +758,13 @@ private slots:
         backend.fetchPlaylist();
         QCOMPARE(backend.statusCode(), QString("error"));
 
+        field->setProperty("text", "https://www.jiosaavn.com/song/pathikichu/KiwfdyV2e3A");
+        QCOMPARE(backend.linkType(), QString("track"));
+        field->setProperty("text", "https://www.jiosaavn.com/album/vidaamuyarchi/abc123");
+        QCOMPARE(backend.linkType(), QString("album"));
+        field->setProperty("text", "https://www.jiosaavn.com/featured/top-hits/xyz789");
+        QCOMPARE(backend.linkType(), QString("playlist"));
+
         QCOMPARE(backend.previewingUri(), QString(""));
         backend.togglePreview(QString(), QString());
         backend.stopPreview();

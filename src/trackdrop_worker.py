@@ -56,6 +56,10 @@ APPLE_MUSIC_PATTERN = re.compile(
     r"^https?://music\.apple\.com/(?:[a-z]{2}/)?(album|playlist|song)/[^\s]+",
     re.IGNORECASE,
 )
+JIOSAAVN_PATTERN = re.compile(
+    r"^https?://(?:www\.)?jiosaavn\.com/(song|album|featured|s/playlist)/[^\s?#]+/([A-Za-z0-9_,-]+)",
+    re.IGNORECASE,
+)
 APPLE_SERIALIZED_DATA = re.compile(
     r'<script[^>]+id=["\']serialized-server-data["\'][^>]*>(.*?)</script>', re.DOTALL
 )
@@ -661,16 +665,106 @@ def fetch_apple_music(url, html_file=None):
     return parse_apple_music_html(html, url)
 
 
+def is_jiosaavn_url(url):
+    return bool(JIOSAAVN_PATTERN.search((url or "").strip()))
+
+
+def _jiosaavn_api(call, params=None):
+    q = {"__call": call, "_format": "json", "_marker": "0", "api_version": "4", "ctx": "web6dot0"}
+    if params:
+        q.update(params)
+    url = "https://www.jiosaavn.com/api.php?" + urllib.parse.urlencode(q)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urlopen_with_fallback(req, timeout=12) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def _jiosaavn_cover(raw):
+    return (raw or "").replace("150x150", "500x500").replace("50x50", "500x500").strip()
+
+
+def _jiosaavn_song_to_track(song, index, fallback_album=""):
+    mi = song.get("more_info") if isinstance(song.get("more_info"), dict) else {}
+    artists_list = (mi.get("artistMap") or {}).get("primary_artists") or []
+    artists = ", ".join(a.get("name", "") for a in artists_list if a.get("name"))
+    if not artists:
+        artists = (mi.get("singers") or mi.get("music") or song.get("subtitle") or "").strip()
+    sid = str(song.get("id") or "").strip()
+    enc = (mi.get("encrypted_media_url") or "").strip()
+    return {
+        "index": index,
+        "title": (song.get("title") or song.get("song") or "Unknown").strip(),
+        "artist": artists,
+        "album": (mi.get("album") or fallback_album or "").strip(),
+        "album_artist": (mi.get("music") or artists.split(",")[0]).strip(),
+        "date": (mi.get("release_date") or song.get("year") or "")[:10],
+        "duration_ms": int(float(mi.get("duration") or song.get("duration") or 0) * 1000),
+        "uri": f"jiosaavn:track:{sid}" if sid else "",
+        "directUrl": f"jiosaavn://{sid}" if sid else "",
+        "jiosaavn_enc": enc,
+        "jiosaavn_320": str(mi.get("320kbps") or "").lower() == "true",
+        "preview": "",
+    }
+
+
+def parse_jiosaavn_data(data, kind, source_url):
+    entity_type = "track" if kind == "song" else ("album" if kind == "album" else "playlist")
+    if kind == "song":
+        songs = data.get("songs") or ([data] if data.get("id") else [])
+        title = (songs[0].get("title") or "JioSaavn") if songs else "JioSaavn"
+        subtitle = (songs[0].get("subtitle") or "") if songs else ""
+        cover = _jiosaavn_cover(songs[0].get("image") if songs else "")
+    else:
+        songs = data.get("list") or data.get("songs") or []
+        title = (data.get("title") or data.get("listname") or "JioSaavn").strip()
+        subtitle = (data.get("subtitle") or data.get("header_desc") or "").strip()
+        cover = _jiosaavn_cover(data.get("image") or "")
+    tracks = [_jiosaavn_song_to_track(s, i, fallback_album=title if entity_type == "album" else "")
+              for i, s in enumerate(songs, 1) if isinstance(s, dict)]
+    if not tracks:
+        raise ValueError("No tracks found in that JioSaavn link")
+    return {
+        "title": title,
+        "subtitle": subtitle,
+        "cover": cover,
+        "type": entity_type,
+        "url": source_url.strip(),
+        "tracks": tracks,
+    }
+
+
+def fetch_jiosaavn(url):
+    match = JIOSAAVN_PATTERN.search(url.strip())
+    if not match:
+        raise ValueError("Invalid JioSaavn link")
+    raw_kind, token = match.group(1).lower(), match.group(2)
+    api_kind = "song" if raw_kind == "song" else ("album" if raw_kind == "album" else "playlist")
+    data = _jiosaavn_api("webapi.get", {"token": token, "type": api_kind, "includeMetaTags": "0"})
+    return parse_jiosaavn_data(data, api_kind, url)
+
+
+def jiosaavn_stream_url(enc_url, high_bitrate=True):
+    bitrate = "320" if high_bitrate else "160"
+    data = _jiosaavn_api("song.generateAuthToken", {"url": enc_url, "bitrate": bitrate})
+    auth_url = (data.get("auth_url") or "").strip()
+    if not auth_url and high_bitrate:
+        data = _jiosaavn_api("song.generateAuthToken", {"url": enc_url, "bitrate": "160"})
+        auth_url = (data.get("auth_url") or "").strip()
+    return auth_url
+
+
 def fetch_playlist(url, html_file=None):
     if PODCAST_PATTERN.search((url or "").strip()):
         raise ValueError("Spotify podcast episodes and shows are not supported.")
+    if not html_file and is_jiosaavn_url(url):
+        return fetch_jiosaavn(url)
     if is_apple_music_url(url):
         return fetch_apple_music(url, html_file=html_file)
     if not html_file and is_direct_ytdlp_url(url):
         return fetch_youtube(url)
     parsed = normalize_spotify_url(url)
     if not parsed:
-        raise ValueError("That is not a Spotify, Apple Music, YouTube, SoundCloud, or Bandcamp link")
+        raise ValueError("That is not a Spotify, Apple Music, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
@@ -1242,12 +1336,65 @@ def trim_silence_ffmpeg(audio_path, audio_format, quality="0"):
     return False
 
 
+def jiosaavn_download_audio(match, final, audio_format, quality="0"):
+    enc = (match.get("jiosaavn_enc") or "").strip()
+    if not enc:
+        return False, "Missing JioSaavn stream token"
+    stream_url = jiosaavn_stream_url(enc, high_bitrate=bool(match.get("jiosaavn_320", True)))
+    if not stream_url:
+        return False, "Could not obtain JioSaavn audio URL"
+    tmp_mp4 = os.path.splitext(final)[0] + ".jiosaavn.mp4"
+    try:
+        req = urllib.request.Request(stream_url, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=60) as resp, open(tmp_mp4, "wb") as out:
+            shutil.copyfileobj(resp, out)
+        if audio_format == "m4a" and (not quality or quality == "0"):
+            ffmpeg = shutil.which("ffmpeg")
+            if ffmpeg:
+                res = subprocess.run(
+                    [ffmpeg, "-y", "-v", "error", "-i", tmp_mp4, "-vn", "-c:a", "copy", final],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                )
+                if res.returncode == 0 and os.path.exists(final):
+                    return True, ""
+        if convert_audio_ffmpeg(tmp_mp4, final, audio_format, quality):
+            return True, ""
+        return False, f"Could not convert JioSaavn audio to {audio_format}"
+    except Exception as exc:
+        return False, str(exc)
+    finally:
+        if os.path.exists(tmp_mp4):
+            try:
+                os.remove(tmp_mp4)
+            except OSError:
+                pass
+
+
 def download_track(track, match, out_dir, audio_format, embed_art=True, force=False,
                    cover_path=None, quality="0", template=DEFAULT_TEMPLATE, save_lyrics=False,
                    limit_rate="", sponsorblock=False, trim_silence=False, embed_lyrics=False):
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
+
+    if match.get("jiosaavn_enc") or (match.get("url") or "").startswith("jiosaavn://"):
+        ok, err = jiosaavn_download_audio(match, final, audio_format, quality)
+        if not ok:
+            return "error", "", err
+        emit({"type": "progress", "index": track["index"], "percent": 100})
+        if trim_silence:
+            trim_silence_ffmpeg(final, audio_format, quality)
+        lyrics_text = (
+            fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
+            if (save_lyrics or embed_lyrics)
+            else ""
+        )
+        embed_metadata_ffmpeg(
+            final, track, audio_format,
+            cover_path=cover_path if (embed_art and cover_path and audio_format in ("m4a", "mp3", "opus")) else None,
+            lyrics_text=lyrics_text if embed_lyrics else "",
+        )
+        return "done", final, ""
 
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
     base_args = [
@@ -1368,6 +1515,19 @@ def ranked_matches(track, candidates):
 def match_track(track):
     index = track["index"]
     emit({"type": "track", "index": index, "status": "searching"})
+    if track.get("jiosaavn_enc"):
+        return track, [{
+            "id": (track.get("uri") or "").split(":")[-1],
+            "title": track.get("title", ""),
+            "channel": "JioSaavn",
+            "duration": int((track.get("duration_ms") or 0) / 1000),
+            "url": track.get("directUrl") or track.get("uri") or "jiosaavn://",
+            "jiosaavn_enc": track.get("jiosaavn_enc"),
+            "jiosaavn_320": bool(track.get("jiosaavn_320", True)),
+            "score": 100.0,
+            "diff": 0.0,
+            "confidence": "good",
+        }], ""
     custom_url = (track.get("customUrl") or track.get("directUrl") or "").strip()
     if custom_url:
         try:
@@ -1676,6 +1836,16 @@ def selftest():
     stay_exact = {"title": "Stay", "channel": "Artist - Topic", "duration": 180}
     stay_extra = {"title": "Stay With Me", "channel": "Artist - Topic", "duration": 180}
     assert score_candidate(stay_tr, stay_exact)[0] > score_candidate(stay_tr, stay_extra)[0]
+    assert is_jiosaavn_url("https://www.jiosaavn.com/song/pathikichu/KiwfdyV2e3A")
+    js_data = parse_jiosaavn_data({
+        "songs": [{"id": "8mu91AdM", "title": "Pathikichu", "image": "https://img/150x150.jpg",
+                   "more_info": {"album": "Vidaamuyarchi", "duration": "208", "320kbps": "true",
+                                 "encrypted_media_url": "ENC==", "singers": "Yogi Sekar"}}]
+    }, "song", "https://www.jiosaavn.com/song/pathikichu/KiwfdyV2e3A")
+    assert js_data["type"] == "track"
+    assert js_data["cover"] == "https://img/500x500.jpg"
+    assert js_data["tracks"][0]["jiosaavn_enc"] == "ENC=="
+    assert js_data["tracks"][0]["duration_ms"] == 208000
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     leo_track = {"title": "Naa Ready", "artist": "Anirudh Ravichander", "album": "Leo (Tamil)", "duration_ms": 248000}
