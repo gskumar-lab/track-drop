@@ -1652,6 +1652,10 @@ ApplicationWindow {
                             spacing: 8
                             Item { Layout.fillWidth: true }
                             ActionButton {
+                                text: qsTr("Copy diagnostics")
+                                onClicked: backend.copyDiagnostics()
+                            }
+                            ActionButton {
                                 text: qsTr("Recheck")
                                 enabled: !backend.installingDeps
                                 onClicked: backend.checkTools()

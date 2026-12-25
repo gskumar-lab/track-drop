@@ -168,6 +168,7 @@ public:
     Q_INVOKABLE void openOutputFolder();
     Q_INVOKABLE void checkTools();
     Q_INVOKABLE void installDependencies();
+    Q_INVOKABLE void copyDiagnostics();
 
 signals:
     void playlistUrlChanged();
@@ -229,6 +230,9 @@ private:
     void loadSettings();
     void saveSettings() const;
     void notifyFinished() const;
+    void appendLog(const QString &line) const;
+    void startSleepInhibit();
+    void stopSleepInhibit();
     QString workerPath();
     QString writeTracksFile(const QVariantList &tracks);
 
@@ -294,6 +298,7 @@ private:
     bool m_cancelled = false;
     QString m_lineBuffer;
     QString m_processStderr;
+    QProcess *m_inhibitProcess = nullptr;
     QEventLoopLocker *m_locker = nullptr;
     QTemporaryDir *m_tmp = nullptr;
 };

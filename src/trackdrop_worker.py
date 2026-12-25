@@ -147,24 +147,41 @@ def emit(obj):
 
 def urlopen_with_fallback(request, timeout=10):
     proxy = os.environ.get("TRACKDROP_PROXY", "").strip()
-    if proxy:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-        return opener.open(request, timeout=timeout)
-    # Default to IPv4 first to avoid multi-second IPv6 blackhole stalls;
-    # fall back to system default (IPv6/dual-stack) if IPv4 fails.
-    orig_getaddrinfo = socket.getaddrinfo
 
-    def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
-        return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+    def _open_once():
+        if proxy:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+            return opener.open(request, timeout=timeout)
+        # Default to IPv4 first to avoid multi-second IPv6 blackhole stalls;
+        # fall back to system default (IPv6/dual-stack) if IPv4 fails.
+        orig_getaddrinfo = socket.getaddrinfo
 
-    socket.getaddrinfo = ipv4_only
-    try:
-        return urllib.request.urlopen(request, timeout=timeout)
-    except Exception:
-        socket.getaddrinfo = orig_getaddrinfo
-        return urllib.request.urlopen(request, timeout=timeout)
-    finally:
-        socket.getaddrinfo = orig_getaddrinfo
+        def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+            return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+        socket.getaddrinfo = ipv4_only
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError:
+            raise
+        except Exception:
+            socket.getaddrinfo = orig_getaddrinfo
+            return urllib.request.urlopen(request, timeout=timeout)
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
+
+    for attempt in range(3):
+        try:
+            return _open_once()
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 503) or attempt == 2:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = min(15.0, max(1.0, float(retry_after))) if retry_after else (1.5 * (2 ** attempt))
+            except ValueError:
+                delay = 1.5 * (2 ** attempt)
+            time.sleep(delay)
 
 
 def fetch_html_curl(url):
@@ -2018,7 +2035,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
 
     outtmpl = os.path.join(out_dir, stem + ".%(ext)s")
     base_args = [
-        "--retries", "2", "--fragment-retries", "2",
+        "--retries", "3", "--fragment-retries", "3", "--retry-sleep", "http:exp=1:16",
         "-x", "--audio-format", audio_format, "--audio-quality", quality or "0",
         "--add-metadata", "--newline",
     ]

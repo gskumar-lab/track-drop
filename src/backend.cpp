@@ -3,18 +3,23 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QUrl>
 
@@ -127,6 +132,7 @@ Backend::Backend(QString workerScript, QObject *parent)
             return;
         m_processStderr += QString::fromUtf8(err);
         if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+            appendLog(QString::fromUtf8(err).trimmed());
             fwrite(err.constData(), 1, static_cast<size_t>(err.size()), stderr);
             fflush(stderr);
         }
@@ -811,8 +817,12 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     m_lineBuffer.clear();
     m_processStderr.clear();
     m_busy = true;
+    if (mode == Mode::Download && !m_matchOnlyJob)
+        startSleepInhibit();
     if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
-        fprintf(stderr, "[trackdrop] start: %s\n", qPrintable(args.join(QLatin1Char(' '))));
+        const QString msg = QStringLiteral("[trackdrop] start: ") + args.join(QLatin1Char(' '));
+        appendLog(msg);
+        fprintf(stderr, "%s\n", qPrintable(msg));
         fflush(stderr);
     }
     m_progress = 0;
@@ -1250,6 +1260,7 @@ void Backend::clear() {
 
 void Backend::finishJob() {
     m_fetchTimer.stop();
+    stopSleepInhibit();
     m_mode = Mode::None;
     m_busy = false;
     emit busyChanged();
@@ -1257,6 +1268,86 @@ void Backend::finishJob() {
     m_locker = nullptr;
     delete m_tmp;
     m_tmp = nullptr;
+}
+
+void Backend::appendLog(const QString &line) const {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    const QString stateDir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+                             + QStringLiteral("/trackdrop");
+    QDir().mkpath(stateDir);
+    const QString logPath = stateDir + QStringLiteral("/trackdrop.log");
+    QFileInfo info(logPath);
+    if (info.exists() && info.size() > 512 * 1024) {
+        const QString backup = logPath + QStringLiteral(".1");
+        QFile::remove(backup);
+        QFile::rename(logPath, backup);
+    }
+    QFile f(logPath);
+    if (f.open(QIODevice::Append | QIODevice::Text)) {
+        const QString ts = QDateTime::currentDateTime().toString(Qt::ISODate);
+        f.write((ts + QLatin1Char(' ') + line + QLatin1Char('\n')).toUtf8());
+    }
+}
+
+void Backend::startSleepInhibit() {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    const QString inhibit = QStandardPaths::findExecutable(QStringLiteral("systemd-inhibit"));
+    if (inhibit.isEmpty())
+        return;
+    stopSleepInhibit();
+    m_inhibitProcess = new QProcess(this);
+    m_inhibitProcess->start(inhibit, {
+        QStringLiteral("--what=sleep"),
+        QStringLiteral("--who=TrackDrop"),
+        QStringLiteral("--why=Downloading audio"),
+        QStringLiteral("--mode=block"),
+        QStringLiteral("sleep"),
+        QStringLiteral("86400"),
+    });
+}
+
+void Backend::stopSleepInhibit() {
+    if (!m_inhibitProcess)
+        return;
+    if (m_inhibitProcess->state() != QProcess::NotRunning) {
+        m_inhibitProcess->terminate();
+        if (!m_inhibitProcess->waitForFinished(300)) {
+            m_inhibitProcess->kill();
+            m_inhibitProcess->waitForFinished(300);
+        }
+    }
+    delete m_inhibitProcess;
+    m_inhibitProcess = nullptr;
+}
+
+void Backend::copyDiagnostics() {
+    QStringList lines;
+    lines << QStringLiteral("TrackDrop 0.6.0 Diagnostics");
+    lines << QStringLiteral("OS: %1 | Qt: %2").arg(QSysInfo::prettyProductName(), QString::fromLatin1(qVersion()));
+    lines << QStringLiteral("Format: %1 | Quality: %2 | Source: %3")
+                 .arg(m_format, m_quality, m_preferJioSaavn ? QStringLiteral("JioSaavn") : QStringLiteral("YouTube Music"));
+    for (const auto &dep : m_dependencies) {
+        const QVariantMap m = dep.toMap();
+        lines << QStringLiteral("Dep %1: %2").arg(
+            m.value(QStringLiteral("name")).toString(),
+            m.value(QStringLiteral("installed")).toBool() ? QStringLiteral("installed") : QStringLiteral("missing"));
+    }
+    const QString logPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+                            + QStringLiteral("/trackdrop/trackdrop.log");
+    QFile f(logPath);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QStringList logLines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        const qsizetype start = std::max<qsizetype>(0, logLines.size() - 120);
+        lines << QStringLiteral("--- Recent log (%1) ---").arg(logPath);
+        for (qsizetype i = start; i < logLines.size(); ++i)
+            lines << logLines[i];
+    }
+    if (QClipboard *cb = QGuiApplication::clipboard())
+        cb->setText(lines.join(QLatin1Char('\n')));
+    m_installStatus = tr("Diagnostics copied to clipboard.");
+    emit installingDepsChanged();
 }
 
 void Backend::onProcessOutput() {
@@ -1278,17 +1369,21 @@ void Backend::handleLine(const QString &line) {
     if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
         const QString type = object.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("error")) {
-            fprintf(stderr, "[trackdrop] error: %s\n",
-                    qPrintable(object.value(QStringLiteral("error")).toString()));
+            const QString msg = QStringLiteral("[trackdrop] error: ") + object.value(QStringLiteral("error")).toString();
+            appendLog(msg);
+            fprintf(stderr, "%s\n", qPrintable(msg));
             fflush(stderr);
         } else if (m_mode == Mode::Search && object.contains(QStringLiteral("results"))) {
-            fprintf(stderr, "[trackdrop] search -> %d results\n",
-                    static_cast<int>(object.value(QStringLiteral("results")).toArray().size()));
+            const QString msg = QStringLiteral("[trackdrop] search -> %1 results").arg(object.value(QStringLiteral("results")).toArray().size());
+            appendLog(msg);
+            fprintf(stderr, "%s\n", qPrintable(msg));
             fflush(stderr);
         } else if (m_mode == Mode::Fetch && object.contains(QStringLiteral("tracks"))) {
-            fprintf(stderr, "[trackdrop] fetch -> %s (%d tracks)\n",
-                    qPrintable(object.value(QStringLiteral("title")).toString()),
-                    static_cast<int>(object.value(QStringLiteral("tracks")).toArray().size()));
+            const QString msg = QStringLiteral("[trackdrop] fetch -> %1 (%2 tracks)")
+                                    .arg(object.value(QStringLiteral("title")).toString())
+                                    .arg(object.value(QStringLiteral("tracks")).toArray().size());
+            appendLog(msg);
+            fprintf(stderr, "%s\n", qPrintable(msg));
             fflush(stderr);
         } else if (type == QStringLiteral("track")) {
             const QString st = object.value(QStringLiteral("status")).toString();
@@ -1297,19 +1392,23 @@ void Backend::handleLine(const QString &line) {
                 const QString src = m.value(QStringLiteral("source")).toString();
                 const QString mt = m.value(QStringLiteral("title")).toString();
                 const QString err = object.value(QStringLiteral("error")).toString();
-                fprintf(stderr, "[trackdrop] #%d %s%s%s%s\n",
-                        object.value(QStringLiteral("index")).toInt(),
-                        qPrintable(st),
-                        src.isEmpty() ? "" : qPrintable(QStringLiteral(" [") + src + QLatin1Char(']')),
-                        mt.isEmpty() ? "" : qPrintable(QStringLiteral(" ") + mt),
-                        err.isEmpty() ? "" : qPrintable(QStringLiteral(" -> ") + err));
+                const QString msg = QStringLiteral("[trackdrop] #%1 %2%3%4%5")
+                                        .arg(object.value(QStringLiteral("index")).toInt())
+                                        .arg(st,
+                                             src.isEmpty() ? QString() : QStringLiteral(" [") + src + QLatin1Char(']'),
+                                             mt.isEmpty() ? QString() : QLatin1Char(' ') + mt,
+                                             err.isEmpty() ? QString() : QStringLiteral(" -> ") + err);
+                appendLog(msg);
+                fprintf(stderr, "%s\n", qPrintable(msg));
                 fflush(stderr);
             }
         } else if (type == QStringLiteral("done")) {
-            fprintf(stderr, "[trackdrop] done: %d saved, %d skipped, %d failed\n",
-                    object.value(QStringLiteral("done")).toInt(),
-                    object.value(QStringLiteral("skipped")).toInt(),
-                    object.value(QStringLiteral("error")).toInt());
+            const QString msg = QStringLiteral("[trackdrop] done: %1 saved, %2 skipped, %3 failed")
+                                    .arg(object.value(QStringLiteral("done")).toInt())
+                                    .arg(object.value(QStringLiteral("skipped")).toInt())
+                                    .arg(object.value(QStringLiteral("error")).toInt());
+            appendLog(msg);
+            fprintf(stderr, "%s\n", qPrintable(msg));
             fflush(stderr);
         }
     }
