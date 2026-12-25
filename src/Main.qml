@@ -1279,7 +1279,14 @@ ApplicationWindow {
                                 Layout.preferredWidth: 230
                                 font.pixelSize: 14
                                 popup.font.pixelSize: 14
-                                model: ["{index} - {artist} - {title}", "{disc}-{index} - {artist} - {title}", "{artist} - {title}", "{title}"]
+                                model: [
+                                    "{index} - {artist} - {title}",
+                                    "{disc}-{index} - {artist} - {title}",
+                                    "{artist} - {title}",
+                                    "{title}",
+                                    "{artist}/{album}/{index} - {title}",
+                                    "{artist}/{album} ({year})/{index} - {title}"
+                                ]
                                 currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
                                 onActivated: function(index) {
                                     if (index >= 0)
@@ -1298,6 +1305,7 @@ ApplicationWindow {
                                     .replace(/\{artist\}/g, "Artist")
                                     .replace(/\{title\}/g, "Song")
                                     .replace(/\{album\}/g, "Album")
+                                    .replace(/\{year\}/g, "2025")
                                 + "." + backend.format
                             )
                             color: win.subtleText
@@ -1477,6 +1485,19 @@ ApplicationWindow {
                             text: qsTr("Export .m3u8 playlist")
                             checked: backend.exportPlaylist
                             onToggled: if (backend.exportPlaylist !== checked) backend.exportPlaylist = checked
+                        }
+
+                        ActionButton {
+                            Layout.fillWidth: true
+                            enabled: !backend.busy
+                            text: qsTr("Plex / Jellyfin / Navidrome preset")
+                            onClicked: {
+                                backend.filenameTemplate = "{artist}/{album} ({year})/{index} - {title}"
+                                backend.embedArt = true
+                                backend.saveCoverFile = true
+                                backend.saveLyrics = true
+                                backend.embedLyrics = true
+                            }
                         }
                     }
 

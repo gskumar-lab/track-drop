@@ -1752,16 +1752,29 @@ def track_output_path(track, out_dir, audio_format, template=DEFAULT_TEMPLATE):
     disc = int(track.get("disc") or 1)
     title = sanitize_filename(track.get("title") or "")
     artist = sanitize_filename(lead)
-    album = sanitize_filename(track.get("album") or "")
-    stem = (template or DEFAULT_TEMPLATE).format(
-        index=f"{index:02d}",
-        disc=f"{disc:02d}",
-        artist=artist,
-        title=title,
-        album=album,
-    )
-    stem = sanitize_filename(stem, max_length=160)
-    return stem, os.path.join(out_dir, stem + "." + audio_format)
+    album = sanitize_filename(track.get("album") or "Unknown Album")
+    year = sanitize_filename(((track.get("date") or "")[:4] or "Unknown"), max_length=16)
+    raw_tpl = (template or DEFAULT_TEMPLATE).replace("\\", "/")
+    parts = []
+    for raw_part in raw_tpl.split("/"):
+        raw_part = raw_part.strip()
+        if not raw_part or raw_part in (".", ".."):
+            continue
+        formatted = raw_part.format(
+            index=f"{index:02d}",
+            disc=f"{disc:02d}",
+            artist=artist,
+            title=title,
+            album=album,
+            year=year,
+        )
+        cleaned = sanitize_filename(formatted, max_length=120 if parts else 160)
+        if cleaned and cleaned not in (".", ".."):
+            parts.append(cleaned)
+    if not parts:
+        parts = [sanitize_filename(f"{index:02d} - {artist} - {title}", max_length=160)]
+    stem = "/".join(parts)
+    return stem, os.path.join(out_dir, *parts) + "." + audio_format
 
 
 def fetch_cover_art(cover_url, tmp_dir):
@@ -1994,6 +2007,7 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     stem, final = track_output_path(track, out_dir, audio_format, template)
     if os.path.exists(final) and not force:
         return "skipped", final, ""
+    os.makedirs(os.path.dirname(final), exist_ok=True)
 
     if match.get("deezer_id") and os.environ.get("TRACKDROP_DEEZER_ARL", "").strip():
         ok, err = deezer_download_audio(match, final, audio_format, quality)
@@ -2455,7 +2469,7 @@ def write_m3u8(out_dir, tracks, files_by_index, title=""):
         track_title = (track.get("title") or "").strip()
         label = f"{artist} - {track_title}".strip(" -")
         lines.append(f"#EXTINF:{seconds},{label}")
-        lines.append(os.path.basename(filepath))
+        lines.append(os.path.relpath(filepath, out_dir))
     if len(lines) > 1:
         with open(m3u_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
@@ -2739,6 +2753,11 @@ def selftest():
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{index} - {artist} - {title}")[0] == "01 - Art - Song"
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{artist} - {title}")[0] == "Art - Song"
     assert track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "{title}")[0] == "Song"
+    assert track_output_path(
+        {"index": 1, "artist": "Art", "album": "Alb", "date": "2024-05-01", "title": "Song"},
+        "/tmp", "m4a", "{artist}/{album} ({year})/{index} - {title}",
+    )[1] == "/tmp/Art/Alb (2024)/01 - Song.m4a"
+    assert ".." not in track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "../{title}")[1]
     os.environ["TRACKDROP_COOKIES"] = "firefox"
     assert _ytdlp_extra_args() == ["--cookies-from-browser", "firefox"]
     os.environ["TRACKDROP_COOKIES"] = "/tmp/cookies.txt"
