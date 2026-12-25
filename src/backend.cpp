@@ -1356,7 +1356,7 @@ void Backend::stopSleepInhibit() {
 
 void Backend::copyDiagnostics() {
     QStringList lines;
-    lines << QStringLiteral("TrackDrop 0.6.0 Diagnostics");
+    lines << QStringLiteral("TrackDrop 0.7.0 Diagnostics");
     lines << QStringLiteral("OS: %1 | Qt: %2").arg(QSysInfo::prettyProductName(), QString::fromLatin1(qVersion()));
     lines << QStringLiteral("Format: %1 | Quality: %2 | Source: %3")
                  .arg(m_format, m_quality, m_preferJioSaavn ? QStringLiteral("JioSaavn") : QStringLiteral("YouTube Music"));

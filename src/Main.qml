@@ -584,7 +584,7 @@ ApplicationWindow {
                                     }
 
                                     Rectangle {
-                                        visible: !!(modelData.matchSource) && modelData.status !== "pending"
+                                        visible: trackList.width >= 480 && !!(modelData.matchSource) && modelData.status !== "pending"
                                         implicitWidth: rowSourceLbl.implicitWidth + 12
                                         implicitHeight: 22
                                         radius: 4
@@ -629,7 +629,7 @@ ApplicationWindow {
                                     }
 
                                     ColumnLayout {
-                                        Layout.preferredWidth: 120
+                                        Layout.preferredWidth: trackList.width < 420 ? 94 : 120
                                         spacing: 1
                                         RowLayout {
                                             Layout.alignment: Qt.AlignRight
@@ -641,6 +641,7 @@ ApplicationWindow {
                                                 color: win.trackColor(modelData.status)
                                             }
                                             Label {
+                                                Layout.maximumWidth: trackList.width < 420 ? 80 : 106
                                                 text: modelData.status === "downloading" && (modelData.progress || 0) > 0
                                                       ? win.trackStatusText(modelData.status) + " " + modelData.progress + "%"
                                                       : win.trackStatusText(modelData.status)
@@ -1043,8 +1044,8 @@ ApplicationWindow {
         focus: true
         padding: 24
         font.pixelSize: 15
-        width: Math.min(780, win.width - 48)
-        height: Math.min(win.height - 48, helpCol.implicitHeight + 48)
+        width: Math.min(820, win.width - 40)
+        height: Math.min(win.height - 40, helpCol.implicitHeight + 48)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -1120,6 +1121,34 @@ ApplicationWindow {
                                 }
                             }
                         }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: tipsCol.implicitHeight + 16
+                            radius: Math.max(4, theme.radius - 2)
+                            color: "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
+                            ColumnLayout {
+                                id: tipsCol
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 4
+                                Label {
+                                    text: qsTr("Search & sources")
+                                    font.bold: true
+                                    font.pixelSize: 14
+                                    color: theme.accent
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: 14
+                                    color: win.subtleText
+                                    text: qsTr("Type any song, album, or artist name to search JioSaavn, Deezer, YouTube Music, and Spotify — or paste a direct link.")
+                                }
+                            }
+                        }
                     }
 
                     ColumnLayout {
@@ -1184,10 +1213,10 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
+        padding: 22
         font.pixelSize: 15
-        width: Math.min(860, win.width - 48)
-        height: Math.min(win.height - 48, settingsCol.implicitHeight + 48)
+        width: Math.min(1060, win.width - 36)
+        height: Math.min(win.height - 36, settingsCol.implicitHeight + 44)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
         Material.background: theme.background
@@ -1219,14 +1248,16 @@ ApplicationWindow {
 
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: settingsPopup.width >= 720 ? 2 : 1
-                    columnSpacing: 28
-                    rowSpacing: 16
+                    columns: settingsPopup.width >= 940 ? 3 : (settingsPopup.width >= 680 ? 2 : 1)
+                    columnSpacing: 22
+                    rowSpacing: 14
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 300
+                        Layout.maximumWidth: 305
                         Layout.alignment: Qt.AlignTop
-                        spacing: 10
+                        spacing: 8
 
                         Label {
                             text: qsTr("Downloads & Matching")
@@ -1273,36 +1304,32 @@ ApplicationWindow {
                             }
                         }
 
-                        RowLayout {
+                        Label {
                             Layout.fillWidth: true
-                            spacing: 10
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Filename format")
-                                font.pixelSize: 14
+                            text: qsTr("Filename format")
+                            font.pixelSize: 14
+                        }
+                        ComboBox {
+                            id: templateBox
+                            objectName: "templateBox"
+                            enabled: !backend.busy
+                            Layout.fillWidth: true
+                            font.pixelSize: 14
+                            popup.font.pixelSize: 14
+                            model: [
+                                "{index} - {artist} - {title}",
+                                "{disc}-{index} - {artist} - {title}",
+                                "{artist} - {title}",
+                                "{title}",
+                                "{artist}/{album}/{index} - {title}",
+                                "{artist}/{album} ({year})/{index} - {title}"
+                            ]
+                            currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
+                            onActivated: function(index) {
+                                if (index >= 0)
+                                    backend.filenameTemplate = model[index]
                             }
-                            ComboBox {
-                                id: templateBox
-                                objectName: "templateBox"
-                                enabled: !backend.busy
-                                Layout.preferredWidth: 230
-                                font.pixelSize: 14
-                                popup.font.pixelSize: 14
-                                model: [
-                                    "{index} - {artist} - {title}",
-                                    "{disc}-{index} - {artist} - {title}",
-                                    "{artist} - {title}",
-                                    "{title}",
-                                    "{artist}/{album}/{index} - {title}",
-                                    "{artist}/{album} ({year})/{index} - {title}"
-                                ]
-                                currentIndex: Math.max(0, model.indexOf(backend.filenameTemplate))
-                                onActivated: function(index) {
-                                    if (index >= 0)
-                                        backend.filenameTemplate = model[index]
-                                }
-                                onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
-                            }
+                            onCurrentIndexChanged: if (currentIndex >= 0 && backend.filenameTemplate !== currentText) backend.filenameTemplate = currentText
                         }
 
                         Label {
@@ -1349,16 +1376,18 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: 8
                             Label {
                                 Layout.fillWidth: true
-                                text: qsTr("Preferred audio source")
+                                text: qsTr("Audio source")
                                 font.pixelSize: 14
+                                elide: Text.ElideRight
                             }
                             ComboBox {
                                 id: preferJioSaavnBox
                                 objectName: "preferJioSaavnBox"
                                 enabled: !backend.busy
-                                Layout.preferredWidth: 180
+                                Layout.preferredWidth: 162
                                 font.pixelSize: 14
                                 popup.font.pixelSize: 14
                                 model: [qsTr("JioSaavn (320k)"), qsTr("YouTube Music")]
@@ -1393,13 +1422,14 @@ ApplicationWindow {
                             checked: backend.openWhenDone
                             onToggled: if (backend.openWhenDone !== checked) backend.openWhenDone = checked
                         }
+                    }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            height: 1
-                            color: theme.colors.selection
-                        }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 345
+                        Layout.maximumWidth: 350
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 8
 
                         Label {
                             text: qsTr("Audio & Metadata")
@@ -1505,7 +1535,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             enabled: !backend.busy
                             font.pixelSize: 14
-                            text: qsTr("Trim non-music intros/outros (SponsorBlock)")
+                            text: qsTr("Trim intros/outros (SponsorBlock)")
                             checked: backend.sponsorBlock
                             onToggled: if (backend.sponsorBlock !== checked) backend.sponsorBlock = checked
                         }
@@ -1548,8 +1578,10 @@ ApplicationWindow {
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.preferredWidth: 315
+                        Layout.maximumWidth: 320
                         Layout.alignment: Qt.AlignTop
-                        spacing: 10
+                        spacing: 8
 
                         Label {
                             text: qsTr("Network & Accounts")
@@ -1587,7 +1619,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 145
+                                Layout.preferredWidth: 132
                                 text: qsTr("Proxy URL")
                                 font.pixelSize: 14
                             }
@@ -1607,7 +1639,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 145
+                                Layout.preferredWidth: 132
                                 text: qsTr("Spotify Client ID")
                                 font.pixelSize: 14
                             }
@@ -1627,7 +1659,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 145
+                                Layout.preferredWidth: 132
                                 text: qsTr("Spotify Client Secret")
                                 font.pixelSize: 14
                             }
@@ -1648,7 +1680,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 145
+                                Layout.preferredWidth: 132
                                 text: qsTr("Deezer ARL")
                                 font.pixelSize: 14
                             }
@@ -1715,18 +1747,21 @@ ApplicationWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.topMargin: 4
-                            spacing: 8
-                            Item { Layout.fillWidth: true }
+                            spacing: 6
                             ActionButton {
-                                text: qsTr("Copy diagnostics")
+                                font.pixelSize: 13
+                                text: qsTr("Copy log")
                                 onClicked: backend.copyDiagnostics()
                             }
                             ActionButton {
+                                Layout.fillWidth: true
+                                font.pixelSize: 13
                                 text: qsTr("Recheck")
                                 enabled: !backend.installingDeps
                                 onClicked: backend.checkTools()
                             }
                             ActionButton {
+                                font.pixelSize: 13
                                 text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
                                 enabled: !backend.ready && !backend.installingDeps
                                 onClicked: backend.installDependencies()

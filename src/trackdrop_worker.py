@@ -804,15 +804,17 @@ def parse_jiosaavn_search_results(results):
 def search_jiosaavn_matches(track):
     lead = (track.get("artist") or "").split(",")[0].strip()
     title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
-    query = f"{title} {lead}".strip()
-    if not query:
-        return []
-    try:
-        data = _jiosaavn_api("search.getResults", {"q": query, "n": "4"})
-        cands = parse_jiosaavn_search_results(data.get("results") or [])
-        return ranked_matches(track, cands)
-    except Exception:
-        return []
+    queries = [q for q in (f"{title} {lead}".strip(), title) if q]
+    for idx, query in enumerate(dict.fromkeys(queries)):
+        try:
+            data = _jiosaavn_api("search.getResults", {"q": query, "n": "6"})
+            cands = parse_jiosaavn_search_results(data.get("results") or [])
+            if cands:
+                return ranked_matches(track, cands)
+        except Exception:
+            if idx == len(queries) - 1:
+                return []
+    return []
 
 
 def jiosaavn_stream_url(enc_url, high_bitrate=True):
@@ -1462,7 +1464,7 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
 def _search_title(title):
     cleaned = re.sub(
         r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
-        r"|\s+-\s+from\s+\"?[^\"-]+\"?",
+        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|(?:duet|solo|sad|happy|female|male|title\s+track|version)\b.*$)",
         " ",
         title or "",
         flags=re.IGNORECASE,
@@ -1842,7 +1844,7 @@ def enrich_track_musicbrainz(track):
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "TrackDrop/0.6.0 (https://github.com/gskumar-lab/track-drop)"},
+            headers={"User-Agent": "TrackDrop/0.7.0 (https://github.com/gskumar-lab/track-drop)"},
         )
         with urlopen_with_fallback(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))
@@ -2308,10 +2310,10 @@ def resolve_deezer_override(url):
     }
 
 
-def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=6):
+def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=10):
     """Combine ranked YouTube and JioSaavn candidates, keeping top picks from both sources."""
-    yt_top = list(yt_matches[:3])
-    js_top = list(js_matches[:3])
+    yt_top = list(yt_matches[:5])
+    js_top = list(js_matches[:5])
     combined = (js_top + yt_top) if prefer_jiosaavn else (yt_top + js_top)
     seen = set()
     unique = []
@@ -2338,7 +2340,14 @@ def find_multi_source_candidates(track, prefer_jiosaavn=True):
         try:
             _, urls, ytm_ids = find_candidates(track)
             cands = fetch_candidate_metadata(urls, ytm_ids=ytm_ids)
-            return ranked_matches(track, cands)
+            matches = ranked_matches(track, cands)
+            if not matches:
+                extra_urls, extra_ytm_ids = find_second_opinion_candidates(track, set(urls))
+                if extra_urls:
+                    extra_cands = fetch_candidate_metadata(extra_urls, ytm_ids=extra_ytm_ids)
+                    if extra_cands:
+                        matches = ranked_matches(track, cands + extra_cands)
+            return matches
         except Exception:
             return []
 
@@ -2354,7 +2363,7 @@ def find_multi_source_candidates(track, prefer_jiosaavn=True):
         dz_matches = dz_fut.result() if dz_fut else []
     merged_yt_js = _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn)
     if dz_matches:
-        return _merge_multi_source_candidates(dz_matches, merged_yt_js, prefer_jiosaavn=False, limit=6)
+        return _merge_multi_source_candidates(dz_matches, merged_yt_js, prefer_jiosaavn=False, limit=10)
     return merged_yt_js
 
 
