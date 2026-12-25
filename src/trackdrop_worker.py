@@ -2218,7 +2218,7 @@ def enrich_track_musicbrainz(track):
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "TrackDrop/0.7.0 (https://github.com/gskumar-lab/track-drop)"},
+            headers={"User-Agent": "TrackDrop/0.8.0 (https://github.com/gskumar-lab/track-drop)"},
         )
         with urlopen_with_fallback(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8", "replace"))

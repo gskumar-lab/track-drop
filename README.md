@@ -57,7 +57,8 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 
 | Format + Quality | Best for |
 | --- | --- |
-| **`opus` + `Best`** | Smallest files and best quality with no re-encoding loss (Linux, Android, VLC, mpv, Foobar2000). |
+| **`Original`** *(default)* | Keeps each source's native audio stream with zero re-encoding (`.mp3` for podcasts, `.m4a` for JioSaavn, native Opus/M4A for YouTube). |
+| **`opus` + `Best`** | *(When **Convert audio format** is checked)* Smallest files and best quality with no re-encoding loss (Linux, Android, VLC, mpv, Foobar2000). |
 | **`m4a` + `Best`** | Great all-around balance with native Apple/iOS/macOS and modern player support. |
 | **`mp3` + `192k` / `320k`** | Maximum compatibility with older MP3 players and car stereos (`128k` for smaller files). |
 
