@@ -44,18 +44,24 @@ ApplicationWindow {
             implicitHeight: 36
             radius: Math.min(4, theme.radius)
             color: {
+                if (actionBtn.highlighted) {
+                    const tint = Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
+                    return actionBtn.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.28) : tint
+                }
                 const base = theme.colors.lighter_background || theme.colors.selection
                 if (actionBtn.down) return Qt.darker(base, 1.15)
                 if (actionBtn.hovered) return Qt.lighter(base, 1.15)
                 return base
             }
-            border.color: theme.colors.selection
-            border.width: 1
+            border.color: actionBtn.highlighted ? theme.accent : theme.colors.selection
+            border.width: actionBtn.highlighted ? 2 : 1
         }
         contentItem: Label {
             text: actionBtn.text
-            font: actionBtn.font
-            color: theme.foreground
+            font.family: actionBtn.font.family
+            font.pixelSize: actionBtn.font.pixelSize
+            font.bold: actionBtn.highlighted || actionBtn.font.bold
+            color: actionBtn.highlighted ? theme.accent : theme.foreground
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -65,6 +71,7 @@ ApplicationWindow {
         if (urlField.text.trim() !== "") {
             if (backend.linkType === "search") {
                 searchPopup.typeFilter = "all"
+                searchPopup.selectedUrl = ""
                 searchPopup.open()
             }
             backend.fetchPlaylist()
@@ -896,7 +903,7 @@ ApplicationWindow {
                                     Layout.preferredWidth: 1
                                     enabled: !backend.busy && backend.convertAudio
                                     font.pixelSize: 14
-                                    popup.font.pixelSize: 14
+                                    popup.font.pixelSize: 15
                                     model: ["m4a", "mp3", "opus"]
                                     currentIndex: Math.max(0, ["m4a", "mp3", "opus"].indexOf(backend.format))
                                     onActivated: function(index) {
@@ -913,7 +920,7 @@ ApplicationWindow {
                                     Layout.preferredWidth: 1
                                     enabled: !backend.busy && backend.convertAudio
                                     font.pixelSize: 14
-                                    popup.font.pixelSize: 14
+                                    popup.font.pixelSize: 15
                                     model: [qsTr("Best"), "320k", "192k", "128k"]
                                     readonly property var values: ["0", "320K", "192K", "128K"]
                                     currentIndex: Math.max(0, values.indexOf(backend.quality))
@@ -1072,8 +1079,8 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        font.pixelSize: 15
-        width: Math.min(820, win.width - 40)
+        font.pixelSize: 16
+        width: Math.min(920, win.width - 36)
         height: Math.min(win.height - 40, helpCol.implicitHeight + 48)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
@@ -1098,55 +1105,85 @@ ApplicationWindow {
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Help & Shortcuts")
+                        font.bold: true
+                        font.pixelSize: 22
+                    }
+                    ActionButton {
+                        text: qsTr("Close")
+                        onClicked: help.close()
+                    }
+                }
+
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: help.width >= 640 ? 2 : 1
-                    columnSpacing: 28
-                    rowSpacing: 18
+                    columns: help.width >= 680 ? 2 : 1
+                    columnSpacing: 18
+                    rowSpacing: 16
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         Layout.alignment: Qt.AlignTop
-                        spacing: 12
+                        spacing: 16
 
-                        Label {
-                            text: qsTr("Formats & quality")
-                            font.bold: true
-                            font.pixelSize: 19
-                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: fmtCardCol.implicitHeight + 32
+                            radius: theme.radius
+                            color: "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
 
-                        Repeater {
-                            model: [
-                                { title: qsTr("Original (default)"), desc: qsTr("Keeps each source's native audio stream with zero re-encoding unless Convert audio format is checked") },
-                                { title: "opus + Best", desc: qsTr("opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)") },
-                                { title: "m4a + Best", desc: qsTr("m4a + Best — great balance for iPhone, macOS, and modern players") },
-                                { title: "mp3 + 192k/320k", desc: qsTr("mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)") }
-                            ]
-                            delegate: Rectangle {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: fmtCol.implicitHeight + 16
-                                radius: Math.max(4, theme.radius - 2)
-                                color: "transparent"
-                                border.color: theme.colors.selection
-                                border.width: 1
-                                ColumnLayout {
-                                    id: fmtCol
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    spacing: 4
-                                    Label {
-                                        text: modelData.title
-                                        font.bold: true
-                                        font.pixelSize: 14
-                                        color: theme.accent
-                                    }
-                                    Label {
+                            ColumnLayout {
+                                id: fmtCardCol
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 12
+
+                                Label {
+                                    text: qsTr("Formats & quality")
+                                    font.bold: true
+                                    font.pixelSize: 18
+                                    color: theme.accent
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { title: qsTr("Original (default)"), desc: qsTr("Keeps each source's native audio stream with zero re-encoding unless Convert audio format is checked") },
+                                        { title: "opus + Best", desc: qsTr("opus + Best — smallest files, no re-encoding loss (Linux, Android, VLC, mpv)") },
+                                        { title: "m4a + Best", desc: qsTr("m4a + Best — great balance for iPhone, macOS, and modern players") },
+                                        { title: "mp3 + 192k/320k", desc: qsTr("mp3 + 192k/320k — best for older devices and car stereos (128k for smaller files)") }
+                                    ]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        required property int index
                                         Layout.fillWidth: true
-                                        wrapMode: Text.Wrap
-                                        font.pixelSize: 14
-                                        color: win.subtleText
-                                        text: modelData.desc.indexOf(" — ") >= 0 ? modelData.desc.split(" — ").slice(1).join(" — ") : modelData.desc
+                                        spacing: 4
+                                        Rectangle {
+                                            visible: index > 0
+                                            Layout.fillWidth: true
+                                            Layout.bottomMargin: 4
+                                            height: 1
+                                            color: theme.colors.selection
+                                        }
+                                        Label {
+                                            text: modelData.title
+                                            font.bold: true
+                                            font.pixelSize: 15
+                                            color: theme.foreground
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                            font.pixelSize: 14
+                                            color: win.subtleText
+                                            text: modelData.desc.indexOf(" — ") >= 0 ? modelData.desc.split(" — ").slice(1).join(" — ") : modelData.desc
+                                        }
                                     }
                                 }
                             }
@@ -1154,20 +1191,25 @@ ApplicationWindow {
 
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: tipsCol.implicitHeight + 16
-                            radius: Math.max(4, theme.radius - 2)
+                            Layout.fillHeight: true
+                            implicitHeight: tipsCardCol.implicitHeight + 32
+                            radius: theme.radius
                             color: "transparent"
                             border.color: theme.colors.selection
                             border.width: 1
+
                             ColumnLayout {
-                                id: tipsCol
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 4
+                                id: tipsCardCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 16
+                                spacing: 8
+
                                 Label {
                                     text: qsTr("Search & sources")
                                     font.bold: true
-                                    font.pixelSize: 14
+                                    font.pixelSize: 18
                                     color: theme.accent
                                 }
                                 Label {
@@ -1181,53 +1223,67 @@ ApplicationWindow {
                         }
                     }
 
-                    ColumnLayout {
+                    Rectangle {
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 10
+                        Layout.fillHeight: true
+                        implicitHeight: keysCardCol.implicitHeight + 32
+                        radius: theme.radius
+                        color: "transparent"
+                        border.color: theme.colors.selection
+                        border.width: 1
 
-                        Label {
-                            text: qsTr("Shortcuts")
-                            font.bold: true
-                            font.pixelSize: 19
-                        }
+                        ColumnLayout {
+                            id: keysCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 10
 
-                        Repeater {
-                            model: [
-                                { keys: "Ctrl+L", action: qsTr("Focus the link box") },
-                                { keys: "Ctrl+Return", action: qsTr("Load the link") },
-                                { keys: "Ctrl+S", action: qsTr("Start downloading") },
-                                { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
-                                { keys: "Ctrl+E", action: qsTr("Open the output folder") },
-                                { keys: "Escape", action: qsTr("Close popup or cancel the current job") },
-                                { keys: "Ctrl+,", action: qsTr("Open settings") },
-                                { keys: "Ctrl++ / Ctrl+-", action: qsTr("Zoom in / out") },
-                                { keys: "Ctrl+0", action: qsTr("Reset zoom") },
-                                { keys: "F1 / Ctrl+?", action: qsTr("Show or hide the shortcuts") },
-                                { keys: "Ctrl+Q", action: qsTr("Quit") }
-                            ]
-                            delegate: RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                spacing: 12
-                                Rectangle {
-                                    Layout.preferredWidth: 136
-                                    implicitHeight: 26
-                                    radius: Math.max(4, theme.radius - 3)
-                                    color: theme.colors.selection
-                                    Label {
-                                        anchors.centerIn: parent
-                                        text: modelData.keys
-                                        color: theme.accent
-                                        font.bold: true
-                                        font.pixelSize: 13
-                                    }
-                                }
-                                Label {
+                            Label {
+                                text: qsTr("Shortcuts")
+                                font.bold: true
+                                font.pixelSize: 18
+                                color: theme.accent
+                            }
+
+                            Repeater {
+                                model: [
+                                    { keys: "Ctrl+L", action: qsTr("Focus the link box") },
+                                    { keys: "Ctrl+Return", action: qsTr("Load the link") },
+                                    { keys: "Ctrl+S", action: qsTr("Start downloading") },
+                                    { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
+                                    { keys: "Ctrl+E", action: qsTr("Open the output folder") },
+                                    { keys: "Escape", action: qsTr("Close popup or cancel the current job") },
+                                    { keys: "Ctrl+,", action: qsTr("Open settings") },
+                                    { keys: "Ctrl++ / Ctrl+-", action: qsTr("Zoom in / out") },
+                                    { keys: "Ctrl+0", action: qsTr("Reset zoom") },
+                                    { keys: "F1 / Ctrl+?", action: qsTr("Show or hide the shortcuts") },
+                                    { keys: "Ctrl+Q", action: qsTr("Quit") }
+                                ]
+                                delegate: RowLayout {
+                                    required property var modelData
                                     Layout.fillWidth: true
-                                    text: modelData.action
-                                    font.pixelSize: 14
-                                    wrapMode: Text.Wrap
+                                    spacing: 12
+                                    Rectangle {
+                                        Layout.preferredWidth: 148
+                                        implicitHeight: 28
+                                        radius: Math.max(4, theme.radius - 3)
+                                        color: theme.colors.selection
+                                        Label {
+                                            anchors.centerIn: parent
+                                            text: modelData.keys
+                                            color: theme.accent
+                                            font.bold: true
+                                            font.pixelSize: 14
+                                        }
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.action
+                                        font.pixelSize: 15
+                                        wrapMode: Text.Wrap
+                                    }
                                 }
                             }
                         }
@@ -1244,8 +1300,8 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 22
-        font.pixelSize: 15
-        width: Math.min(1060, win.width - 36)
+        font.pixelSize: 16
+        width: Math.min(1140, win.width - 32)
         height: Math.min(win.height - 36, settingsCol.implicitHeight + 44)
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
@@ -1270,38 +1326,57 @@ ApplicationWindow {
                 LayoutMirroring.enabled: win.rightToLeft
                 LayoutMirroring.childrenInherit: true
 
-                Label {
-                    text: qsTr("Settings")
-                    font.bold: true
-                    font.pixelSize: 20
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Settings")
+                        font.bold: true
+                        font.pixelSize: 22
+                    }
+                    ActionButton {
+                        text: qsTr("Close")
+                        onClicked: settingsPopup.close()
+                    }
                 }
 
                 GridLayout {
                     Layout.fillWidth: true
                     columns: settingsPopup.width >= 940 ? 3 : (settingsPopup.width >= 680 ? 2 : 1)
-                    columnSpacing: 22
-                    rowSpacing: 14
+                    columnSpacing: 16
+                    rowSpacing: 16
 
-                    ColumnLayout {
+                    Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 300
-                        Layout.maximumWidth: 305
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 8
+                        Layout.fillHeight: true
+                        Layout.minimumWidth: 280
+                        implicitHeight: dlCardCol.implicitHeight + 32
+                        radius: theme.radius
+                        color: "transparent"
+                        border.color: theme.colors.selection
+                        border.width: 1
 
-                        Label {
-                            text: qsTr("Downloads & Matching")
-                            font.bold: true
-                            font.pixelSize: 16
-                            color: theme.accent
-                        }
+                        ColumnLayout {
+                            id: dlCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 10
+
+                            Label {
+                                text: qsTr("Downloads & Matching")
+                                font.bold: true
+                                font.pixelSize: 18
+                                color: theme.accent
+                            }
 
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Parallel matching")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             SpinBox {
                                 id: matchJobsBox
@@ -1320,7 +1395,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Parallel downloading")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             SpinBox {
                                 id: downloadJobsBox
@@ -1337,15 +1412,15 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true
                             text: qsTr("Filename format")
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                         }
                         ComboBox {
                             id: templateBox
                             objectName: "templateBox"
                             enabled: !backend.busy
                             Layout.fillWidth: true
-                            font.pixelSize: 14
-                            popup.font.pixelSize: 14
+                            font.pixelSize: 15
+                            popup.font.pixelSize: 15
                             model: [
                                 "{index} - {artist} - {title}",
                                 "{disc}-{index} - {artist} - {title}",
@@ -1375,7 +1450,7 @@ ApplicationWindow {
                                 + "." + backend.format
                             )
                             color: win.subtleText
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                             elide: Text.ElideRight
                         }
 
@@ -1384,15 +1459,15 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Download speed limit")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             ComboBox {
                                 id: rateLimitBox
                                 objectName: "rateLimitBox"
                                 enabled: !backend.busy
                                 Layout.preferredWidth: 140
-                                font.pixelSize: 14
-                                popup.font.pixelSize: 14
+                                font.pixelSize: 15
+                                popup.font.pixelSize: 15
                                 model: [qsTr("Unlimited"), "5M", "2M", "1M", "500K"]
                                 readonly property var values: ["", "5M", "2M", "1M", "500K"]
                                 currentIndex: Math.max(0, values.indexOf(backend.rateLimit))
@@ -1410,7 +1485,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Audio source")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 elide: Text.ElideRight
                             }
                             ComboBox {
@@ -1418,8 +1493,8 @@ ApplicationWindow {
                                 objectName: "preferJioSaavnBox"
                                 enabled: !backend.busy
                                 Layout.preferredWidth: 162
-                                font.pixelSize: 14
-                                popup.font.pixelSize: 14
+                                font.pixelSize: 15
+                                popup.font.pixelSize: 15
                                 model: [qsTr("JioSaavn (320k)"), qsTr("YouTube Music")]
                                 readonly property var values: [true, false]
                                 currentIndex: backend.preferJioSaavn ? 0 : 1
@@ -1436,7 +1511,7 @@ ApplicationWindow {
                             objectName: "forceSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Overwrite existing files")
                             checked: backend.forceOverwrite
                             onToggled: if (backend.forceOverwrite !== checked) backend.forceOverwrite = checked
@@ -1447,33 +1522,45 @@ ApplicationWindow {
                             objectName: "openWhenDoneSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Open output folder when done")
                             checked: backend.openWhenDone
                             onToggled: if (backend.openWhenDone !== checked) backend.openWhenDone = checked
                         }
+                        }
                     }
 
-                    ColumnLayout {
+                    Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 345
-                        Layout.maximumWidth: 350
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 8
+                        Layout.fillHeight: true
+                        Layout.minimumWidth: 280
+                        implicitHeight: audioCardCol.implicitHeight + 32
+                        radius: theme.radius
+                        color: "transparent"
+                        border.color: theme.colors.selection
+                        border.width: 1
 
-                        Label {
-                            text: qsTr("Audio & Metadata")
-                            font.bold: true
-                            font.pixelSize: 16
-                            color: theme.accent
-                        }
+                        ColumnLayout {
+                            id: audioCardCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 16
+                            spacing: 8
+
+                            Label {
+                                text: qsTr("Audio & Metadata")
+                                font.bold: true
+                                font.pixelSize: 18
+                                color: theme.accent
+                            }
 
                         Switch {
                             id: artSwitch
                             objectName: "artSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Embed cover art")
                             checked: backend.embedArt
                             onToggled: if (backend.embedArt !== checked) backend.embedArt = checked
@@ -1484,7 +1571,7 @@ ApplicationWindow {
                             objectName: "coverSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy && backend.embedArt
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Use Spotify cover art")
                             checked: backend.useSpotifyCover
                             onToggled: if (backend.useSpotifyCover !== checked) backend.useSpotifyCover = checked
@@ -1495,7 +1582,7 @@ ApplicationWindow {
                             objectName: "saveCoverSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Save cover.jpg in album/playlist folder")
                             checked: backend.saveCoverFile
                             onToggled: if (backend.saveCoverFile !== checked) backend.saveCoverFile = checked
@@ -1506,15 +1593,15 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("Cover art size")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             ComboBox {
                                 id: coverSizeBox
                                 objectName: "coverSizeBox"
                                 enabled: !backend.busy && (backend.embedArt || backend.saveCoverFile)
                                 Layout.preferredWidth: 140
-                                font.pixelSize: 14
-                                popup.font.pixelSize: 14
+                                font.pixelSize: 15
+                                popup.font.pixelSize: 15
                                 model: [qsTr("Original"), qsTr("640 px"), qsTr("300 px")]
                                 readonly property var values: [0, 640, 300]
                                 currentIndex: Math.max(0, values.indexOf(backend.coverSize))
@@ -1531,7 +1618,7 @@ ApplicationWindow {
                             objectName: "enrichMetadataSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Enrich tags via MusicBrainz")
                             checked: backend.enrichMetadata
                             onToggled: if (backend.enrichMetadata !== checked) backend.enrichMetadata = checked
@@ -1542,7 +1629,7 @@ ApplicationWindow {
                             objectName: "lyricsSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Save .lrc lyrics")
                             checked: backend.saveLyrics
                             onToggled: if (backend.saveLyrics !== checked) backend.saveLyrics = checked
@@ -1553,7 +1640,7 @@ ApplicationWindow {
                             objectName: "embedLyricsSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Embed lyrics in audio tags")
                             checked: backend.embedLyrics
                             onToggled: if (backend.embedLyrics !== checked) backend.embedLyrics = checked
@@ -1564,7 +1651,7 @@ ApplicationWindow {
                             objectName: "sponsorBlockSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Trim intros/outros (SponsorBlock)")
                             checked: backend.sponsorBlock
                             onToggled: if (backend.sponsorBlock !== checked) backend.sponsorBlock = checked
@@ -1575,7 +1662,7 @@ ApplicationWindow {
                             objectName: "trimSilenceSwitch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Trim leading/trailing silence")
                             checked: backend.trimSilence
                             onToggled: if (backend.trimSilence !== checked) backend.trimSilence = checked
@@ -1586,7 +1673,7 @@ ApplicationWindow {
                             objectName: "m3u8Switch"
                             Layout.fillWidth: true
                             enabled: !backend.busy
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             text: qsTr("Export .m3u8 playlist")
                             checked: backend.exportPlaylist
                             onToggled: if (backend.exportPlaylist !== checked) backend.exportPlaylist = checked
@@ -1604,36 +1691,52 @@ ApplicationWindow {
                                 backend.embedLyrics = true
                             }
                         }
+                        }
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 315
-                        Layout.maximumWidth: 320
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 8
+                        Layout.fillHeight: true
+                        Layout.minimumWidth: 280
+                        spacing: 16
 
-                        Label {
-                            text: qsTr("Network & Accounts")
-                            font.bold: true
-                            font.pixelSize: 16
-                            color: theme.accent
-                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: netCardCol.implicitHeight + 32
+                            radius: theme.radius
+                            color: "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
+
+                            ColumnLayout {
+                                id: netCardCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 16
+                                spacing: 10
+
+                                Label {
+                                    text: qsTr("Network & Accounts")
+                                    font.bold: true
+                                    font.pixelSize: 18
+                                    color: theme.accent
+                                }
 
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
                                 Layout.fillWidth: true
                                 text: qsTr("YouTube cookies")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             ComboBox {
                                 id: cookiesBox
                                 objectName: "cookiesBox"
                                 enabled: !backend.busy
                                 Layout.preferredWidth: 160
-                                font.pixelSize: 14
-                                popup.font.pixelSize: 14
+                                font.pixelSize: 15
+                                popup.font.pixelSize: 15
                                 model: [qsTr("None"), "firefox", "chrome", "chromium", "brave", "edge"]
                                 readonly property var values: ["", "firefox", "chrome", "chromium", "brave", "edge"]
                                 currentIndex: Math.max(0, values.indexOf(backend.cookiesSource))
@@ -1649,15 +1752,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 132
+                                Layout.preferredWidth: 144
                                 text: qsTr("Proxy URL")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             TextField {
                                 id: proxyField
                                 Layout.fillWidth: true
                                 enabled: !backend.busy
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 placeholderText: qsTr("Optional (e.g. socks5://127.0.0.1:1080)")
                                 text: backend.proxyUrl
                                 onTextChanged: if (backend.proxyUrl !== text) backend.proxyUrl = text
@@ -1669,15 +1772,35 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 132
+                                Layout.preferredWidth: 144
+                                text: qsTr("Piped / Invidious")
+                                font.pixelSize: 15
+                            }
+                            TextField {
+                                id: pipedField
+                                Layout.fillWidth: true
+                                enabled: !backend.busy
+                                font.pixelSize: 15
+                                placeholderText: qsTr("Optional YouTube fallback URL (e.g. https://pipedapi.kavin.rocks)")
+                                text: backend.pipedUrl
+                                onTextChanged: if (backend.pipedUrl !== text) backend.pipedUrl = text
+                                selectByMouse: true
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Label {
+                                Layout.preferredWidth: 144
                                 text: qsTr("Spotify Client ID")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             TextField {
                                 id: clientIdField
                                 Layout.fillWidth: true
                                 enabled: !backend.busy
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 placeholderText: qsTr("Optional (for 50+ track playlists)")
                                 text: backend.spotifyClientId
                                 onTextChanged: if (backend.spotifyClientId !== text) backend.spotifyClientId = text
@@ -1689,15 +1812,15 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 132
+                                Layout.preferredWidth: 144
                                 text: qsTr("Spotify Client Secret")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             TextField {
                                 id: clientSecretField
                                 Layout.fillWidth: true
                                 enabled: !backend.busy
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 echoMode: TextInput.Password
                                 placeholderText: qsTr("Optional (for 50+ track playlists)")
                                 text: backend.spotifyClientSecret
@@ -1710,16 +1833,16 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 10
                             Label {
-                                Layout.preferredWidth: 132
+                                Layout.preferredWidth: 144
                                 text: qsTr("Deezer ARL")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                             TextField {
                                 id: deezerArlField
                                 objectName: "deezerArlField"
                                 Layout.fillWidth: true
                                 enabled: !backend.busy
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 echoMode: TextInput.Password
                                 placeholderText: qsTr("Optional (320k MP3 / FLAC via Deezer)")
                                 text: backend.deezerArl
@@ -1727,20 +1850,32 @@ ApplicationWindow {
                                 selectByMouse: true
                             }
                         }
+                            }
+                        }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            height: 1
-                            color: theme.colors.selection
-                        }
+                            Layout.fillHeight: true
+                            implicitHeight: depCardCol.implicitHeight + 32
+                            radius: theme.radius
+                            color: "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
 
-                        Label {
-                            text: qsTr("Dependencies")
-                            font.bold: true
-                            font.pixelSize: 16
-                            color: theme.accent
-                        }
+                            ColumnLayout {
+                                id: depCardCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 16
+                                spacing: 8
+
+                                Label {
+                                    text: qsTr("Dependencies")
+                                    font.bold: true
+                                    font.pixelSize: 18
+                                    color: theme.accent
+                                }
 
                         Repeater {
                             model: backend.dependencies
@@ -1750,7 +1885,7 @@ ApplicationWindow {
                                 Label {
                                     Layout.fillWidth: true
                                     text: modelData.name
-                                    font.pixelSize: 14
+                                    font.pixelSize: 15
                                 }
                                 Label {
                                     text: modelData.installed ? qsTr("Installed")
@@ -1759,7 +1894,7 @@ ApplicationWindow {
                                            ? (theme.colors.green || theme.foreground)
                                            : (modelData.optional ? (theme.colors.yellow || win.subtleText)
                                                                  : (theme.colors.red || theme.foreground))
-                                    font.pixelSize: 14
+                                    font.pixelSize: 15
                                     font.bold: true
                                 }
                             }
@@ -1771,7 +1906,7 @@ ApplicationWindow {
                             wrapMode: Text.Wrap
                             text: backend.installStatus
                             color: theme.colors.muted || theme.foreground
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                         }
 
                         RowLayout {
@@ -1779,22 +1914,24 @@ ApplicationWindow {
                             Layout.topMargin: 4
                             spacing: 6
                             ActionButton {
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                                 text: qsTr("Copy log")
                                 onClicked: backend.copyDiagnostics()
                             }
                             ActionButton {
                                 Layout.fillWidth: true
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                                 text: qsTr("Recheck")
                                 enabled: !backend.installingDeps
                                 onClicked: backend.checkTools()
                             }
                             ActionButton {
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                                 text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
                                 enabled: !backend.ready && !backend.installingDeps
                                 onClicked: backend.installDependencies()
+                            }
+                        }
                             }
                         }
                     }
@@ -1810,8 +1947,8 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        font.pixelSize: 15
-        width: Math.min(700, win.width - 48)
+        font.pixelSize: 16
+        width: Math.min(820, win.width - 40)
         height: Math.min(win.height - 48, overrideCol.implicitHeight + 48)
         property int trackIndex: 0
         property string trackTitle: ""
@@ -1831,14 +1968,14 @@ ApplicationWindow {
             Label {
                 text: qsTr("Choose match")
                 font.bold: true
-                font.pixelSize: 20
+                font.pixelSize: 22
             }
 
             Label {
                 Layout.fillWidth: true
                 text: overridePopup.trackTitle
                 color: theme.colors.muted || theme.foreground
-                font.pixelSize: 15
+                font.pixelSize: 16
                 elide: Text.ElideRight
             }
 
@@ -1848,7 +1985,7 @@ ApplicationWindow {
                 TextField {
                     id: overrideField
                     Layout.fillWidth: true
-                    font.pixelSize: 14
+                    font.pixelSize: 15
                     placeholderText: qsTr("Paste a YouTube or JioSaavn link to override automatic matching")
                     selectByMouse: true
                 }
@@ -1905,7 +2042,7 @@ ApplicationWindow {
                                     Label {
                                         Layout.fillWidth: true
                                         text: modelData.title || ""
-                                        font.pixelSize: 15
+                                        font.pixelSize: 16
                                         font.bold: true
                                         elide: Text.ElideRight
                                     }
@@ -1920,7 +2057,7 @@ ApplicationWindow {
                                             return parts.join(" · ")
                                         }
                                         color: win.subtleText
-                                        font.pixelSize: 13
+                                        font.pixelSize: 14
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -1939,7 +2076,7 @@ ApplicationWindow {
                                         color: modelData.source === "JioSaavn"
                                                ? (theme.colors.green || theme.accent)
                                                : theme.accent
-                                        font.pixelSize: 12
+                                        font.pixelSize: 13
                                         font.bold: true
                                     }
                                 }
@@ -1954,7 +2091,7 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         text: qsTr("Low confidence")
                                         color: theme.colors.yellow || theme.foreground
-                                        font.pixelSize: 12
+                                        font.pixelSize: 13
                                         font.bold: true
                                     }
                                 }
@@ -2001,10 +2138,51 @@ ApplicationWindow {
         modal: true
         focus: true
         padding: 24
-        font.pixelSize: 15
-        width: Math.min(820, win.width - 48)
-        height: Math.min(win.height - 48, 580)
+        font.pixelSize: 16
+        width: Math.min(980, win.width - 36)
+        height: Math.min(win.height - 36, 680)
         property string typeFilter: "all"
+        property string sourceFilter: "all"
+        property string selectedUrl: ""
+        readonly property var filteredResults: {
+            const out = []
+            const list = backend.searchResults || []
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i]
+                if ((typeFilter === "all" || it.type === typeFilter) &&
+                    (sourceFilter === "all" || it.source === sourceFilter))
+                    out.push(it)
+            }
+            return out
+        }
+        function countByType(t) {
+            const list = backend.searchResults || []
+            if (t === "all") return list.length
+            let n = 0
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].type === t) n++
+            }
+            return n
+        }
+        function runInlineSearch() {
+            const q = searchAgainField.text.trim()
+            if (!q || backend.busy) return
+            backend.playlistUrl = q
+            backend.fetchPlaylist()
+        }
+        function openResult(item) {
+            if (!item || !item.url) return
+            searchPopup.selectedUrl = item.url
+            searchPopup.close()
+            backend.playlistUrl = item.url
+            backend.fetchPlaylist()
+        }
+        onOpened: {
+            if (!backend.playlistUrl.startsWith("http"))
+                searchAgainField.text = backend.playlistUrl
+            searchListView.currentIndex = 0
+            searchAgainField.forceActiveFocus()
+        }
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
@@ -2019,13 +2197,68 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 12
                 Label {
-                    Layout.fillWidth: true
                     text: qsTr("Search results")
                     font.bold: true
-                    font.pixelSize: 20
+                    font.pixelSize: 22
                 }
+                Label {
+                    Layout.fillWidth: true
+                    visible: !(backend.busy && backend.statusCode === "searching") && backend.searchResults.length > 0
+                    text: qsTr("%1 of %2 shown").arg(searchPopup.filteredResults.length).arg(backend.searchResults.length)
+                    color: win.subtleText
+                    font.pixelSize: 14
+                }
+                Item {
+                    Layout.fillWidth: true
+                    visible: (backend.busy && backend.statusCode === "searching") || backend.searchResults.length === 0
+                }
+                ComboBox {
+                    id: sourceFilterBox
+                    Layout.preferredWidth: 175
+                    font.pixelSize: 14
+                    popup.font.pixelSize: 15
+                    model: [qsTr("All sources"), "JioSaavn", "Spotify", "Deezer", "YouTube Music", "Apple Podcasts"]
+                    readonly property var values: ["all", "JioSaavn", "Spotify", "Deezer", "YouTube Music", "Apple Podcasts"]
+                    currentIndex: Math.max(0, values.indexOf(searchPopup.sourceFilter))
+                    onActivated: function(index) {
+                        if (index >= 0) {
+                            searchPopup.sourceFilter = values[index]
+                            searchListView.currentIndex = 0
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                TextField {
+                    id: searchAgainField
+                    Layout.fillWidth: true
+                    enabled: !backend.busy
+                    font.pixelSize: 15
+                    placeholderText: qsTr("Search songs, albums, playlists, or podcasts…")
+                    selectByMouse: true
+                    onAccepted: searchPopup.runInlineSearch()
+                    Keys.onDownPressed: {
+                        if (searchListView.count > 0) {
+                            searchListView.forceActiveFocus()
+                            searchListView.currentIndex = 0
+                        }
+                    }
+                }
+                ActionButton {
+                    text: qsTr("Search")
+                    enabled: !backend.busy && searchAgainField.text.trim().length > 0
+                    onClicked: searchPopup.runInlineSearch()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
                 Repeater {
                     model: [
                         { key: "all", label: qsTr("All") },
@@ -2036,11 +2269,16 @@ ApplicationWindow {
                     ]
                     delegate: ActionButton {
                         required property var modelData
-                        text: modelData.label
+                        readonly property int cnt: searchPopup.countByType(modelData.key)
+                        text: cnt > 0 ? (modelData.label + " (" + cnt + ")") : modelData.label
                         highlighted: searchPopup.typeFilter === modelData.key
-                        onClicked: searchPopup.typeFilter = modelData.key
+                        onClicked: {
+                            searchPopup.typeFilter = modelData.key
+                            searchListView.currentIndex = 0
+                        }
                     }
                 }
+                Item { Layout.fillWidth: true }
             }
 
             ColumnLayout {
@@ -2054,9 +2292,9 @@ ApplicationWindow {
                 }
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Searching JioSaavn, Deezer, Spotify, and YouTube Music…")
+                    text: qsTr("Searching JioSaavn, Deezer, Spotify, YouTube Music, and Podcasts…")
                     color: win.subtleText
-                    font.pixelSize: 14
+                    font.pixelSize: 15
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -2069,123 +2307,157 @@ ApplicationWindow {
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("No results found")
                 color: win.subtleText
-                font.pixelSize: 15
+                font.pixelSize: 16
             }
 
-            ScrollView {
+            Label {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !(backend.busy && backend.statusCode === "searching") && backend.searchResults.length > 0
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                visible: !(backend.busy && backend.statusCode === "searching") && backend.searchResults.length > 0 && searchPopup.filteredResults.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No results match this filter")
+                color: win.subtleText
+                font.pixelSize: 16
+            }
 
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 8
-                    Repeater {
-                        model: backend.searchResults
-                        delegate: Rectangle {
-                            required property var modelData
-                            visible: searchPopup.typeFilter === "all" || modelData.type === searchPopup.typeFilter
-                            Layout.fillWidth: true
-                            implicitHeight: visible ? 60 : 0
-                            radius: Math.max(4, theme.radius - 2)
-                            color: srMouse.containsMouse ? theme.colors.selection : "transparent"
-                            border.color: theme.colors.selection
-                            border.width: 1
-                            RowLayout {
+            ListView {
+                id: searchListView
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !(backend.busy && backend.statusCode === "searching") && searchPopup.filteredResults.length > 0
+                clip: true
+                spacing: 8
+                keyNavigationEnabled: true
+                model: searchPopup.filteredResults
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Keys.onReturnPressed: {
+                    if (currentIndex >= 0 && currentIndex < searchPopup.filteredResults.length)
+                        searchPopup.openResult(searchPopup.filteredResults[currentIndex])
+                }
+                Keys.onEnterPressed: {
+                    if (currentIndex >= 0 && currentIndex < searchPopup.filteredResults.length)
+                        searchPopup.openResult(searchPopup.filteredResults[currentIndex])
+                }
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool isSelected: searchPopup.selectedUrl !== "" && modelData.url === searchPopup.selectedUrl
+                    readonly property bool isCurrent: searchListView.currentIndex === index
+                    width: ListView.view.width - 12
+                    height: 68
+                    radius: Math.max(4, theme.radius - 2)
+                    color: isSelected
+                           ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.16)
+                           : ((srMouse.containsMouse || isCurrent) ? theme.colors.selection : "transparent")
+                    border.color: (isSelected || isCurrent) ? theme.accent : theme.colors.selection
+                    border.width: (isSelected || isCurrent) ? 2 : 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 12
+                        spacing: 12
+                        Rectangle {
+                            implicitWidth: 48
+                            implicitHeight: 48
+                            radius: 5
+                            clip: true
+                            color: theme.colors.selection
+                            Image {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 12
-                                spacing: 10
-                                Rectangle {
-                                    visible: Boolean(modelData.cover)
-                                    implicitWidth: 42
-                                    implicitHeight: 42
-                                    radius: 4
-                                    clip: true
-                                    color: theme.colors.selection
-                                    Image {
-                                        anchors.fill: parent
-                                        source: modelData.cover || ""
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                    }
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 3
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: modelData.title || ""
-                                        font.pixelSize: 15
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: (modelData.subtitle || "") + (modelData.durationText ? (modelData.subtitle ? " · " : "") + modelData.durationText : "")
-                                        color: win.subtleText
-                                        font.pixelSize: 13
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                Rectangle {
-                                    implicitWidth: typePillLbl.implicitWidth + 14
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: theme.colors.selection
-                                    Label {
-                                        id: typePillLbl
-                                        anchors.centerIn: parent
-                                        text: modelData.type === "album"
-                                              ? qsTr("Album")
-                                              : (modelData.type === "playlist"
-                                                 ? qsTr("Playlist")
-                                                 : (modelData.type === "podcast" ? qsTr("Podcast") : qsTr("Song")))
-                                        color: theme.foreground
-                                        font.pixelSize: 12
-                                    }
-                                }
-                                Rectangle {
-                                    implicitWidth: srSourceLbl.implicitWidth + 14
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: modelData.source === "JioSaavn"
-                                           ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
-                                           : theme.colors.selection
-                                    Label {
-                                        id: srSourceLbl
-                                        anchors.centerIn: parent
-                                        text: (modelData.source || "") + (modelData.jiosaavn_320 ? " 320k" : "")
-                                        color: modelData.source === "JioSaavn"
-                                               ? (theme.colors.green || theme.accent)
-                                               : theme.accent
-                                        font.pixelSize: 12
-                                        font.bold: true
-                                    }
-                                }
+                                visible: Boolean(modelData.cover)
+                                source: modelData.cover || ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
                             }
-                            MouseArea {
-                                id: srMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    searchPopup.close()
-                                    backend.playlistUrl = modelData.url || ""
-                                    backend.fetchPlaylist()
-                                }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: !modelData.cover
+                                text: modelData.type === "podcast" ? "🎙" : "♪"
+                                color: win.subtleText
+                                font.pixelSize: 18
                             }
                         }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.title || ""
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: (modelData.subtitle || "") + (modelData.durationText ? (modelData.subtitle ? " · " : "") + modelData.durationText : "")
+                                color: win.subtleText
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: typePillLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 4
+                            color: theme.colors.selection
+                            Label {
+                                id: typePillLbl
+                                anchors.centerIn: parent
+                                text: modelData.type === "album"
+                                      ? qsTr("Album")
+                                      : (modelData.type === "playlist"
+                                         ? qsTr("Playlist")
+                                         : (modelData.type === "podcast" ? qsTr("Podcast") : qsTr("Song")))
+                                color: theme.foreground
+                                font.pixelSize: 13
+                            }
+                        }
+                        Rectangle {
+                            implicitWidth: srSourceLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 4
+                            color: modelData.source === "JioSaavn"
+                                   ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
+                                   : theme.colors.selection
+                            Label {
+                                id: srSourceLbl
+                                anchors.centerIn: parent
+                                text: (modelData.source || "") + (modelData.jiosaavn_320 ? " 320k" : "")
+                                color: modelData.source === "JioSaavn"
+                                       ? (theme.colors.green || theme.accent)
+                                       : theme.accent
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+                        }
+                        Label {
+                            visible: isSelected || srMouse.containsMouse || isCurrent
+                            text: isSelected ? ("✓ " + qsTr("Selected")) : (qsTr("Load") + " →")
+                            color: theme.accent
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+                    }
+                    MouseArea {
+                        id: srMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: searchListView.currentIndex = index
+                        onClicked: searchPopup.openResult(modelData)
                     }
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Click a result or press ↑/↓ and Enter to load")
+                    color: win.subtleText
+                    font.pixelSize: 13
+                }
                 ActionButton {
                     text: (backend.busy && backend.statusCode === "searching") ? qsTr("Cancel") : qsTr("Close")
                     onClicked: {

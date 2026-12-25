@@ -243,6 +243,51 @@ _EDITION_SUFFIX_RE = re.compile(
 )
 
 
+_PHONETIC_SUBS = (
+    (re.compile(r"tch"), "ts"),
+    (re.compile(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|$)"), r"\1"),
+    (re.compile(r"ey\b"), "e"),
+    (re.compile(r"aa+"), "a"),
+    (re.compile(r"ee+"), "i"),
+    (re.compile(r"oo+"), "u"),
+    (re.compile(r"([tdkgpb])h"), r"\1"),
+)
+
+
+def _phonetic_romanize(text):
+    """Normalize common South-Asian romanization variants for fuzzy matching."""
+    out = (text or "").casefold()
+    for pat, repl in _PHONETIC_SUBS:
+        out = pat.sub(repl, out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def _expand_romanization_queries(query, max_variants=2):
+    """Generate alternate romanization spellings for search APIs."""
+    q = (query or "").strip()
+    if len(q) < 4:
+        return []
+    variants = []
+    # 1. Consonant-cluster / silent-h variants (e.g. Ratchasan <-> Ratsasan, Sohneya -> Soneya).
+    v1 = q
+    if re.search(r"tch", v1, re.IGNORECASE):
+        v1 = re.sub(r"tch", "ts", v1, flags=re.IGNORECASE)
+    elif re.search(r"ts", v1, re.IGNORECASE):
+        v1 = re.sub(r"ts", "tch", v1, flags=re.IGNORECASE)
+    v1 = re.sub(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|\b)", r"\1", v1, flags=re.IGNORECASE)
+    if v1.casefold() != q.casefold():
+        variants.append(v1)
+    # 2. Long-vowel / aspirate simplification (e.g. Vidaamuyarchi -> Vidamuyarchi).
+    v2 = re.sub(r"aa+", "a", q, flags=re.IGNORECASE)
+    v2 = re.sub(r"ee+", "i", v2, flags=re.IGNORECASE)
+    v2 = re.sub(r"oo+", "u", v2, flags=re.IGNORECASE)
+    if v2.casefold() == q.casefold():
+        v2 = re.sub(r"([tdkgpb])h", r"\1", q, flags=re.IGNORECASE)
+    if v2.casefold() != q.casefold() and all(v2.casefold() != x.casefold() for x in variants):
+        variants.append(v2)
+    return variants[:max_variants]
+
+
 def clean_text(text):
     decomposed = unicodedata.normalize("NFKD", text or "")
     stripped = "".join(
@@ -815,16 +860,28 @@ def search_jiosaavn_matches(track):
     lead = (track.get("artist") or "").split(",")[0].strip()
     title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
     queries = [q for q in (f"{title} {lead}".strip(), title) if q]
-    for idx, query in enumerate(dict.fromkeys(queries)):
+    for alt in _expand_romanization_queries(title, max_variants=1):
+        if lead:
+            queries.append(f"{alt} {lead}".strip())
+        queries.append(alt)
+    all_cands = []
+    seen_urls = set()
+    for query in dict.fromkeys(queries):
         try:
             data = _jiosaavn_api("search.getResults", {"q": query, "n": "6"})
             cands = parse_jiosaavn_search_results(data.get("results") or [])
-            if cands:
-                return ranked_matches(track, cands)
+            for cand in cands:
+                u = cand.get("webpage_url") or ""
+                if u not in seen_urls:
+                    seen_urls.add(u)
+                    all_cands.append(cand)
+            if all_cands:
+                ranked = ranked_matches(track, all_cands)
+                if any(not m.get("low_confidence") for m in ranked):
+                    return ranked
         except Exception:
-            if idx == len(queries) - 1:
-                return []
-    return []
+            continue
+    return ranked_matches(track, all_cands) if all_cands else []
 
 
 def jiosaavn_stream_url(enc_url, high_bitrate=True):
@@ -1758,7 +1815,8 @@ def search_music(query):
     q = (query or "").strip()
     if not q:
         return {"results": []}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+    alt_queries = _expand_romanization_queries(q, max_variants=1)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         futs = [
             pool.submit(search_jiosaavn_catalog, q),
             pool.submit(search_deezer_catalog, q),
@@ -1766,10 +1824,17 @@ def search_music(query):
             pool.submit(search_ytm_catalog, q),
             pool.submit(search_podcast_catalog, q),
         ]
+        for alt_q in alt_queries:
+            futs.append(pool.submit(search_jiosaavn_catalog, alt_q))
         all_items = []
+        seen = set()
         for f in futs:
             try:
-                all_items.extend(f.result())
+                for it in f.result():
+                    key = (it.get("type"), it.get("source"), it.get("url"))
+                    if key not in seen:
+                        seen.add(key)
+                        all_items.append(it)
             except Exception:
                 pass
     order = {"track": 0, "album": 1, "playlist": 2, "podcast": 3}
@@ -1843,6 +1908,126 @@ def _search_title(title):
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def _piped_base_url():
+    return (os.environ.get("TRACKDROP_PIPED_URL") or "").strip().rstrip("/")
+
+
+def _extract_youtube_id(url):
+    u = (url or "").strip()
+    m = re.search(r"(?:[?&]v=|youtu\.be/|/shorts/|/embed/)([A-Za-z0-9_-]{11})", u)
+    return m.group(1) if m else ""
+
+
+def _piped_search(query, limit=4):
+    """Search a configured Piped or Invidious instance for YouTube video URLs."""
+    base = _piped_base_url()
+    if not base or not query:
+        return []
+    urls = []
+    # 1. Piped API
+    try:
+        api = f"{base}/search?" + urllib.parse.urlencode({"q": query, "filter": "music_songs"})
+        req = urllib.request.Request(api, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        for item in (data.get("items") if isinstance(data, dict) else []) or []:
+            vid = _extract_youtube_id(item.get("url") or "")
+            if vid:
+                w = "https://www.youtube.com/watch?v=" + vid
+                if w not in urls:
+                    urls.append(w)
+            if len(urls) >= limit:
+                return urls
+    except Exception:
+        pass
+    # 2. Invidious API fallback
+    try:
+        api = f"{base}/api/v1/search?" + urllib.parse.urlencode({"q": query, "type": "video"})
+        req = urllib.request.Request(api, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=12) as resp:
+            rows = json.loads(resp.read().decode("utf-8", "replace"))
+        for item in (rows if isinstance(rows, list) else []):
+            vid = (item.get("videoId") or "").strip()
+            if vid:
+                w = "https://www.youtube.com/watch?v=" + vid
+                if w not in urls:
+                    urls.append(w)
+            if len(urls) >= limit:
+                break
+    except Exception:
+        pass
+    return urls
+
+
+def _piped_audio_stream_url(video_id):
+    """Resolve the best audio-only stream URL and native extension from Piped or Invidious."""
+    base = _piped_base_url()
+    if not base or not video_id:
+        return "", ""
+    # 1. Piped streams endpoint
+    try:
+        req = urllib.request.Request(f"{base}/streams/{video_id}", headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        streams = (data.get("audioStreams") if isinstance(data, dict) else None) or []
+        best = max(
+            (s for s in streams if isinstance(s, dict) and s.get("url")),
+            key=lambda s: (1 if "mp4" in (s.get("mimeType") or "").lower() else 0, int(s.get("bitrate") or 0)),
+            default=None,
+        )
+        if best:
+            mime = (best.get("mimeType") or "").lower()
+            ext = "m4a" if "mp4" in mime else ("opus" if "opus" in mime else "webm")
+            return best["url"], ext
+    except Exception:
+        pass
+    # 2. Invidious videos endpoint
+    try:
+        req = urllib.request.Request(f"{base}/api/v1/videos/{video_id}", headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+        fmts = (data.get("adaptiveFormats") if isinstance(data, dict) else None) or []
+        audio_fmts = [f for f in fmts if isinstance(f, dict) and f.get("url") and "audio/" in (f.get("type") or "").lower()]
+        best = max(
+            audio_fmts,
+            key=lambda f: (1 if "audio/mp4" in (f.get("type") or "").lower() else 0, int(f.get("bitrate") or 0)),
+            default=None,
+        )
+        if best:
+            mime = (best.get("type") or "").lower()
+            ext = "m4a" if "mp4" in mime else ("opus" if "opus" in mime else "webm")
+            return best["url"], ext
+    except Exception:
+        pass
+    return "", ""
+
+
+def piped_download_audio(video_id, out_dir, stem, final, audio_format, quality="0"):
+    stream_url, native_ext = _piped_audio_stream_url(video_id)
+    if not stream_url:
+        return False, "Could not obtain Piped/Invidious audio stream"
+    tmp_file = os.path.join(out_dir, f".{stem}.piped.{native_ext}")
+    try:
+        req = urllib.request.Request(stream_url, headers={"User-Agent": USER_AGENT})
+        with urlopen_with_fallback(req, timeout=60) as resp, open(tmp_file, "wb") as out:
+            shutil.copyfileobj(resp, out)
+        if audio_format == "original":
+            dest = os.path.join(out_dir, f"{stem}.{native_ext}")
+            shutil.move(tmp_file, dest)
+            return True, dest
+        if convert_audio_ffmpeg(tmp_file, final, audio_format, quality):
+            return True, final
+        return False, f"Could not convert Piped audio to {audio_format}"
+    except Exception as exc:
+        return False, str(exc)
+    finally:
+        if os.path.exists(tmp_file):
+            try:
+                os.remove(tmp_file)
+            except OSError:
+                pass
+
+
 def find_candidates(track):
     """Search YouTube Music's Songs section first, then unfiltered YTM and plain YouTube."""
     lead = (track.get("artist") or "").split(",")[0].strip()
@@ -1863,6 +2048,10 @@ def find_candidates(track):
         _search_ytm(album_query, found, ytm_ids, songs_only=True)
     if len(found) < 2:
         _search_ytm(query, found, ytm_ids, songs_only=False)
+    if len(found) < 2:
+        for alt in _expand_romanization_queries(title, max_variants=1):
+            alt_query = f"{lead} - {alt}".strip(" -")
+            _search_ytm(alt_query, found, ytm_ids, songs_only=True)
 
     if len(found) < 2:
         yt_query = f"{title} {album} {lead}".strip() if album else query
@@ -1879,6 +2068,10 @@ def find_candidates(track):
             except json.JSONDecodeError:
                 pass
 
+    if not found and _piped_base_url():
+        for u in _piped_search(query, limit=4):
+            if u not in found:
+                found.append(u)
     if not found:
         result = run_ytdlp(["--flat-playlist", "--dump-single-json", "scsearch4:" + query], timeout=60)
         if result.returncode == 0 and result.stdout.strip():
@@ -2017,8 +2210,23 @@ def score_candidate(track, candidate):
     jaccard = len(t_tokens & c_tokens) / max(1, len(t_tokens | c_tokens))
     overlap = 0.65 * recall + 0.35 * jaccard
 
+    p_title = _phonetic_romanize(title)
+    p_cand = _phonetic_romanize(cand_title)
+    pt_tokens = set(p_title.split())
+    pc_tokens = set(p_cand.split())
+    p_recall = len(pt_tokens & pc_tokens) / max(1, len(pt_tokens))
+    p_jaccard = len(pt_tokens & pc_tokens) / max(1, len(pt_tokens | pc_tokens))
+    p_overlap = 0.65 * p_recall + 0.35 * p_jaccard
+    eff_overlap = max(overlap, 0.95 * p_overlap)
+
     # Hard-filter candidates with zero title overlap and low fuzzy similarity.
-    if t_tokens and recall == 0 and _token_sort_ratio(title, cand_title) < 0.45:
+    if (
+        t_tokens
+        and recall == 0
+        and p_recall == 0
+        and _token_sort_ratio(title, cand_title) < 0.45
+        and _token_sort_ratio(p_title, p_cand) < 0.60
+    ):
         return -999.0, diff
 
     bad = _has_disallowed_variant(title, cand_title)
@@ -2029,9 +2237,11 @@ def score_candidate(track, candidate):
         or "auto-generated by youtube" in description
     )
 
-    score = 60 * overlap
+    score = 60 * eff_overlap
     if title and title in cand_title:
         score += 25
+    elif p_title and p_title in p_cand:
+        score += 20
 
     def _artist_matches(a):
         return (
@@ -2616,6 +2826,12 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
                 emit({"type": "progress", "index": track["index"], "percent": 100})
             break
     else:
+        vid = _extract_youtube_id(match.get("url") or "")
+        if vid and _piped_base_url():
+            ok, res_or_err = piped_download_audio(vid, out_dir, stem, final, audio_format, quality)
+            if ok:
+                return _tag_and_finish(track, res_or_err, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
+            last_error = f"{last_error}; Piped fallback: {res_or_err}" if last_error else res_or_err
         return "error", "", last_error or f"yt-dlp exited with status {last_code}"
 
     if audio_format == "original":
@@ -3359,6 +3575,9 @@ def selftest():
     assert am_data["tracks"][0]["title"] == "AM Song"
     assert am_data["tracks"][0]["duration_ms"] == 210000
     assert am_data["tracks"][0]["uri"] == "apple:track:111"
+    assert _phonetic_romanize("Ratchasan") == _phonetic_romanize("Ratsasan")
+    assert _phonetic_romanize("Elangathu Veesudhe") == _phonetic_romanize("Elangathu Veesudhey")
+    assert "Ratsasan" in _expand_romanization_queries("Ratchasan")
     print("selftest ok")
 
 
