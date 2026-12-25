@@ -1305,7 +1305,7 @@ void Backend::finishJob() {
 void Backend::appendLog(const QString &line) const {
     if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
         return;
-    const QString stateDir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+    const QString stateDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
                              + QStringLiteral("/trackdrop");
     QDir().mkpath(stateDir);
     const QString logPath = stateDir + QStringLiteral("/trackdrop.log");
@@ -1366,7 +1366,7 @@ void Backend::copyDiagnostics() {
             m.value(QStringLiteral("name")).toString(),
             m.value(QStringLiteral("installed")).toBool() ? QStringLiteral("installed") : QStringLiteral("missing"));
     }
-    const QString logPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+    const QString logPath = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
                             + QStringLiteral("/trackdrop/trackdrop.log");
     QFile f(logPath);
     if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
