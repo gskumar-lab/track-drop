@@ -850,8 +850,17 @@ ApplicationWindow {
                                 font.pixelSize: 13
                             }
 
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !backend.convertAudio
+                                text: qsTr("Keeps original format & quality")
+                                color: win.subtleText
+                                font.pixelSize: 12
+                            }
+
                             GridLayout {
                                 Layout.fillWidth: true
+                                visible: backend.convertAudio
                                 columns: 2
                                 columnSpacing: 8
                                 rowSpacing: 4
