@@ -307,7 +307,7 @@ def parse_embed(html, embed_url):
     }
 
 
-def fetch_spotify_api(kind, identifier, client_id, client_secret):
+def _spotify_api_token(client_id, client_secret):
     creds = base64.b64encode(f"{client_id}:{client_secret}".encode("utf-8")).decode("ascii")
     token_req = urllib.request.Request(
         "https://accounts.spotify.com/api/token",
@@ -318,6 +318,11 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
         token = json.loads(resp.read().decode("utf-8")).get("access_token", "")
     if not token:
         raise RuntimeError("Spotify API did not return an access token")
+    return token
+
+
+def fetch_spotify_api(kind, identifier, client_id, client_secret):
+    token = _spotify_api_token(client_id, client_secret)
 
     def api_get(api_url):
         req = urllib.request.Request(api_url, headers={"Authorization": f"Bearer {token}"})
@@ -957,7 +962,10 @@ def deezer_download_audio(match, final_path, audio_format, quality):
     raw_path = final_path + ".dz" + raw_ext
     key = _deezer_track_key(track_id)
     try:
-        req = urllib.request.Request(stream_url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(
+            stream_url,
+            headers={"User-Agent": USER_AGENT, "Referer": "https://www.jiosaavn.com/"},
+        )
         with urlopen_with_fallback(req, timeout=60) as resp, open(raw_path, "wb") as out:
             idx = 0
             while True:
@@ -1096,6 +1104,286 @@ def fetch_playlist(url, html_file=None):
             if not html:
                 raise
     return parse_embed(html, embed_url)
+
+
+def search_jiosaavn_catalog(query):
+    """Search JioSaavn for songs, albums, and playlists."""
+    items = []
+    try:
+        songs = (_jiosaavn_api("search.getResults", {"q": query, "n": "10"}).get("results") or [])
+        for s in songs:
+            if not isinstance(s, dict):
+                continue
+            url = (s.get("perma_url") or "").strip()
+            if not url:
+                continue
+            tr = _jiosaavn_song_to_track(s, 1)
+            year = (tr.get("date") or "")[:4]
+            sub = " · ".join(p for p in (tr["artist"], tr["album"], year) if p)
+            items.append({
+                "type": "track",
+                "source": "JioSaavn",
+                "title": tr["title"],
+                "subtitle": sub,
+                "duration_ms": tr["duration_ms"],
+                "url": url,
+                "cover": _jiosaavn_cover(s.get("image") or ""),
+                "jiosaavn_320": tr["jiosaavn_320"],
+            })
+    except Exception:
+        pass
+    for call, kind in (("search.getAlbumResults", "album"), ("search.getPlaylistResults", "playlist")):
+        try:
+            res = (_jiosaavn_api(call, {"q": query, "n": "5"}).get("results") or [])
+            for row in res:
+                if not isinstance(row, dict):
+                    continue
+                url = (row.get("perma_url") or "").strip()
+                if not url:
+                    continue
+                count = row.get("list_count") or row.get("numsongs") or ""
+                year = str(row.get("year") or "").strip()[:4]
+                lang = str(row.get("language") or "").strip().title()
+                sub_parts = [html.unescape(row.get("subtitle") or "").strip(), year, lang]
+                if str(count).isdigit() and int(count) > 0:
+                    sub_parts.append(f"{count} tracks")
+                items.append({
+                    "type": kind,
+                    "source": "JioSaavn",
+                    "title": html.unescape(row.get("title") or "JioSaavn").strip(),
+                    "subtitle": " · ".join(p for p in sub_parts if p),
+                    "duration_ms": 0,
+                    "url": url,
+                    "cover": _jiosaavn_cover(row.get("image") or ""),
+                    "jiosaavn_320": False,
+                })
+        except Exception:
+            pass
+    return items
+
+
+def search_deezer_catalog(query):
+    """Search Deezer's public API for tracks, albums, and playlists."""
+    items = []
+    for endpoint, kind in (("search/track", "track"), ("search/album", "album"), ("search/playlist", "playlist")):
+        limit = "10" if kind == "track" else "5"
+        try:
+            data = _deezer_api(f"{endpoint}?" + urllib.parse.urlencode({"q": query, "limit": limit}))
+            for row in data.get("data") or []:
+                if not isinstance(row, dict) or not row.get("link"):
+                    continue
+                if kind == "track":
+                    artist = ((row.get("artist") or {}).get("name") or "").strip()
+                    album = ((row.get("album") or {}).get("title") or "").strip()
+                    cover = ((row.get("album") or {}).get("cover_medium") or "").strip()
+                    sub = " · ".join(p for p in (artist, album) if p)
+                    dur_ms = int(float(row.get("duration") or 0) * 1000)
+                elif kind == "album":
+                    artist = ((row.get("artist") or {}).get("name") or "").strip()
+                    nb = row.get("nb_tracks") or 0
+                    cover = (row.get("cover_medium") or "").strip()
+                    sub = " · ".join(p for p in (artist, f"{nb} tracks" if nb else "") if p)
+                    dur_ms = 0
+                else:
+                    creator = ((row.get("user") or {}).get("name") or "").strip()
+                    nb = row.get("nb_tracks") or 0
+                    cover = (row.get("picture_medium") or "").strip()
+                    sub = " · ".join(p for p in (creator, f"{nb} tracks" if nb else "") if p)
+                    dur_ms = 0
+                items.append({
+                    "type": kind,
+                    "source": "Deezer",
+                    "title": (row.get("title") or "").strip(),
+                    "subtitle": sub,
+                    "duration_ms": dur_ms,
+                    "url": row["link"].strip(),
+                    "cover": cover,
+                    "jiosaavn_320": False,
+                })
+        except Exception:
+            pass
+    return items
+
+
+def _parse_spotify_search_results(data):
+    items = []
+    if not isinstance(data, dict):
+        return items
+    for t in (data.get("tracks") or {}).get("items") or []:
+        if not isinstance(t, dict):
+            continue
+        url = ((t.get("external_urls") or {}).get("spotify") or "").strip()
+        if not url:
+            continue
+        artists = ", ".join(a.get("name", "") for a in (t.get("artists") or []) if a.get("name"))
+        album = ((t.get("album") or {}).get("name") or "").strip()
+        imgs = (t.get("album") or {}).get("images") or []
+        items.append({
+            "type": "track",
+            "source": "Spotify",
+            "title": (t.get("name") or "").strip(),
+            "subtitle": " · ".join(p for p in (artists, album) if p),
+            "duration_ms": int(t.get("duration_ms") or 0),
+            "url": url,
+            "cover": imgs[0].get("url", "") if imgs else "",
+            "jiosaavn_320": False,
+        })
+    for a in (data.get("albums") or {}).get("items") or []:
+        if not isinstance(a, dict):
+            continue
+        url = ((a.get("external_urls") or {}).get("spotify") or "").strip()
+        if not url:
+            continue
+        artists = ", ".join(ar.get("name", "") for ar in (a.get("artists") or []) if ar.get("name"))
+        nb = a.get("total_tracks") or 0
+        imgs = a.get("images") or []
+        items.append({
+            "type": "album",
+            "source": "Spotify",
+            "title": (a.get("name") or "").strip(),
+            "subtitle": " · ".join(p for p in (artists, f"{nb} tracks" if nb else "") if p),
+            "duration_ms": 0,
+            "url": url,
+            "cover": imgs[0].get("url", "") if imgs else "",
+            "jiosaavn_320": False,
+        })
+    for p in (data.get("playlists") or {}).get("items") or []:
+        if not isinstance(p, dict):
+            continue
+        url = ((p.get("external_urls") or {}).get("spotify") or "").strip()
+        if not url:
+            continue
+        owner = ((p.get("owner") or {}).get("display_name") or "").strip()
+        nb = (p.get("tracks") or {}).get("total") or 0
+        imgs = p.get("images") or []
+        items.append({
+            "type": "playlist",
+            "source": "Spotify",
+            "title": (p.get("name") or "").strip(),
+            "subtitle": " · ".join(x for x in (owner, f"{nb} tracks" if nb else "") if x),
+            "duration_ms": 0,
+            "url": url,
+            "cover": imgs[0].get("url", "") if imgs else "",
+            "jiosaavn_320": False,
+        })
+    return items
+
+
+def search_spotify_catalog(query):
+    """Search Spotify Web API for tracks, albums, and playlists when credentials are set."""
+    cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+    csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
+    if not cid or not csec:
+        return []
+    try:
+        token = _spotify_api_token(cid, csec)
+        url = "https://api.spotify.com/v1/search?" + urllib.parse.urlencode({
+            "q": query, "type": "track,album,playlist", "limit": "10",
+        })
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+        with urlopen_with_fallback(req, timeout=15) as resp:
+            return _parse_spotify_search_results(json.loads(resp.read().decode("utf-8")))
+    except Exception:
+        return []
+
+
+def search_ytm_catalog(query):
+    """Search YouTube Music for songs, albums, and playlists with full track details."""
+    items = []
+    song_urls = []
+    ytm_url = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query) + "#songs"
+    result = run_ytdlp(["--flat-playlist", "--playlist-end", "8", "--dump-single-json", ytm_url], timeout=30)
+    if result.returncode == 0 and result.stdout.strip():
+        try:
+            entries = json.loads(result.stdout).get("entries") or []
+            for entry in iter_entries(entries):
+                entry_url = (entry.get("webpage_url") or entry.get("url") or "").strip()
+                if not entry_url.startswith("http") and entry.get("id"):
+                    entry_url = "https://www.youtube.com/watch?v=" + entry["id"]
+                if entry_url.startswith("http") and entry_url not in song_urls:
+                    song_urls.append(entry_url)
+        except json.JSONDecodeError:
+            pass
+    if song_urls:
+        for c in fetch_candidate_metadata(song_urls[:8]):
+            entry_url = (c.get("webpage_url") or "").strip()
+            if not entry_url and c.get("id"):
+                entry_url = "https://www.youtube.com/watch?v=" + c["id"]
+            if not entry_url:
+                continue
+            artist = (c.get("artist") or c.get("channel") or c.get("uploader") or "").strip()
+            album = (c.get("album") or "").strip()
+            year = str(c.get("release_year") or (c.get("upload_date") or "")[:4] or "").strip()
+            thumbs = c.get("thumbnails") or []
+            cover = (c.get("thumbnail") or (thumbs[-1].get("url", "") if thumbs else "")).strip()
+            items.append({
+                "type": "track",
+                "source": "YouTube Music",
+                "title": (c.get("title") or "").strip(),
+                "subtitle": " · ".join(p for p in (artist, album, year) if p),
+                "duration_ms": int(float(c.get("duration") or 0) * 1000),
+                "url": entry_url,
+                "cover": cover,
+                "jiosaavn_320": False,
+            })
+    for suffix, kind in (("#albums", "album"), ("#playlists", "playlist")):
+        ytm_url = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query) + suffix
+        result = run_ytdlp(["--flat-playlist", "--playlist-end", "5", "--dump-single-json", ytm_url], timeout=30)
+        if result.returncode != 0 or not result.stdout.strip():
+            continue
+        try:
+            entries = json.loads(result.stdout).get("entries") or []
+            for entry in iter_entries(entries):
+                entry_url = (entry.get("webpage_url") or entry.get("url") or "").strip()
+                if not entry_url.startswith("http"):
+                    continue
+                title = (entry.get("title") or "").strip()
+                if not title:
+                    continue
+                channel = (entry.get("channel") or entry.get("uploader") or entry.get("artist") or "").strip()
+                count = entry.get("playlist_count") or entry.get("n_entries") or ""
+                sub_parts = [channel]
+                if str(count).isdigit() and int(count) > 0:
+                    sub_parts.append(f"{count} tracks")
+                thumbs = entry.get("thumbnails") or []
+                cover = thumbs[-1].get("url", "") if thumbs else ""
+                items.append({
+                    "type": kind,
+                    "source": "YouTube Music",
+                    "title": title,
+                    "subtitle": " · ".join(p for p in sub_parts if p),
+                    "duration_ms": 0,
+                    "url": entry_url,
+                    "cover": cover,
+                    "jiosaavn_320": False,
+                })
+        except json.JSONDecodeError:
+            continue
+    return items
+
+
+def search_music(query):
+    """Search JioSaavn, Deezer, Spotify (when configured), and YouTube Music in parallel."""
+    q = (query or "").strip()
+    if not q:
+        return {"results": []}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [
+            pool.submit(search_jiosaavn_catalog, q),
+            pool.submit(search_deezer_catalog, q),
+            pool.submit(search_spotify_catalog, q),
+            pool.submit(search_ytm_catalog, q),
+        ]
+        all_items = []
+        for f in futs:
+            try:
+                all_items.extend(f.result())
+            except Exception:
+                pass
+    order = {"track": 0, "album": 1, "playlist": 2}
+    src_order = {"JioSaavn": 0, "Spotify": 1, "Deezer": 2, "YouTube Music": 3}
+    all_items.sort(key=lambda it: (order.get(it.get("type"), 9), src_order.get(it.get("source"), 9)))
+    return {"results": all_items}
 
 
 def run_ytdlp(args, timeout=120):
@@ -1655,7 +1943,10 @@ def jiosaavn_download_audio(match, final, audio_format, quality="0"):
         return False, "Could not obtain JioSaavn audio URL"
     tmp_mp4 = os.path.splitext(final)[0] + ".jiosaavn.mp4"
     try:
-        req = urllib.request.Request(stream_url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(
+            stream_url,
+            headers={"User-Agent": USER_AGENT, "Referer": "https://www.jiosaavn.com/"},
+        )
         with urlopen_with_fallback(req, timeout=60) as resp, open(tmp_mp4, "wb") as out:
             shutil.copyfileobj(resp, out)
         if audio_format == "m4a" and (not quality or quality == "0"):
@@ -1974,10 +2265,13 @@ def find_multi_source_candidates(track, prefer_jiosaavn=True):
     return merged_yt_js
 
 
-def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
+def match_track(track, prefer_jiosaavn=True, allow_deezer=True, allow_jiosaavn=True, allow_prematched=True):
     index = track["index"]
     emit({"type": "track", "index": index, "status": "searching"})
-    if track.get("jiosaavn_enc"):
+    pre = track.get("preMatched") if (allow_prematched and not (track.get("customUrl") or "").strip()) else None
+    if isinstance(pre, dict) and pre.get("url"):
+        return track, [pre], ""
+    if allow_jiosaavn and track.get("jiosaavn_enc"):
         return track, [{
             "id": (track.get("uri") or "").split(":")[-1],
             "title": track.get("title", ""),
@@ -2008,6 +2302,18 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
                     return track, [dz_match], ""
             except Exception as exc:
                 return track, None, f"Deezer override failed: {exc}"
+        if not (track.get("customUrl") or "").strip() and track.get("title") and track.get("artist"):
+            return track, [{
+                "id": "",
+                "title": track.get("title", ""),
+                "channel": track.get("artist", ""),
+                "source": "YouTube Music" if "music.youtube.com" in custom_url else "YouTube",
+                "duration": int((track.get("duration_ms") or 0) / 1000),
+                "url": custom_url,
+                "score": 100.0,
+                "diff": 0.0,
+                "confidence": "good",
+            }], ""
         try:
             candidates = fetch_candidate_metadata([custom_url])
             if candidates:
@@ -2040,7 +2346,7 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
             dz_matches = search_deezer_matches(track)
             if dz_matches and dz_matches[0].get("confidence") == "good":
                 return track, dz_matches, ""
-        js_matches = search_jiosaavn_matches(track) if prefer_jiosaavn else []
+        js_matches = search_jiosaavn_matches(track) if (prefer_jiosaavn and allow_jiosaavn) else []
         if js_matches and js_matches[0].get("confidence") == "good":
             return track, js_matches, ""
         query, urls, ytm_ids = find_candidates(track)
@@ -2052,7 +2358,7 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True):
                 extra_cands = fetch_candidate_metadata(extra_urls, ytm_ids=extra_ytm_ids)
                 if extra_cands:
                     matches = ranked_matches(track, candidates + extra_cands)
-        if not prefer_jiosaavn and (not matches or matches[0].get("confidence") == "low"):
+        if allow_jiosaavn and not prefer_jiosaavn and (not matches or matches[0].get("confidence") == "low"):
             js_fallback = search_jiosaavn_matches(track)
             if js_fallback and (not matches or js_fallback[0]["score"] > matches[0]["score"]):
                 matches = js_fallback + matches
@@ -2094,7 +2400,7 @@ def download_matched_track(track, matches, out_dir, audio_format, embed_art, for
             break
     if status == "error" and not (track.get("customUrl") or "").strip():
         if any(a.get("deezer_id") or a.get("jiosaavn_enc") for a in attempts):
-            _, yt_fallback, _ = match_track(track, prefer_jiosaavn=False, allow_deezer=False)
+            _, yt_fallback, _ = match_track(track, prefer_jiosaavn=False, allow_deezer=False, allow_jiosaavn=False, allow_prematched=False)
             if yt_fallback:
                 for attempt in yt_fallback[:2]:
                     emit({"type": "track", "index": index, "status": "matched", "match": attempt})
@@ -2364,6 +2670,16 @@ def selftest():
     ])
     dz_ranked = ranked_matches({"title": "Harder, Better, Faster, Stronger", "artist": "Daft Punk", "duration_ms": 224000}, dz_cands)
     assert dz_ranked and dz_ranked[0]["source"] == "Deezer" and dz_ranked[0]["deezer_id"] == "3135556"
+    sp_search = _parse_spotify_search_results({
+        "tracks": {"items": [{"name": "Song A", "duration_ms": 200000, "artists": [{"name": "Artist A"}],
+                              "album": {"name": "Album A", "images": [{"url": "https://img"}]},
+                              "external_urls": {"spotify": "https://open.spotify.com/track/123"}}]},
+        "albums": {"items": [{"name": "Album A", "total_tracks": 10, "artists": [{"name": "Artist A"}],
+                              "images": [{"url": "https://img"}],
+                              "external_urls": {"spotify": "https://open.spotify.com/album/456"}}]},
+        "playlists": {"items": []},
+    })
+    assert len(sp_search) == 2 and sp_search[0]["source"] == "Spotify" and sp_search[1]["type"] == "album"
     js_data = parse_jiosaavn_data({
         "songs": [{"id": "8mu91AdM", "title": "Pathikichu", "image": "https://img/150x150.jpg",
                    "more_info": {"album": "Vidaamuyarchi", "duration": "208", "320kbps": "true",
@@ -2456,6 +2772,9 @@ def main():
     fetch.add_argument("url")
     fetch.add_argument("--html", help="Read embed HTML from a file (offline tests)")
 
+    srch = sub.add_parser("search")
+    srch.add_argument("query")
+
     download = sub.add_parser("download")
     download.add_argument("--tracks", required=True)
     download.add_argument("--out", required=True)
@@ -2496,6 +2815,8 @@ def main():
     try:
         if args.command == "fetch":
             emit(fetch_playlist(args.url, args.html))
+        elif args.command == "search":
+            emit(search_music(args.query))
         elif args.command == "candidates":
             tr_obj = {"title": args.title, "artist": args.artist, "duration_ms": args.duration_ms}
             emit({"candidates": find_multi_source_candidates(tr_obj, prefer_jiosaavn=args.prefer_jiosaavn)})

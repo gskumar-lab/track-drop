@@ -336,6 +336,7 @@ private slots:
 
         backend.downloadAll();
         QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QTRY_VERIFY(!backend.busy());
         QCOMPARE(backend.progress(), 100);
 
         QFile seen(dir.filePath("tracks_seen.json"));
@@ -363,6 +364,7 @@ private slots:
         QVERIFY(QFile::remove(dir.filePath("tracks_seen.json")));
         backend.downloadAll();
         QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QTRY_VERIFY(!backend.busy());
         QFile seenFiltered(dir.filePath("tracks_seen.json"));
         QVERIFY(seenFiltered.open(QIODevice::ReadOnly));
         const QJsonArray sentFiltered = QJsonDocument::fromJson(seenFiltered.readAll()).object().value("tracks").toArray();
@@ -404,6 +406,7 @@ private slots:
 
         backend.downloadAll();
         QTRY_COMPARE(backend.statusCode(), QString("done"));
+        QTRY_VERIFY(!backend.busy());
         QCOMPARE(backend.downloadedCount(), 2);
         QCOMPARE(backend.progress(), 100);
         QCOMPARE(backend.tracks().first().toMap().value("status").toString(), QString("done"));
@@ -775,6 +778,8 @@ private slots:
         QCOMPARE(backend.linkType(), QString("album"));
         field->setProperty("text", "https://www.deezer.com/playlist/908622995");
         QCOMPARE(backend.linkType(), QString("playlist"));
+        field->setProperty("text", "Vaaranam Aayiram");
+        QCOMPARE(backend.linkType(), QString("search"));
 
         QCOMPARE(backend.previewingUri(), QString(""));
         backend.togglePreview(QString(), QString());

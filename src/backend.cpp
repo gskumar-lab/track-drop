@@ -94,6 +94,12 @@ QString detectLinkType(const QString &url) {
     const auto dzMatch = dzPattern.match(trimmed);
     if (dzMatch.hasMatch())
         return dzMatch.captured(1).toLower();
+    if (!trimmed.isEmpty()
+        && !trimmed.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
+        && !trimmed.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)
+        && !trimmed.startsWith(QStringLiteral("spotify:"), Qt::CaseInsensitive)) {
+        return QStringLiteral("search");
+    }
     return {};
 }
 
@@ -115,6 +121,16 @@ Backend::Backend(QString workerScript, QObject *parent)
     connect(m_picker, &FilePicker::directorySelected, this, &Backend::onDirectorySelected);
     connect(m_picker, &FilePicker::failed, this, &Backend::onPickerFailed);
     connect(&m_process, &QProcess::readyReadStandardOutput, this, &Backend::onProcessOutput);
+    connect(&m_process, &QProcess::readyReadStandardError, this, [this]() {
+        const QByteArray err = m_process.readAllStandardError();
+        if (err.isEmpty())
+            return;
+        m_processStderr += QString::fromUtf8(err);
+        if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+            fwrite(err.constData(), 1, static_cast<size_t>(err.size()), stderr);
+            fflush(stderr);
+        }
+    });
     connect(&m_process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &Backend::onProcessFinished);
     connect(&m_process, &QProcess::errorOccurred, this, &Backend::onProcessError);
@@ -137,6 +153,14 @@ Backend::Backend(QString workerScript, QObject *parent)
                 m.insert(QStringLiteral("durationText"), secs > 0 ? formatDuration(secs * 1000) : QString{});
                 m_candidateMatches.append(m);
             }
+        }
+        if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+            const QByteArray cerr = m_candidateProcess.readAllStandardError();
+            if (!cerr.isEmpty())
+                fwrite(cerr.constData(), 1, static_cast<size_t>(cerr.size()), stderr);
+            fprintf(stderr, "[trackdrop] candidates -> %d found (exit=%d)\n",
+                    static_cast<int>(m_candidateMatches.size()), exitCode);
+            fflush(stderr);
         }
         m_loadingCandidates = false;
         emit candidatesChanged();
@@ -785,7 +809,12 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     m_mode = mode;
     m_cancelled = false;
     m_lineBuffer.clear();
+    m_processStderr.clear();
     m_busy = true;
+    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+        fprintf(stderr, "[trackdrop] start: %s\n", qPrintable(args.join(QLatin1Char(' '))));
+        fflush(stderr);
+    }
     m_progress = 0;
     emit busyChanged();
     emit progressChanged();
@@ -803,6 +832,13 @@ void Backend::fetchPlaylist() {
         return;
     if (m_linkType == QStringLiteral("podcast")) {
         setStatus(QStringLiteral("error"), tr("Spotify podcast episodes and shows are not supported."));
+        return;
+    }
+    if (m_linkType == QStringLiteral("search")) {
+        m_searchResults.clear();
+        emit searchResultsChanged();
+        setStatus(QStringLiteral("searching"));
+        startWorker(Mode::Search, {QStringLiteral("search"), m_playlistUrl});
         return;
     }
     m_downloaded = m_failed = m_skipped = 0;
@@ -866,6 +902,7 @@ void Backend::setTrackCustomUrl(int index, const QString &url) {
         QVariantMap track = m_tracks[i].toMap();
         if (track.value(QStringLiteral("index")).toInt() == index) {
             track.insert(QStringLiteral("customUrl"), cleaned);
+            track.remove(QStringLiteral("preMatched"));
             m_tracks[i] = track;
             emit tracksChanged();
             return;
@@ -880,12 +917,16 @@ void Backend::downloadAll() {
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {
         QVariantMap track = m_tracks[i].toMap();
         const bool isSelected = track.value(QStringLiteral("selected"), true).toBool();
+        const bool hasPreMatched = !track.value(QStringLiteral("preMatched")).toMap().isEmpty()
+                                   && track.value(QStringLiteral("customUrl")).toString().isEmpty();
         track.insert(QStringLiteral("status"), isSelected ? QStringLiteral("pending") : QStringLiteral("skipped"));
-        track.insert(QStringLiteral("matchTitle"), QString());
-        track.insert(QStringLiteral("matchChannel"), QString());
-        track.insert(QStringLiteral("matchSource"), QString());
-        track.insert(QStringLiteral("match320"), false);
-        track.insert(QStringLiteral("confidence"), QString());
+        if (!hasPreMatched) {
+            track.insert(QStringLiteral("matchTitle"), QString());
+            track.insert(QStringLiteral("matchChannel"), QString());
+            track.insert(QStringLiteral("matchSource"), QString());
+            track.insert(QStringLiteral("match320"), false);
+            track.insert(QStringLiteral("confidence"), QString());
+        }
         track.insert(QStringLiteral("file"), QString());
         track.insert(QStringLiteral("error"), QString());
         track.insert(QStringLiteral("progress"), 0);
@@ -951,6 +992,7 @@ void Backend::matchOnly() {
         QVariantMap track = m_tracks[i].toMap();
         const bool isSelected = track.value(QStringLiteral("selected"), true).toBool();
         track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+        track.remove(QStringLiteral("preMatched"));
         track.insert(QStringLiteral("matchTitle"), QString());
         track.insert(QStringLiteral("matchChannel"), QString());
         track.insert(QStringLiteral("matchSource"), QString());
@@ -1233,10 +1275,79 @@ void Backend::handleLine(const QString &line) {
     if (!document.isObject())
         return;
     const QJsonObject object = document.object();
+    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+        const QString type = object.value(QStringLiteral("type")).toString();
+        if (type == QStringLiteral("error")) {
+            fprintf(stderr, "[trackdrop] error: %s\n",
+                    qPrintable(object.value(QStringLiteral("error")).toString()));
+            fflush(stderr);
+        } else if (m_mode == Mode::Search && object.contains(QStringLiteral("results"))) {
+            fprintf(stderr, "[trackdrop] search -> %d results\n",
+                    static_cast<int>(object.value(QStringLiteral("results")).toArray().size()));
+            fflush(stderr);
+        } else if (m_mode == Mode::Fetch && object.contains(QStringLiteral("tracks"))) {
+            fprintf(stderr, "[trackdrop] fetch -> %s (%d tracks)\n",
+                    qPrintable(object.value(QStringLiteral("title")).toString()),
+                    static_cast<int>(object.value(QStringLiteral("tracks")).toArray().size()));
+            fflush(stderr);
+        } else if (type == QStringLiteral("track")) {
+            const QString st = object.value(QStringLiteral("status")).toString();
+            if (st != QStringLiteral("searching")) {
+                const QJsonObject m = object.value(QStringLiteral("match")).toObject();
+                const QString src = m.value(QStringLiteral("source")).toString();
+                const QString mt = m.value(QStringLiteral("title")).toString();
+                const QString err = object.value(QStringLiteral("error")).toString();
+                fprintf(stderr, "[trackdrop] #%d %s%s%s%s\n",
+                        object.value(QStringLiteral("index")).toInt(),
+                        qPrintable(st),
+                        src.isEmpty() ? "" : qPrintable(QStringLiteral(" [") + src + QLatin1Char(']')),
+                        mt.isEmpty() ? "" : qPrintable(QStringLiteral(" ") + mt),
+                        err.isEmpty() ? "" : qPrintable(QStringLiteral(" -> ") + err));
+                fflush(stderr);
+            }
+        } else if (type == QStringLiteral("done")) {
+            fprintf(stderr, "[trackdrop] done: %d saved, %d skipped, %d failed\n",
+                    object.value(QStringLiteral("done")).toInt(),
+                    object.value(QStringLiteral("skipped")).toInt(),
+                    object.value(QStringLiteral("error")).toInt());
+            fflush(stderr);
+        }
+    }
     if (m_mode == Mode::Fetch)
         handleFetchLine(object);
+    else if (m_mode == Mode::Search)
+        handleSearchLine(object);
     else if (m_mode == Mode::Download)
         handleDownloadLine(object);
+}
+
+void Backend::clearSearchResults() {
+    if (!m_searchResults.isEmpty()) {
+        m_searchResults.clear();
+        emit searchResultsChanged();
+    }
+}
+
+void Backend::handleSearchLine(const QJsonObject &object) {
+    if (object.value(QStringLiteral("type")).toString() == QStringLiteral("error")) {
+        setStatus(QStringLiteral("error"), object.value(QStringLiteral("error")).toString());
+        return;
+    }
+    m_searchResults.clear();
+    const auto arr = object.value(QStringLiteral("results")).toArray();
+    for (const auto &val : arr) {
+        QVariantMap item = val.toObject().toVariantMap();
+        const int ms = item.value(QStringLiteral("duration_ms")).toInt();
+        item.insert(QStringLiteral("durationText"), ms > 0 ? formatDuration(ms) : QString{});
+        m_searchResults.append(item);
+    }
+    emit searchResultsChanged();
+    if (m_searchResults.isEmpty()) {
+        setStatus(QStringLiteral("empty"));
+        return;
+    }
+    setStatus(QString());
+    emit searchResultsReady();
 }
 
 void Backend::handleFetchLine(const QJsonObject &object) {
@@ -1310,6 +1421,7 @@ void Backend::updateTrack(const QJsonObject &object) {
             track.insert(QStringLiteral("progress"), object.value(QStringLiteral("percent")).toInt());
         const QJsonObject match = object.value(QStringLiteral("match")).toObject();
         if (!match.isEmpty()) {
+            track.insert(QStringLiteral("preMatched"), match.toVariantMap());
             track.insert(QStringLiteral("matchTitle"), match.value(QStringLiteral("title")).toString());
             track.insert(QStringLiteral("matchChannel"), match.value(QStringLiteral("channel")).toString());
             track.insert(QStringLiteral("matchSource"), match.value(QStringLiteral("source")).toString());
@@ -1385,9 +1497,13 @@ void Backend::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
         || m_statusCode == QStringLiteral("empty"))
         return;
 
-    const QString stderr = QString::fromUtf8(m_process.readAllStandardError()).trimmed();
+    const QString stderrText = m_processStderr.trimmed();
     if (exitCode != 0 || status != QProcess::NormalExit) {
-        const QString detail = stderr.section('\n', -2).trimmed();
+        const QString detail = stderrText.section('\n', -2).trimmed();
+        if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+            fprintf(stderr, "[trackdrop] helper exited (code=%d): %s\n", exitCode, qPrintable(detail));
+            fflush(stderr);
+        }
         setStatus(QStringLiteral("error"), detail.isEmpty()
                   ? tr("The helper exited unexpectedly.") : detail);
         return;

@@ -62,13 +62,19 @@ ApplicationWindow {
     }
 
     function load() {
-        if (urlField.text.trim() !== "")
+        if (urlField.text.trim() !== "") {
+            if (backend.linkType === "search") {
+                searchPopup.typeFilter = "all"
+                searchPopup.open()
+            }
             backend.fetchPlaylist()
+        }
     }
 
     function statusText() {
         switch (backend.statusCode) {
         case "fetching": return qsTr("Reading the Spotify playlist…")
+        case "searching": return qsTr("Searching…")
         case "fetched": return qsTr("%Ln tracks loaded", "", backend.tracks.length)
         case "empty": return qsTr("No tracks found in that link")
         case "downloading":
@@ -241,6 +247,10 @@ ApplicationWindow {
             if (deezerArlField.text !== backend.deezerArl)
                 deezerArlField.text = backend.deezerArl
         }
+        function onSearchResultsReady() {
+            searchPopup.typeFilter = "all"
+            searchPopup.open()
+        }
     }
 
     function linkTypeLabel() {
@@ -249,6 +259,7 @@ ApplicationWindow {
         case "album": return qsTr("Album")
         case "playlist": return qsTr("Playlist")
         case "podcast": return qsTr("Podcast")
+        case "search": return qsTr("Search")
         default: return ""
         }
     }
@@ -265,8 +276,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || backend.busy;
-               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : backend.cancel()) }
+    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : backend.cancel()))) }
 
     Item {
         objectName: "rootContent"
@@ -366,7 +377,7 @@ ApplicationWindow {
                     objectName: "urlField"
                     Layout.fillWidth: true
                     enabled: !backend.busy
-                    placeholderText: qsTr("Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
+                    placeholderText: qsTr("Paste a link or search songs, albums, or playlists")
                     text: backend.playlistUrl
                     onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()
@@ -376,7 +387,9 @@ ApplicationWindow {
                 ActionButton {
                     id: loadButton
                     objectName: "loadButton"
-                    text: qsTr("Load")
+                    text: backend.busy && backend.statusCode === "searching"
+                          ? qsTr("Searching…")
+                          : (backend.linkType === "search" ? qsTr("Search") : qsTr("Load"))
                     enabled: !backend.busy && urlField.text.trim() !== ""
                     onClicked: win.load()
                 }
@@ -1734,9 +1747,23 @@ ApplicationWindow {
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 12
+                                anchors.leftMargin: 10
                                 anchors.rightMargin: 12
                                 spacing: 10
+                                Rectangle {
+                                    visible: Boolean(modelData.cover)
+                                    implicitWidth: 42
+                                    implicitHeight: 42
+                                    radius: 4
+                                    clip: true
+                                    color: theme.colors.selection
+                                    Image {
+                                        anchors.fill: parent
+                                        source: modelData.cover || ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 3
@@ -1826,6 +1853,205 @@ ApplicationWindow {
                     onClicked: {
                         backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
                         overridePopup.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: searchPopup
+        objectName: "searchPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        font.pixelSize: 15
+        width: Math.min(820, win.width - 48)
+        height: Math.min(win.height - 48, 580)
+        property string typeFilter: "all"
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Search results")
+                    font.bold: true
+                    font.pixelSize: 20
+                }
+                Repeater {
+                    model: [
+                        { key: "all", label: qsTr("All") },
+                        { key: "track", label: qsTr("Songs") },
+                        { key: "album", label: qsTr("Albums") },
+                        { key: "playlist", label: qsTr("Playlists") }
+                    ]
+                    delegate: ActionButton {
+                        required property var modelData
+                        text: modelData.label
+                        highlighted: searchPopup.typeFilter === modelData.key
+                        onClicked: searchPopup.typeFilter = modelData.key
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: backend.busy && backend.statusCode === "searching"
+                Item { Layout.fillHeight: true }
+                BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    running: parent.visible
+                }
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Searching JioSaavn, Deezer, Spotify, and YouTube Music…")
+                    color: win.subtleText
+                    font.pixelSize: 14
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !(backend.busy && backend.statusCode === "searching") && backend.searchResults.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No results found")
+                color: win.subtleText
+                font.pixelSize: 15
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: !(backend.busy && backend.statusCode === "searching") && backend.searchResults.length > 0
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                ColumnLayout {
+                    width: parent.width
+                    spacing: 8
+                    Repeater {
+                        model: backend.searchResults
+                        delegate: Rectangle {
+                            required property var modelData
+                            visible: searchPopup.typeFilter === "all" || modelData.type === searchPopup.typeFilter
+                            Layout.fillWidth: true
+                            implicitHeight: visible ? 60 : 0
+                            radius: Math.max(4, theme.radius - 2)
+                            color: srMouse.containsMouse ? theme.colors.selection : "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 12
+                                spacing: 10
+                                Rectangle {
+                                    visible: Boolean(modelData.cover)
+                                    implicitWidth: 42
+                                    implicitHeight: 42
+                                    radius: 4
+                                    clip: true
+                                    color: theme.colors.selection
+                                    Image {
+                                        anchors.fill: parent
+                                        source: modelData.cover || ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.title || ""
+                                        font.pixelSize: 15
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: (modelData.subtitle || "") + (modelData.durationText ? (modelData.subtitle ? " · " : "") + modelData.durationText : "")
+                                        color: win.subtleText
+                                        font.pixelSize: 13
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Rectangle {
+                                    implicitWidth: typePillLbl.implicitWidth + 14
+                                    implicitHeight: 24
+                                    radius: 4
+                                    color: theme.colors.selection
+                                    Label {
+                                        id: typePillLbl
+                                        anchors.centerIn: parent
+                                        text: modelData.type === "album" ? qsTr("Album") : (modelData.type === "playlist" ? qsTr("Playlist") : qsTr("Song"))
+                                        color: theme.foreground
+                                        font.pixelSize: 12
+                                    }
+                                }
+                                Rectangle {
+                                    implicitWidth: srSourceLbl.implicitWidth + 14
+                                    implicitHeight: 24
+                                    radius: 4
+                                    color: modelData.source === "JioSaavn"
+                                           ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
+                                           : theme.colors.selection
+                                    Label {
+                                        id: srSourceLbl
+                                        anchors.centerIn: parent
+                                        text: (modelData.source || "") + (modelData.jiosaavn_320 ? " 320k" : "")
+                                        color: modelData.source === "JioSaavn"
+                                               ? (theme.colors.green || theme.accent)
+                                               : theme.accent
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                id: srMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    searchPopup.close()
+                                    backend.playlistUrl = modelData.url || ""
+                                    backend.fetchPlaylist()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: (backend.busy && backend.statusCode === "searching") ? qsTr("Cancel") : qsTr("Close")
+                    onClicked: {
+                        if (backend.busy && backend.statusCode === "searching")
+                            backend.cancel()
+                        searchPopup.close()
                     }
                 }
             }

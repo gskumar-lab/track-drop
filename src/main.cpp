@@ -36,7 +36,7 @@ int runProcess(const QString &program, const QStringList &arguments) {
 }
 
 void printHelp() {
-    printf("TrackDrop 0.5.0 — save songs, albums, and playlists from Spotify, Apple Music, YouTube, SoundCloud, and Bandcamp\n\n"
+    printf("TrackDrop 0.6.0 — save songs, albums, and playlists from Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, and Bandcamp\n\n"
            "Usage:\n"
            "  trackdrop                          Open the app window\n"
            "  trackdrop <url>                    Open the window with a link loaded\n"
@@ -54,7 +54,7 @@ int runCli(const QStringList &args) {
         return 0;
     }
     if (command == QStringLiteral("--version") || command == QStringLiteral("-v")) {
-        printf("trackdrop 0.5.0\n");
+        printf("trackdrop 0.6.0\n");
         return 0;
     }
     if (command == QStringLiteral("doctor")) {

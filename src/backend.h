@@ -62,6 +62,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString previewingUri READ previewingUri NOTIFY previewChanged)
     Q_PROPERTY(QVariantList candidateMatches READ candidateMatches NOTIFY candidatesChanged)
     Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
+    Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -153,6 +154,8 @@ public:
     Q_INVOKABLE void stopPreview();
     Q_INVOKABLE void fetchCandidates(int trackIndex);
     Q_INVOKABLE void clearCandidates();
+    Q_INVOKABLE void clearSearchResults();
+    QVariantList searchResults() const { return m_searchResults; }
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
@@ -202,6 +205,8 @@ signals:
     void countsChanged();
     void previewChanged();
     void candidatesChanged();
+    void searchResultsChanged();
+    void searchResultsReady();
 
 private slots:
     void onProcessOutput();
@@ -211,12 +216,13 @@ private slots:
     void onPickerFailed(const QString &message);
 
 private:
-    enum class Mode { None, Fetch, Download };
+    enum class Mode { None, Fetch, Download, Search };
 
     void startWorker(Mode mode, const QStringList &args);
     void finishJob();
     void handleLine(const QString &line);
     void handleFetchLine(const QJsonObject &object);
+    void handleSearchLine(const QJsonObject &object);
     void handleDownloadLine(const QJsonObject &object);
     void updateTrack(const QJsonObject &object);
     void setStatus(const QString &code, const QString &detail = {});
@@ -228,6 +234,7 @@ private:
 
     QString m_playlistUrl;
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
+    QVariantList m_searchResults;
     QString m_format = "m4a";
     QString m_quality = "0";
     QString m_filenameTemplate = "{index} - {artist} - {title}";
@@ -286,6 +293,7 @@ private:
     Mode m_mode = Mode::None;
     bool m_cancelled = false;
     QString m_lineBuffer;
+    QString m_processStderr;
     QEventLoopLocker *m_locker = nullptr;
     QTemporaryDir *m_tmp = nullptr;
 };
