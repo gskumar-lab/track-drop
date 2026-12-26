@@ -13,7 +13,6 @@ Planned medium and large features for future releases:
 - **CLI `url` and `meta` subcommands (inspired by spotDL)**: Add `trackdrop url <link>` to resolve and print matched YouTube Music URLs without downloading, and `trackdrop meta <dir>` to re-tag or repair metadata/artwork on existing audio files.
 - **Playlist metadata backup (`trackdrop save`)**: Export a playlist's tracklist and matched URLs to `.json` or `.csv` without downloading audio.
 - **Batch URL / `.txt` file queue**: Paste multiple links or drop a `.txt` file of URLs to queue and process them in one session.
-- **Browser bookmarklet & `trackdrop://` URL handler (inspired by MeTube)**: Register `x-scheme-handler/trackdrop` so a one-click browser bookmarklet sends the active page straight into TrackDrop.
 - **Scheduled playlist auto-sync (`systemd --user` timer)**: Auto-sync favorite playlists daily/weekly in the background using `--sync`.
 
 ## 4. Updates & Maintenance

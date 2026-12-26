@@ -9,6 +9,7 @@ yt-dlp go to stderr.
 import argparse
 import base64
 import concurrent.futures
+import csv
 import difflib
 import hashlib
 import html
@@ -1551,8 +1552,140 @@ def fetch_podcast(url):
     }
 
 
+def _parse_duration_ms_value(raw):
+    val = (str(raw or "")).strip()
+    if not val:
+        return 0
+    if ":" in val:
+        return _parse_ms(val)
+    try:
+        num = float(val)
+        return int(num) if num >= 10000 else int(num * 1000)
+    except ValueError:
+        return 0
+
+
+def fetch_local_import(path_or_uri):
+    """Load tracks from a local .csv (e.g. Exportify), .txt, or .json file."""
+    raw = (path_or_uri or "").strip()
+    if raw.startswith("file://"):
+        raw = urllib.parse.unquote(urllib.parse.urlparse(raw).path)
+    path = os.path.expanduser(raw)
+    if not os.path.isfile(path):
+        raise ValueError(f"File not found: {path}")
+    ext = os.path.splitext(path)[1].lower()
+    stem = os.path.splitext(os.path.basename(path))[0] or "Imported Playlist"
+    tracks = []
+
+    if ext == ".json":
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("tracks"), list):
+            for i, t in enumerate(data["tracks"], 1):
+                if isinstance(t, dict) and t.get("title"):
+                    item = dict(t)
+                    item.setdefault("index", i)
+                    tracks.append(item)
+            if not tracks:
+                raise ValueError("No tracks found in JSON file")
+            return {
+                "title": (data.get("title") or stem).strip(),
+                "subtitle": (data.get("subtitle") or "Imported JSON").strip(),
+                "cover": (data.get("cover") or "").strip(),
+                "type": "playlist",
+                "url": path,
+                "tracks": tracks,
+            }
+        if isinstance(data, list):
+            for i, t in enumerate(data, 1):
+                if isinstance(t, dict) and t.get("title"):
+                    item = dict(t)
+                    item.setdefault("index", i)
+                    tracks.append(item)
+    elif ext == ".csv":
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                norm = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+                title = (
+                    norm.get("track name") or norm.get("title")
+                    or norm.get("name") or norm.get("song") or ""
+                )
+                if not title:
+                    continue
+                artist = (
+                    norm.get("artist name(s)") or norm.get("artists")
+                    or norm.get("artist") or ""
+                )
+                album = norm.get("album name") or norm.get("album") or ""
+                album_artist = (
+                    norm.get("album artist name(s)") or norm.get("album artist")
+                    or (artist.split(",")[0].strip() if artist else "")
+                )
+                dur_ms = _parse_duration_ms_value(
+                    norm.get("track duration (ms)") or norm.get("duration (ms)")
+                    or norm.get("duration") or ""
+                )
+                tracks.append({
+                    "index": len(tracks) + 1,
+                    "title": title,
+                    "artist": artist.replace(";", ", "),
+                    "album": album,
+                    "album_artist": album_artist,
+                    "date": (norm.get("album release date") or norm.get("release date") or norm.get("date") or "")[:10],
+                    "duration_ms": dur_ms,
+                    "isrc": norm.get("isrc") or "",
+                    "uri": norm.get("track uri") or norm.get("spotify uri") or norm.get("uri") or "",
+                })
+    elif ext == ".txt":
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith("#"):
+                    continue
+                if re.match(r"^(?:https?://|spotify:)", s, re.IGNORECASE):
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": s,
+                        "artist": "",
+                        "customUrl": s if not s.lower().startswith("spotify") else "",
+                        "uri": s if s.lower().startswith("spotify") else "",
+                    })
+                elif " - " in s:
+                    artist, title = s.split(" - ", 1)
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": title.strip(),
+                        "artist": artist.strip(),
+                    })
+                else:
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": s,
+                        "artist": "",
+                    })
+    else:
+        raise ValueError("Unsupported file type (expected .csv, .txt, or .json)")
+
+    if not tracks:
+        raise ValueError("No tracks found in that file")
+    return {
+        "title": stem,
+        "subtitle": f"Imported {ext.lstrip('.').upper()}",
+        "cover": "",
+        "type": "playlist",
+        "url": path,
+        "tracks": tracks,
+    }
+
+
 def fetch_playlist(url, html_file=None):
     raw_url = (url or "").strip()
+    if not html_file and (
+        raw_url.startswith("file://")
+        or os.path.splitext(os.path.expanduser(raw_url))[1].lower() in (".csv", ".txt", ".json")
+    ):
+        return fetch_local_import(raw_url)
     if not html_file and (PODCAST_PATTERN.search(raw_url) or APPLE_PODCAST_PATTERN.search(raw_url) or RSS_URL_PATTERN.search(raw_url)):
         return fetch_podcast(raw_url)
     if not html_file and is_jiosaavn_url(url):

@@ -135,7 +135,6 @@
   "Songs": "Sange",
   "TrackDrop": "TrackDrop",
   "Trim leading/trailing silence": "Beskær stilhed i start/slut",
-  "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste a direct link.": "Skriv et sang-, album-, kunstner- eller podcastnavn for at søge på JioSaavn, Deezer, YouTube Music, Apple Podcasts og Spotify – eller indsæt et link.",
   "Spotify Client ID": "Spotify-klient-ID",
   "Spotify Client Secret": "Spotify-klienthemmelighed",
   "Start downloading": "Start nedhentning",
@@ -191,5 +190,9 @@
   "Choose how to handle the running task:": "Vælg hvordan den kørende opgave skal håndteres:",
   "Hide the window, finish the task, and notify when done": "Skjul vinduet, færdiggør opgaven, og giv besked når den er færdig",
   "Save remaining tracks and resume next time": "Gem resterende numre og genoptag næste gang",
-  "Open Settings": "Åbn indstillinger"
+  "Open Settings": "Åbn indstillinger",
+  "Browser bookmarklet: export full playlists from your logged-in browser tab.": "Browser-bogmærke: eksporter fulde playlister fra din browserfane.",
+  "Copy bookmarklet": "Kopiér bogmærke",
+  "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.": "Skriv et sang-, album-, kunstner- eller podcastnavn for at søge i JioSaavn, Deezer, YouTube Music, Apple Podcasts og Spotify — eller indsæt/slip et link eller en .csv/.txt/.json-fil.",
+  "Copied browser bookmarklet to the clipboard.": "Kopierede browser-bogmærke til udklipsholder."
 }

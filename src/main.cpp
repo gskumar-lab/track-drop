@@ -350,8 +350,15 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
     for (int i = 1; i < argc; ++i) {
-        const QString arg = QString::fromLocal8Bit(argv[i]);
-        if (arg.startsWith(QStringLiteral("http")) || arg.startsWith(QStringLiteral("spotify:"))) {
+        QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg.startsWith(QStringLiteral("trackdrop://"), Qt::CaseInsensitive))
+            arg = QUrl::fromPercentEncoding(arg.mid(12).toUtf8());
+        if (arg.startsWith(QStringLiteral("http"))
+            || arg.startsWith(QStringLiteral("spotify:"))
+            || arg.startsWith(QStringLiteral("file://"))
+            || arg.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)
+            || arg.endsWith(QStringLiteral(".txt"), Qt::CaseInsensitive)
+            || arg.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
             backend.setPlaylistUrl(arg);
             break;
         }
