@@ -57,6 +57,7 @@ class Backend : public QObject {
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(bool finishInBackground READ finishInBackground WRITE setFinishInBackground NOTIFY finishInBackgroundChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString toolError READ toolError NOTIFY readyChanged)
     Q_PROPERTY(QVariantList dependencies READ dependencies NOTIFY readyChanged)
@@ -145,6 +146,8 @@ public:
     int progress() const { return m_progress; }
     bool busy() const { return m_busy; }
     bool paused() const { return m_paused; }
+    bool finishInBackground() const { return m_finishInBackground; }
+    void setFinishInBackground(bool enabled);
     bool ready() const { return m_ready; }
     QString toolError() const { return m_toolError; }
     QVariantList dependencies() const { return m_dependencies; }
@@ -230,6 +233,7 @@ signals:
     void progressChanged();
     void busyChanged();
     void pausedChanged();
+    void finishInBackgroundChanged();
     void readyChanged();
     void installingDepsChanged();
     void countsChanged();
@@ -261,6 +265,9 @@ private:
     void loadSettings();
     void saveSettings() const;
     void addRecentHistory(const QVariantMap &entry);
+    void cleanupPartialFiles() const;
+    void savePendingResume(bool active) const;
+    void loadPendingResume();
     void notifyFinished() const;
     void appendLog(const QString &line) const;
     void startSleepInhibit();
@@ -311,6 +318,7 @@ private:
     int m_progress = 0;
     bool m_busy = false;
     bool m_paused = false;
+    bool m_finishInBackground = false;
     bool m_ready = false;
     QString m_toolError;
     QVariantList m_dependencies;

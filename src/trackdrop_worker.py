@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -3702,6 +3703,9 @@ def selftest():
 
 
 def main():
+    def _handle_sigterm(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, _handle_sigterm)
     parser = argparse.ArgumentParser(description="TrackDrop worker")
     sub = parser.add_subparsers(dest="command", required=True)
 
