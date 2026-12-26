@@ -1202,8 +1202,12 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     text: qsTr("Match only")
-                                    visible: !(backend.busy && backend.statusCode === "downloading")
-                                    enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                                    visible: !backend.busy && !backend.paused && backend.tracks.length > 0
+                                             && backend.linkType !== "podcast"
+                                             && backend.failedCount === 0
+                                             && backend.statusCode !== "matched"
+                                             && backend.statusCode !== "done"
+                                    enabled: backend.ready
                                     onClicked: backend.matchOnly()
                                 }
 
@@ -3071,7 +3075,7 @@ ApplicationWindow {
         focus: true
         padding: 24
         font.pixelSize: 16
-        width: Math.min(540, win.width - 40)
+        width: Math.min(640, win.width - 40)
         height: closeCol.implicitHeight + 48
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
@@ -3086,14 +3090,15 @@ ApplicationWindow {
         ColumnLayout {
             id: closeCol
             anchors.fill: parent
-            spacing: 14
+            spacing: 16
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
             Label {
+                Layout.fillWidth: true
                 text: qsTr("Task in progress")
                 font.bold: true
-                font.pixelSize: 20
+                font.pixelSize: 21
             }
 
             Label {
@@ -3101,17 +3106,18 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 text: qsTr("A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.")
                 color: win.subtleText
-                font.pixelSize: 14
+                font.pixelSize: 15
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
-                Item { Layout.fillWidth: true }
+                Layout.topMargin: 4
+                spacing: 10
                 ActionButton {
                     text: qsTr("Keep open")
                     onClicked: closeConfirmPopup.close()
                 }
+                Item { Layout.fillWidth: true }
                 ActionButton {
                     visible: backend.statusCode === "downloading"
                     text: qsTr("Pause & quit")
