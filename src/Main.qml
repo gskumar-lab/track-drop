@@ -26,17 +26,18 @@ ApplicationWindow {
     property string trackFilterText: ""
     property string trackFilterKind: "all"
     readonly property bool filterActive: win.hideFinished || win.trackFilterText.trim() !== "" || win.trackFilterKind !== "all"
-    readonly property int visibleTrackCount: {
+    readonly property var filteredTracks: {
         const list = backend.tracks || []
         if (!filterActive)
-            return list.length
-        let n = 0
+            return list
+        const out = []
         for (let i = 0; i < list.length; ++i) {
             if (trackMatchesFilter(list[i]))
-                n += 1
+                out.push(list[i])
         }
-        return n
+        return out
     }
+    readonly property int visibleTrackCount: filteredTracks.length
 
     function trackMatchesFilter(m) {
         if (!m) return false
@@ -757,8 +758,20 @@ ApplicationWindow {
                                 font.pixelSize: 13
                                 rightPadding: trackFilterClear.visible ? 32 : 10
                                 placeholderText: qsTr("Filter tracks… (Ctrl+F)")
-                                text: win.trackFilterText
-                                onTextChanged: if (win.trackFilterText !== text) win.trackFilterText = text
+                                onTextChanged: trackFilterTimer.restart()
+                                Connections {
+                                    target: win
+                                    function onTrackFilterTextChanged() {
+                                        if (win.trackFilterText === "" && trackFilterField.text !== "")
+                                            trackFilterField.text = ""
+                                    }
+                                }
+                                Timer {
+                                    id: trackFilterTimer
+                                    interval: 120
+                                    repeat: false
+                                    onTriggered: if (win.trackFilterText !== trackFilterField.text) win.trackFilterText = trackFilterField.text
+                                }
                                 selectByMouse: true
                                 Rectangle {
                                     id: trackFilterClear
@@ -841,21 +854,19 @@ ApplicationWindow {
                             id: trackList
                             objectName: "trackList"
                             Layout.fillWidth: true
-                            Layout.fillHeight: trackList.count > 0 && win.visibleTrackCount > 0
-                            visible: trackList.count > 0 && win.visibleTrackCount > 0
+                            Layout.fillHeight: backend.tracks.length > 0 && win.visibleTrackCount > 0
+                            visible: backend.tracks.length > 0 && win.visibleTrackCount > 0
                             clip: true
-                            model: backend.tracks
-                            spacing: 0
+                            model: win.filterActive ? win.filteredTracks : backend.tracks
+                            spacing: 2
                             ScrollBar.vertical: ScrollBar {
                                 policy: ScrollBar.AsNeeded
                             }
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
-                                readonly property bool hiddenRow: !win.trackMatchesFilter(modelData)
-                                visible: !hiddenRow
                                 width: ListView.view.width
-                                height: hiddenRow ? 0 : 58
+                                height: 56
                                 radius: Math.min(4, theme.radius)
                                 color: index % 2 === 1 ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03) : "transparent"
 
@@ -886,9 +897,9 @@ ApplicationWindow {
                                     }
 
                                     Label {
-                                        Layout.preferredWidth: 24
+                                        Layout.preferredWidth: 32
                                         horizontalAlignment: Text.AlignRight
-                                        text: (index + 1) + "."
+                                        text: (modelData.index || (index + 1)) + "."
                                         color: win.subtleText
                                         font.pixelSize: 12
                                     }
@@ -1012,8 +1023,8 @@ ApplicationWindow {
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.fillHeight: trackList.count > 0 && win.visibleTrackCount === 0
-                            visible: trackList.count > 0 && win.visibleTrackCount === 0
+                            Layout.fillHeight: backend.tracks.length > 0 && win.visibleTrackCount === 0
+                            visible: backend.tracks.length > 0 && win.visibleTrackCount === 0
                             spacing: 12
                             Item { Layout.fillHeight: true }
                             Label {
@@ -1037,8 +1048,8 @@ ApplicationWindow {
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            Layout.fillHeight: trackList.count === 0
-                            visible: trackList.count === 0
+                            Layout.fillHeight: backend.tracks.length === 0
+                            visible: backend.tracks.length === 0
                             spacing: 14
                             Item { Layout.fillHeight: true }
                             Label {
