@@ -367,8 +367,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || backend.busy;
-               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : backend.cancel()))) }
+    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : backend.cancel())))) }
 
     Item {
         objectName: "rootContent"
@@ -430,6 +430,15 @@ ApplicationWindow {
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
+                }
+
+                ActionButton {
+                    id: recentButton
+                    objectName: "recentButton"
+                    visible: backend.recentHistory.length > 0
+                    enabled: !backend.busy
+                    text: qsTr("Recent")
+                    onClicked: recentPopup.open()
                 }
 
                 ActionButton {
@@ -2850,6 +2859,168 @@ ApplicationWindow {
                         if (backend.busy && backend.statusCode === "searching")
                             backend.cancel()
                         searchPopup.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: recentPopup
+        objectName: "recentPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        font.pixelSize: 16
+        width: Math.min(820, win.width - 40)
+        height: Math.min(win.height - 40, Math.max(280, recentCol.implicitHeight + 48))
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: recentCol
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Recent history")
+                    font.bold: true
+                    font.pixelSize: 22
+                }
+                ActionButton {
+                    text: qsTr("Clear history")
+                    visible: backend.recentHistory.length > 0
+                    onClicked: backend.clearHistory()
+                }
+                ActionButton {
+                    text: qsTr("Close")
+                    onClicked: recentPopup.close()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                visible: backend.recentHistory.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No recent playlists or albums yet")
+                color: win.subtleText
+                font.pixelSize: 15
+            }
+
+            ListView {
+                id: recentListView
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(440, count * 76)
+                visible: backend.recentHistory.length > 0
+                clip: true
+                spacing: 8
+                model: backend.recentHistory
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width - 12
+                    height: 68
+                    radius: Math.max(4, theme.radius - 2)
+                    color: recMouse.containsMouse ? theme.colors.selection : "transparent"
+                    border.color: recMouse.containsMouse ? theme.accent : theme.colors.selection
+                    border.width: recMouse.containsMouse ? 2 : 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 12
+                        Rectangle {
+                            implicitWidth: 48
+                            implicitHeight: 48
+                            radius: 5
+                            clip: true
+                            color: theme.colors.selection
+                            Image {
+                                anchors.fill: parent
+                                visible: Boolean(modelData.cover)
+                                source: modelData.cover || ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: !modelData.cover
+                                text: modelData.type === "podcast" ? "🎙" : "♪"
+                                color: win.subtleText
+                                font.pixelSize: 18
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.title || ""
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: {
+                                    var parts = []
+                                    if (modelData.subtitle) parts.push(modelData.subtitle)
+                                    if (modelData.trackCount > 0) parts.push(qsTr("%1 tracks").arg(modelData.trackCount))
+                                    return parts.join(" · ")
+                                }
+                                color: win.subtleText
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {
+                            z: 2
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            radius: 13
+                            color: recDelMouse.containsMouse ? Qt.rgba(0.90, 0.28, 0.28, 0.28) : "transparent"
+                            Label {
+                                anchors.centerIn: parent
+                                text: "×"
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: recDelMouse.containsMouse ? (theme.colors.red || "#e55353") : win.subtleText
+                            }
+                            MouseArea {
+                                id: recDelMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.removeHistoryItem(modelData.url || "")
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: recMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            recentPopup.close()
+                            backend.playlistUrl = modelData.url || ""
+                            backend.fetchPlaylist()
+                        }
                     }
                 }
             }

@@ -733,6 +733,12 @@ void Backend::loadSettings() {
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
     m_deezerArl = settings.value(QStringLiteral("deezerArl")).toString().trimmed();
+    const QByteArray histJson = settings.value(QStringLiteral("recentHistory")).toByteArray();
+    if (!histJson.isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(histJson);
+        if (doc.isArray())
+            m_recentHistory = doc.array().toVariantList();
+    }
 }
 
 void Backend::saveSettings() const {
@@ -767,6 +773,44 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
     settings.setValue(QStringLiteral("deezerArl"), m_deezerArl);
+    settings.setValue(QStringLiteral("recentHistory"), QJsonDocument(QJsonArray::fromVariantList(m_recentHistory)).toJson(QJsonDocument::Compact));
+}
+
+void Backend::addRecentHistory(const QVariantMap &entry) {
+    const QString url = entry.value(QStringLiteral("url")).toString().trimmed();
+    if (url.isEmpty())
+        return;
+    for (int i = m_recentHistory.size() - 1; i >= 0; --i) {
+        if (m_recentHistory.at(i).toMap().value(QStringLiteral("url")).toString() == url)
+            m_recentHistory.removeAt(i);
+    }
+    m_recentHistory.prepend(entry);
+    while (m_recentHistory.size() > 15)
+        m_recentHistory.removeLast();
+    saveSettings();
+    emit recentHistoryChanged();
+}
+
+void Backend::clearHistory() {
+    if (m_recentHistory.isEmpty())
+        return;
+    m_recentHistory.clear();
+    saveSettings();
+    emit recentHistoryChanged();
+}
+
+void Backend::removeHistoryItem(const QString &url) {
+    bool removed = false;
+    for (int i = m_recentHistory.size() - 1; i >= 0; --i) {
+        if (m_recentHistory.at(i).toMap().value(QStringLiteral("url")).toString() == url) {
+            m_recentHistory.removeAt(i);
+            removed = true;
+        }
+    }
+    if (removed) {
+        saveSettings();
+        emit recentHistoryChanged();
+    }
 }
 
 void Backend::notifyFinished() const {
@@ -1531,6 +1575,18 @@ void Backend::handleFetchLine(const QJsonObject &object) {
         emit linkTypeChanged();
     }
     emit playlistChanged();
+
+    const QString itemUrl = object.value(QStringLiteral("url")).toString().trimmed();
+    if (!entries.isEmpty() && (!itemUrl.isEmpty() || !m_playlistUrl.isEmpty())) {
+        addRecentHistory(QVariantMap{
+            {QStringLiteral("url"), itemUrl.isEmpty() ? m_playlistUrl : itemUrl},
+            {QStringLiteral("title"), m_playlistTitle.isEmpty() ? QStringLiteral("Track list") : m_playlistTitle},
+            {QStringLiteral("subtitle"), m_playlistSubtitle},
+            {QStringLiteral("cover"), m_playlistCover},
+            {QStringLiteral("type"), m_playlistType},
+            {QStringLiteral("trackCount"), entries.size()},
+        });
+    }
 
     m_tracks.clear();
     for (const QJsonValue &value : entries) {

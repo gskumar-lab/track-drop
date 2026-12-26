@@ -67,6 +67,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList candidateMatches READ candidateMatches NOTIFY candidatesChanged)
     Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(QVariantList recentHistory READ recentHistory NOTIFY recentHistoryChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -168,6 +169,9 @@ public:
     Q_INVOKABLE void clearCandidates();
     Q_INVOKABLE void clearSearchResults();
     QVariantList searchResults() const { return m_searchResults; }
+    QVariantList recentHistory() const { return m_recentHistory; }
+    Q_INVOKABLE void clearHistory();
+    Q_INVOKABLE void removeHistoryItem(const QString &url);
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
@@ -224,6 +228,7 @@ signals:
     void candidatesChanged();
     void searchResultsChanged();
     void searchResultsReady();
+    void recentHistoryChanged();
 
 private slots:
     void onProcessOutput();
@@ -245,6 +250,7 @@ private:
     void setStatus(const QString &code, const QString &detail = {});
     void loadSettings();
     void saveSettings() const;
+    void addRecentHistory(const QVariantMap &entry);
     void notifyFinished() const;
     void appendLog(const QString &line) const;
     void startSleepInhibit();
@@ -255,6 +261,7 @@ private:
     QString m_playlistUrl;
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QVariantList m_searchResults;
+    QVariantList m_recentHistory;
     QString m_format = "m4a";
     bool m_convertAudio = false;
     QString m_quality = "0";
