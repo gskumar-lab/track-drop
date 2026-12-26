@@ -267,8 +267,9 @@ def _phonetic_romanize(text):
 
 
 def _phonetic_artist(text):
-    """Normalize Indian/regional artist transliteration variants (e.g. Ajai/Ajay, Chakravarthi/Chakraborty)."""
+    """Normalize Indian/regional artist transliteration variants (e.g. Ajai/Ajay, Chakravarthi/Chakraborty, Mohd/Mohammed)."""
     out = _phonetic_romanize(text)
+    out = re.sub(r"\b(?:moh?d|mo[ah]*m+[ae]d|muham+[ae]d)\b", "mohamad", out)
     out = out.replace("v", "b").replace("y", "i").replace("ch", "c")
     return re.sub(r"\s+", " ", out).strip()
 
@@ -2387,9 +2388,14 @@ def _single_artist_matches(a, cand_title, cand_channel, cand_artist, cand_desc="
     ):
         return True
     pa = _phonetic_artist(a)
+    if pa and pa in _phonetic_artist(cand_title):
+        return True
     for ca in split_cands:
         if _fuzzy_ratio(a, ca) >= 0.82 or (pa and _fuzzy_ratio(pa, _phonetic_artist(ca)) >= 0.82):
             return True
+    parts = a.split()
+    if len(parts) >= 2 and len(parts[0]) >= 6 and parts[0] in split_cands:
+        return True
     a_tokens = set(a.split())
     if cand_tokens:
         if len(a_tokens) >= 3:
@@ -3914,6 +3920,14 @@ def selftest():
     assert _phonetic_romanize("Elangathu Veesudhe") == _phonetic_romanize("Elangathu Veesudhey")
     assert _phonetic_romanize("Minnalea") == _phonetic_romanize("Minnalae")
     assert _any_artist_matches(["s p balasubrahmanyam"], {"channel": "SPB - Topic"})
+    assert ranked_matches(
+        {"title": "Naan Romba", "artist": "Ranjith Govind", "duration_ms": 245000},
+        [{"title": "Naan Romba", "channel": "Vidhya Sagar, Ranjith", "duration": 246, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
+    assert ranked_matches(
+        {"title": "Yean Penendru", "artist": "Mohammed Aslam", "duration_ms": 320000},
+        [{"title": "Yean Penendru Mohd Aslam", "channel": "Siva C., Srinivasan", "duration": 321, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
     assert "Ratsasan" in _expand_romanization_queries("Ratchasan")
     assert ranked_matches(
         {"title": "Unna Vida", "artist": "Kamal Haasan, Shreya Ghoshal", "duration_ms": 385000},
