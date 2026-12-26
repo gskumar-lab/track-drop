@@ -25,6 +25,18 @@ ApplicationWindow {
     property bool forceClose: false
     property string trackFilterText: ""
     property string trackFilterKind: "all"
+    readonly property bool filterActive: win.hideFinished || win.trackFilterText.trim() !== "" || win.trackFilterKind !== "all"
+    readonly property int visibleTrackCount: {
+        const list = backend.tracks || []
+        if (!filterActive)
+            return list.length
+        let n = 0
+        for (let i = 0; i < list.length; ++i) {
+            if (trackMatchesFilter(list[i]))
+                n += 1
+        }
+        return n
+    }
 
     function trackMatchesFilter(m) {
         if (!m) return false
@@ -273,6 +285,18 @@ ApplicationWindow {
 
     Connections {
         target: backend
+        function onPlaylistChanged() {
+            win.trackFilterText = ""
+            win.trackFilterKind = "all"
+            win.hideFinished = false
+        }
+        function onTracksChanged() {
+            if (backend.tracks.length === 0) {
+                win.trackFilterText = ""
+                win.trackFilterKind = "all"
+                win.hideFinished = false
+            }
+        }
         function onPlaylistUrlChanged() {
             if (urlField.text !== backend.playlistUrl)
                 urlField.text = backend.playlistUrl
@@ -705,6 +729,8 @@ ApplicationWindow {
                             }
                             Label {
                                 text: {
+                                    if (win.filterActive && backend.tracks.length > 0)
+                                        return qsTr("%1 of %2 shown").arg(win.visibleTrackCount).arg(backend.tracks.length)
                                     var sel = 0
                                     for (var i = 0; i < backend.tracks.length; ++i) {
                                         if (backend.tracks[i].selected !== false)
@@ -815,10 +841,11 @@ ApplicationWindow {
                             id: trackList
                             objectName: "trackList"
                             Layout.fillWidth: true
-                            Layout.fillHeight: trackList.count > 0
+                            Layout.fillHeight: trackList.count > 0 && win.visibleTrackCount > 0
+                            visible: trackList.count > 0 && win.visibleTrackCount > 0
                             clip: true
                             model: backend.tracks
-                            spacing: 2
+                            spacing: 0
                             ScrollBar.vertical: ScrollBar {
                                 policy: ScrollBar.AsNeeded
                             }
@@ -828,7 +855,7 @@ ApplicationWindow {
                                 readonly property bool hiddenRow: !win.trackMatchesFilter(modelData)
                                 visible: !hiddenRow
                                 width: ListView.view.width
-                                height: hiddenRow ? 0 : 56
+                                height: hiddenRow ? 0 : 58
                                 radius: Math.min(4, theme.radius)
                                 color: index % 2 === 1 ? Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03) : "transparent"
 
@@ -981,6 +1008,31 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: trackList.count > 0 && win.visibleTrackCount === 0
+                            visible: trackList.count > 0 && win.visibleTrackCount === 0
+                            spacing: 12
+                            Item { Layout.fillHeight: true }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                color: win.subtleText
+                                font.pixelSize: 15
+                                text: qsTr("No tracks match this filter")
+                            }
+                            ActionButton {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: qsTr("Reset filter")
+                                onClicked: {
+                                    win.trackFilterText = ""
+                                    win.trackFilterKind = "all"
+                                    win.hideFinished = false
+                                }
+                            }
+                            Item { Layout.fillHeight: true }
                         }
 
                         ColumnLayout {

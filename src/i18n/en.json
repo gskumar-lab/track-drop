@@ -196,5 +196,7 @@
   "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.": "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.",
   "Copied browser bookmarklet to the clipboard.": "Copied browser bookmarklet to the clipboard.",
   "Filter loaded tracks": "Filter loaded tracks",
-  "Filter tracks… (Ctrl+F)": "Filter tracks… (Ctrl+F)"
+  "Filter tracks… (Ctrl+F)": "Filter tracks… (Ctrl+F)",
+  "No tracks match this filter": "No tracks match this filter",
+  "Reset filter": "Reset filter"
 }
