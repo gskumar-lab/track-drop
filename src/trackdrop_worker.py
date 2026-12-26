@@ -1567,15 +1567,34 @@ def fetch_playlist(url, html_file=None):
     if not parsed:
         raise ValueError("That is not a Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
-    api_failed = False
+    api_error = ""
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
         csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
         if cid and csec:
             try:
                 return fetch_spotify_api(kind, identifier, cid, csec)
+            except urllib.error.HTTPError as exc:
+                body = ""
+                try:
+                    body = exc.read().decode("utf-8", "replace").strip()
+                except Exception:
+                    pass
+                if exc.code == 403 and "premium" in body.lower():
+                    api_error = (
+                        "Spotify API requires an active Spotify Premium subscription on the app owner's account "
+                        "— using zero-login preview (~100-track cap)."
+                    )
+                else:
+                    api_error = (
+                        "Spotify API credentials failed — using zero-login preview (~100-track cap). "
+                        "Check your Client ID & Secret in Settings."
+                    )
             except Exception:
-                api_failed = True
+                api_error = (
+                    "Spotify API credentials failed — using zero-login preview (~100-track cap). "
+                    "Check your Client ID & Secret in Settings."
+                )
     if html_file:
         with open(html_file, encoding="utf-8") as f:
             html = f.read()
@@ -1592,11 +1611,8 @@ def fetch_playlist(url, html_file=None):
             if not html:
                 raise
     res = parse_embed(html, embed_url)
-    if api_failed:
-        res["warning"] = (
-            "Spotify API credentials failed — using zero-login preview (~100-track cap). "
-            "Check your Client ID & Secret in Settings."
-        )
+    if api_error:
+        res["warning"] = api_error
     return res
 
 
