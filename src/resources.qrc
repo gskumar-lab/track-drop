@@ -2,6 +2,14 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="trackdrop.svg">../share/trackdrop.svg</file>
+        <file alias="icons/spotify.svg">icons/spotify.svg</file>
+        <file alias="icons/jiosaavn.svg">icons/jiosaavn.svg</file>
+        <file alias="icons/youtube.svg">icons/youtube.svg</file>
+        <file alias="icons/deezer.svg">icons/deezer.svg</file>
+        <file alias="icons/apple.svg">icons/apple.svg</file>
+        <file alias="icons/soundcloud.svg">icons/soundcloud.svg</file>
+        <file alias="icons/bandcamp.svg">icons/bandcamp.svg</file>
+        <file alias="icons/rss.svg">icons/rss.svg</file>
         <file alias="trackdrop_worker.py">trackdrop_worker.py</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>

@@ -35,6 +35,75 @@ ApplicationWindow {
         backend.zoomFactor = 1.0
     }
 
+    function sourceIcon(name) {
+        const s = (name || "").toLowerCase()
+        if (s.indexOf("jiosaavn") >= 0) return "qrc:/icons/jiosaavn.svg"
+        if (s.indexOf("spotify") >= 0) return "qrc:/icons/spotify.svg"
+        if (s.indexOf("youtube") >= 0) return "qrc:/icons/youtube.svg"
+        if (s.indexOf("deezer") >= 0) return "qrc:/icons/deezer.svg"
+        if (s.indexOf("apple") >= 0) return "qrc:/icons/apple.svg"
+        if (s.indexOf("soundcloud") >= 0) return "qrc:/icons/soundcloud.svg"
+        if (s.indexOf("bandcamp") >= 0) return "qrc:/icons/bandcamp.svg"
+        if (s.indexOf("rss") >= 0 || s.indexOf("podcast") >= 0) return "qrc:/icons/rss.svg"
+        return ""
+    }
+
+    component SourceBadge: Rectangle {
+        id: badgeRoot
+        property string sourceName: ""
+        property bool is320: false
+        property int badgeHeight: 26
+        property int fontSize: 13
+        readonly property string iconSource: win.sourceIcon(sourceName)
+        readonly property bool isSaavn: sourceName === "JioSaavn"
+        implicitWidth: badgeRow.implicitWidth + 14
+        implicitHeight: badgeHeight
+        radius: 4
+        color: isSaavn ? Qt.rgba(0.2, 0.72, 0.52, 0.18) : theme.colors.selection
+        RowLayout {
+            id: badgeRow
+            anchors.centerIn: parent
+            spacing: 5
+            Image {
+                visible: badgeRoot.iconSource !== ""
+                Layout.preferredWidth: badgeRoot.fontSize + 2
+                Layout.preferredHeight: badgeRoot.fontSize + 2
+                source: badgeRoot.iconSource
+                sourceSize.width: badgeRoot.fontSize + 2
+                sourceSize.height: badgeRoot.fontSize + 2
+                smooth: true
+            }
+            Label {
+                text: badgeRoot.sourceName + (badgeRoot.is320 ? " 320k" : "")
+                color: badgeRoot.isSaavn ? (theme.colors.green || theme.accent) : theme.accent
+                font.pixelSize: badgeRoot.fontSize
+                font.bold: true
+            }
+        }
+    }
+
+    component PrimaryButton: Button {
+        id: primaryBtn
+        focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1.0 : 0.45
+        background: Rectangle {
+            implicitWidth: Math.max(88, primaryBtn.implicitContentWidth + 24)
+            implicitHeight: 36
+            radius: Math.min(4, theme.radius)
+            color: primaryBtn.down ? Qt.darker(theme.accent, 1.15)
+                 : (primaryBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+        }
+        contentItem: Label {
+            text: primaryBtn.text
+            font.family: primaryBtn.font.family
+            font.pixelSize: primaryBtn.font.pixelSize
+            font.bold: true
+            color: theme.accentForeground
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     component ActionButton: Button {
         id: actionBtn
         focusPolicy: Qt.NoFocus
@@ -106,7 +175,7 @@ ApplicationWindow {
                 .arg(backend.downloadedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
         case "cancelled": return qsTr("Cancelled.")
-        default: return qsTr("Paste a Spotify or YouTube link and press Load")
+        default: return qsTr("Search or paste a link")
         }
     }
 
@@ -211,6 +280,10 @@ ApplicationWindow {
             if (proxyField.text !== backend.proxyUrl)
                 proxyField.text = backend.proxyUrl
         }
+        function onPipedUrlChanged() {
+            if (pipedField.text !== backend.pipedUrl)
+                pipedField.text = backend.pipedUrl
+        }
         function onExportPlaylistChanged() {
             if (m3u8Switch.checked !== backend.exportPlaylist)
                 m3u8Switch.checked = backend.exportPlaylist
@@ -265,6 +338,8 @@ ApplicationWindow {
         }
         function onSearchResultsReady() {
             searchPopup.typeFilter = "all"
+            searchPopup.sourceFilter = "all"
+            searchPopup.selectedUrl = ""
             searchPopup.open()
         }
     }
@@ -314,11 +389,9 @@ ApplicationWindow {
                     candidate = drop.urls[0].toString()
                 else if (drop.hasText)
                     candidate = drop.text.trim()
-                if (candidate !== "" && (candidate.indexOf("spotify.com") >= 0
-                                         || candidate.indexOf("spotify.link") >= 0
-                                         || candidate.indexOf("spotify:") === 0
-                                         || candidate.indexOf("youtube.com") >= 0
-                                         || candidate.indexOf("youtu.be") >= 0)) {
+                if (candidate !== "" && (candidate.indexOf("http://") === 0
+                                         || candidate.indexOf("https://") === 0
+                                         || candidate.indexOf("spotify:") === 0)) {
                     backend.playlistUrl = candidate
                     backend.fetchPlaylist()
                 }
@@ -393,16 +466,79 @@ ApplicationWindow {
                     objectName: "urlField"
                     Layout.fillWidth: true
                     enabled: !backend.busy
-                    placeholderText: qsTr("Paste a link or search songs, albums, playlists, or podcasts")
+                    rightPadding: urlInlineAction.width + 16
+                    placeholderText: qsTr("Paste a link or search music or podcasts")
                     text: backend.playlistUrl
                     onTextChanged: if (backend.playlistUrl !== text) backend.playlistUrl = text
                     onAccepted: win.load()
                     selectByMouse: true
+                    Item {
+                        id: urlInlineAction
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: urlField.text.length > 0 ? 24 : (urlPasteLbl.implicitWidth + 14)
+                        height: 24
+                        visible: !backend.busy
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: urlField.text.length === 0
+                            radius: 4
+                            color: urlPasteMouse.containsMouse ? theme.colors.selection : Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.08)
+                            Label {
+                                id: urlPasteLbl
+                                anchors.centerIn: parent
+                                text: qsTr("Paste")
+                                font.pixelSize: 12
+                                font.bold: true
+                                color: theme.foreground
+                            }
+                            MouseArea {
+                                id: urlPasteMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    urlField.text = ""
+                                    urlField.paste()
+                                    urlField.forceActiveFocus()
+                                }
+                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: urlField.text.length > 0
+                            radius: 12
+                            color: urlClearMouse.containsMouse
+                                   ? Qt.rgba(0.90, 0.28, 0.28, 0.28)
+                                   : Qt.rgba(0.90, 0.28, 0.28, 0.14)
+                            Label {
+                                anchors.centerIn: parent
+                                text: "×"
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: theme.colors.red || "#e55353"
+                            }
+                            MouseArea {
+                                id: urlClearMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    urlField.text = ""
+                                    if (backend.tracks.length > 0)
+                                        backend.clear()
+                                    urlField.forceActiveFocus()
+                                }
+                            }
+                        }
+                    }
                 }
 
-                ActionButton {
+                PrimaryButton {
                     id: loadButton
                     objectName: "loadButton"
+                    Layout.minimumWidth: 118
                     text: backend.busy && backend.statusCode === "searching"
                           ? qsTr("Searching…")
                           : (backend.linkType === "search" ? qsTr("Search") : qsTr("Load"))
@@ -411,9 +547,9 @@ ApplicationWindow {
                 }
 
                 ActionButton {
-                    text: backend.busy ? qsTr("Cancel") : qsTr("Clear")
-                    enabled: backend.busy || urlField.text !== "" || backend.tracks.length > 0
-                    onClicked: backend.busy ? backend.cancel() : backend.clear()
+                    visible: backend.busy
+                    text: qsTr("Cancel")
+                    onClicked: backend.cancel()
                 }
             }
 
@@ -599,24 +735,12 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    Rectangle {
+                                    SourceBadge {
                                         visible: trackList.width >= 480 && !!(modelData.matchSource) && modelData.status !== "pending"
-                                        implicitWidth: rowSourceLbl.implicitWidth + 12
-                                        implicitHeight: 22
-                                        radius: 4
-                                        color: modelData.matchSource === "JioSaavn"
-                                               ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
-                                               : theme.colors.selection
-                                        Label {
-                                            id: rowSourceLbl
-                                            anchors.centerIn: parent
-                                            text: (modelData.matchSource || "") + (modelData.match320 ? " 320k" : "")
-                                            color: modelData.matchSource === "JioSaavn"
-                                                   ? (theme.colors.green || theme.accent)
-                                                   : theme.accent
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                        }
+                                        sourceName: modelData.matchSource || ""
+                                        is320: Boolean(modelData.match320)
+                                        badgeHeight: 22
+                                        fontSize: 11
                                     }
 
                                     ActionButton {
@@ -637,6 +761,7 @@ ApplicationWindow {
                                         ToolTip.text: qsTr("Choose a different match or paste a link")
                                         onClicked: {
                                             backend.clearCandidates()
+                                            overridePopup.searchedCandidates = false
                                             overridePopup.trackIndex = modelData.index
                                             overridePopup.trackTitle = modelData.title || ""
                                             overrideField.text = modelData.customUrl || ""
@@ -697,24 +822,73 @@ ApplicationWindow {
                             }
                         }
 
-                        Label {
+                        ColumnLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: trackList.count === 0
                             visible: trackList.count === 0
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            wrapMode: Text.Wrap
-                            color: win.subtleText
-                            font.pixelSize: 14
-                            text: qsTr("Search for music or podcasts above, paste a link, or drop a URL here")
+                            spacing: 14
+                            Item { Layout.fillHeight: true }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                color: win.subtleText
+                                font.pixelSize: 15
+                                text: qsTr("Search above, paste a link, or drop a URL here")
+                            }
+                            Flow {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.maximumWidth: 520
+                                spacing: 8
+                                Repeater {
+                                    model: [
+                                        { name: "Spotify", icon: "qrc:/icons/spotify.svg" },
+                                        { name: "JioSaavn", icon: "qrc:/icons/jiosaavn.svg" },
+                                        { name: "YouTube", icon: "qrc:/icons/youtube.svg" },
+                                        { name: "Deezer", icon: "qrc:/icons/deezer.svg" },
+                                        { name: "Apple", icon: "qrc:/icons/apple.svg" },
+                                        { name: "SoundCloud", icon: "qrc:/icons/soundcloud.svg" },
+                                        { name: "Bandcamp", icon: "qrc:/icons/bandcamp.svg" },
+                                        { name: "RSS", icon: "qrc:/icons/rss.svg" }
+                                    ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        implicitWidth: emptySrcRow.implicitWidth + 14
+                                        implicitHeight: 26
+                                        radius: 4
+                                        color: "transparent"
+                                        border.color: theme.colors.selection
+                                        border.width: 1
+                                        RowLayout {
+                                            id: emptySrcRow
+                                            anchors.centerIn: parent
+                                            spacing: 5
+                                            Image {
+                                                Layout.preferredWidth: 14
+                                                Layout.preferredHeight: 14
+                                                source: modelData.icon
+                                                sourceSize.width: 14
+                                                sourceSize.height: 14
+                                                smooth: true
+                                            }
+                                            Label {
+                                                text: modelData.name
+                                                font.pixelSize: 12
+                                                color: win.subtleText
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Item { Layout.fillHeight: true }
                         }
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 250
-                    Layout.minimumWidth: 250
+                    Layout.preferredWidth: 270
+                    Layout.minimumWidth: 260
                     Layout.fillHeight: true
                     spacing: 10
 
@@ -810,17 +984,17 @@ ApplicationWindow {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: controlsCol.implicitHeight + 24
+                        implicitHeight: outputCardCol.implicitHeight + 24
                         radius: Math.min(4, theme.radius)
                         color: theme.colors.lighter_background || theme.background
                         border.color: theme.colors.selection
                         border.width: 1
 
                         ColumnLayout {
-                            id: controlsCol
+                            id: outputCardCol
                             anchors.fill: parent
                             anchors.margins: 12
-                            spacing: 10
+                            spacing: 8
 
                             Label {
                                 text: qsTr("Output folder")
@@ -854,6 +1028,22 @@ ApplicationWindow {
                                     onClicked: backend.openOutputFolder()
                                 }
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: formatCardCol.implicitHeight + 24
+                        radius: Math.min(4, theme.radius)
+                        color: theme.colors.lighter_background || theme.background
+                        border.color: theme.colors.selection
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: formatCardCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
 
                             CheckBox {
                                 id: convertSwitch
@@ -863,7 +1053,7 @@ ApplicationWindow {
                                 text: qsTr("Convert audio format")
                                 checked: backend.convertAudio
                                 onToggled: if (backend.convertAudio !== checked) backend.convertAudio = checked
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                             }
 
                             Label {
@@ -933,6 +1123,22 @@ ApplicationWindow {
                                     ToolTip.visible: hovered
                                 }
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: controlsCol.implicitHeight + 24
+                        radius: Math.min(4, theme.radius)
+                        color: theme.colors.lighter_background || theme.background
+                        border.color: theme.colors.selection
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: controlsCol
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 10
 
                             ProgressBar {
                                 objectName: "progressBar"
@@ -947,7 +1153,7 @@ ApplicationWindow {
                                 objectName: "statusLabel"
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 font.weight: Font.Medium
                                 text: win.statusText()
                                 color: win.statusColor()
@@ -977,31 +1183,14 @@ ApplicationWindow {
                                     onClicked: backend.matchOnly()
                                 }
 
-                                Button {
+                                PrimaryButton {
                                     id: downloadButton
                                     objectName: "downloadButton"
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     text: qsTr("Download")
-                                    highlighted: true
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
-                                    opacity: enabled ? 1.0 : 0.45
-                                    focusPolicy: Qt.NoFocus
                                     onClicked: backend.downloadAll()
-                                    background: Rectangle {
-                                        implicitWidth: 96
-                                        implicitHeight: 36
-                                        radius: Math.min(4, theme.radius)
-                                        color: downloadButton.down ? Qt.darker(theme.accent, 1.15)
-                                             : (downloadButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
-                                    }
-                                    contentItem: Label {
-                                        text: downloadButton.text
-                                        font: downloadButton.font
-                                        color: theme.accentForeground
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
                                 }
                             }
                         }
@@ -1037,8 +1226,13 @@ ApplicationWindow {
                                     model: backend.dependencies
                                     delegate: Label {
                                         required property var modelData
-                                        text: modelData.name + ": " + (modelData.installed ? qsTr("Installed") : qsTr("Missing"))
-                                        color: modelData.installed ? (theme.colors.green || theme.foreground) : (theme.colors.red || theme.foreground)
+                                        text: modelData.name + ": " + (modelData.installed
+                                              ? qsTr("Installed")
+                                              : (modelData.optional ? qsTr("Optional") : qsTr("Missing")))
+                                        color: modelData.installed
+                                               ? (theme.colors.green || theme.foreground)
+                                               : (modelData.optional ? (theme.colors.yellow || win.subtleText)
+                                                                     : (theme.colors.red || theme.foreground))
                                         font.pixelSize: 12
                                     }
                                 }
@@ -1250,7 +1444,7 @@ ApplicationWindow {
                             Repeater {
                                 model: [
                                     { keys: "Ctrl+L", action: qsTr("Focus the link box") },
-                                    { keys: "Ctrl+Return", action: qsTr("Load the link") },
+                                    { keys: "Ctrl+Return", action: qsTr("Load link or run search") },
                                     { keys: "Ctrl+S", action: qsTr("Start downloading") },
                                     { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
                                     { keys: "Ctrl+E", action: qsTr("Open the output folder") },
@@ -1950,8 +2144,17 @@ ApplicationWindow {
         font.pixelSize: 16
         width: Math.min(820, win.width - 40)
         height: Math.min(win.height - 48, overrideCol.implicitHeight + 48)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
         property int trackIndex: 0
         property string trackTitle: ""
+        property bool searchedCandidates: false
+        onOpened: {
+            candListView.currentIndex = 0
+            overrideField.forceActiveFocus()
+        }
         background: Rectangle {
             color: theme.background
             border.color: theme.colors.selection
@@ -1965,148 +2168,272 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label {
-                text: qsTr("Choose match")
-                font.bold: true
-                font.pixelSize: 22
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: overridePopup.trackTitle
-                color: theme.colors.muted || theme.foreground
-                font.pixelSize: 16
-                elide: Text.ElideRight
-            }
-
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
-                TextField {
-                    id: overrideField
+                spacing: 12
+                Label {
+                    text: qsTr("Choose match")
+                    font.bold: true
+                    font.pixelSize: 22
+                }
+                Label {
                     Layout.fillWidth: true
-                    font.pixelSize: 15
-                    placeholderText: qsTr("Paste a YouTube or JioSaavn link to override automatic matching")
-                    selectByMouse: true
+                    visible: !backend.loadingCandidates && backend.candidateMatches.length > 0
+                    text: qsTr("%1 matches").arg(backend.candidateMatches.length)
+                    color: win.subtleText
+                    font.pixelSize: 14
+                }
+                Item {
+                    Layout.fillWidth: true
+                    visible: backend.loadingCandidates || backend.candidateMatches.length === 0
                 }
                 ActionButton {
-                    text: backend.loadingCandidates ? qsTr("Searching…") : qsTr("Find matches")
-                    enabled: !backend.loadingCandidates
-                    onClicked: backend.fetchCandidates(overridePopup.trackIndex)
+                    text: qsTr("Close")
+                    onClicked: overridePopup.close()
                 }
             }
 
-            ScrollView {
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(360, candCol.implicitHeight)
-                visible: backend.candidateMatches.length > 0
-                clip: true
-                contentWidth: availableWidth
-                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                implicitHeight: overrideHdrCol.implicitHeight + 20
+                radius: theme.radius
+                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03)
+                border.color: theme.colors.selection
+                border.width: 1
 
                 ColumnLayout {
-                    id: candCol
-                    width: parent.width
+                    id: overrideHdrCol
+                    anchors.fill: parent
+                    anchors.margins: 10
                     spacing: 8
-                    Repeater {
-                        model: backend.candidateMatches
-                        delegate: Rectangle {
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: overridePopup.trackTitle
+                        color: theme.colors.muted || theme.foreground
+                        font.pixelSize: 16
+                        elide: Text.ElideRight
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        TextField {
+                            id: overrideField
                             Layout.fillWidth: true
-                            implicitHeight: 58
-                            radius: Math.max(4, theme.radius - 2)
-                            color: candMouse.containsMouse ? theme.colors.selection : "transparent"
-                            border.color: theme.colors.selection
-                            border.width: 1
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 12
-                                spacing: 10
-                                Rectangle {
-                                    visible: Boolean(modelData.cover)
-                                    implicitWidth: 42
-                                    implicitHeight: 42
-                                    radius: 4
-                                    clip: true
-                                    color: theme.colors.selection
-                                    Image {
-                                        anchors.fill: parent
-                                        source: modelData.cover || ""
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                    }
+                            font.pixelSize: 15
+                            rightPadding: overrideClearBtn.visible ? 34 : 12
+                            placeholderText: qsTr("Paste a YouTube, JioSaavn, or Deezer link to override automatic matching")
+                            selectByMouse: true
+                            Keys.onDownPressed: {
+                                if (candListView.count > 0) {
+                                    candListView.forceActiveFocus()
+                                    candListView.currentIndex = 0
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 3
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: modelData.title || ""
-                                        font.pixelSize: 16
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            var parts = []
-                                            if (modelData.channel && modelData.channel !== modelData.source)
-                                                parts.push(modelData.channel)
-                                            if (modelData.durationText)
-                                                parts.push(modelData.durationText)
-                                            return parts.join(" · ")
-                                        }
-                                        color: win.subtleText
-                                        font.pixelSize: 14
-                                        elide: Text.ElideRight
-                                    }
+                            }
+                            Rectangle {
+                                id: overrideClearBtn
+                                visible: overrideField.text.length > 0
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: overrideClearMouse.containsMouse
+                                       ? Qt.rgba(0.90, 0.28, 0.28, 0.28)
+                                       : Qt.rgba(0.90, 0.28, 0.28, 0.14)
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    color: theme.colors.red || "#e55353"
                                 }
-                                Rectangle {
-                                    visible: Boolean(modelData.source)
-                                    implicitWidth: sourceLbl.implicitWidth + 14
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: modelData.source === "JioSaavn"
-                                           ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
-                                           : theme.colors.selection
-                                    Label {
-                                        id: sourceLbl
-                                        anchors.centerIn: parent
-                                        text: (modelData.source || "") + (modelData.jiosaavn_320 ? " 320k" : "")
-                                        color: modelData.source === "JioSaavn"
-                                               ? (theme.colors.green || theme.accent)
-                                               : theme.accent
-                                        font.pixelSize: 13
-                                        font.bold: true
-                                    }
-                                }
-                                Rectangle {
-                                    visible: modelData.confidence === "low"
-                                    implicitWidth: lowConfLbl.implicitWidth + 14
-                                    implicitHeight: 24
-                                    radius: 4
-                                    color: Qt.rgba(0.95, 0.75, 0.25, 0.18)
-                                    Label {
-                                        id: lowConfLbl
-                                        anchors.centerIn: parent
-                                        text: qsTr("Low confidence")
-                                        color: theme.colors.yellow || theme.foreground
-                                        font.pixelSize: 13
-                                        font.bold: true
+                                MouseArea {
+                                    id: overrideClearMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        overrideField.text = ""
+                                        overrideField.forceActiveFocus()
                                     }
                                 }
                             }
-                            MouseArea {
-                                id: candMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    overrideField.text = modelData.url || ""
-                                    backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
-                                    overridePopup.close()
-                                }
+                        }
+                        ActionButton {
+                            text: backend.loadingCandidates ? qsTr("Searching…") : qsTr("Find matches")
+                            enabled: !backend.loadingCandidates
+                            onClicked: {
+                                overridePopup.searchedCandidates = true
+                                backend.fetchCandidates(overridePopup.trackIndex)
                             }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 160
+                visible: backend.loadingCandidates
+                Item { Layout.fillHeight: true }
+                BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    running: parent.visible
+                }
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Searching…")
+                    color: win.subtleText
+                    font.pixelSize: 15
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                visible: !backend.loadingCandidates && overridePopup.searchedCandidates && backend.candidateMatches.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No matches found")
+                color: win.subtleText
+                font.pixelSize: 16
+            }
+
+            ListView {
+                id: candListView
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(360, count * 76)
+                visible: !backend.loadingCandidates && backend.candidateMatches.length > 0
+                clip: true
+                spacing: 8
+                keyNavigationEnabled: true
+                model: backend.candidateMatches
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Keys.onUpPressed: function(event) {
+                    if (currentIndex <= 0) {
+                        overrideField.forceActiveFocus()
+                        event.accepted = true
+                    } else {
+                        decrementCurrentIndex()
+                    }
+                }
+                Keys.onReturnPressed: {
+                    if (currentIndex >= 0 && currentIndex < backend.candidateMatches.length) {
+                        overrideField.text = backend.candidateMatches[currentIndex].url || ""
+                        backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
+                        overridePopup.close()
+                    }
+                }
+                Keys.onEnterPressed: {
+                    if (currentIndex >= 0 && currentIndex < backend.candidateMatches.length) {
+                        overrideField.text = backend.candidateMatches[currentIndex].url || ""
+                        backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
+                        overridePopup.close()
+                    }
+                }
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    readonly property bool isCurrent: candListView.currentIndex === index
+                    width: ListView.view.width - 12
+                    height: 68
+                    radius: Math.max(4, theme.radius - 2)
+                    color: (candMouse.containsMouse || isCurrent) ? theme.colors.selection : "transparent"
+                    border.color: isCurrent ? theme.accent : theme.colors.selection
+                    border.width: isCurrent ? 2 : 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 12
+                        spacing: 12
+                        Rectangle {
+                            implicitWidth: 48
+                            implicitHeight: 48
+                            radius: 5
+                            clip: true
+                            color: theme.colors.selection
+                            Image {
+                                anchors.fill: parent
+                                visible: Boolean(modelData.cover)
+                                source: modelData.cover || ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: !modelData.cover
+                                text: "♪"
+                                color: win.subtleText
+                                font.pixelSize: 18
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.title || ""
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: {
+                                    var parts = []
+                                    if (modelData.channel && modelData.channel !== modelData.source)
+                                        parts.push(modelData.channel)
+                                    if (modelData.durationText)
+                                        parts.push(modelData.durationText)
+                                    return parts.join(" · ")
+                                }
+                                color: win.subtleText
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
+                        }
+                        SourceBadge {
+                            visible: Boolean(modelData.source)
+                            sourceName: modelData.source || ""
+                            is320: Boolean(modelData.jiosaavn_320)
+                        }
+                        Rectangle {
+                            visible: modelData.confidence === "low"
+                            implicitWidth: lowConfLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 4
+                            color: Qt.rgba(0.95, 0.75, 0.25, 0.18)
+                            Label {
+                                id: lowConfLbl
+                                anchors.centerIn: parent
+                                text: qsTr("Low confidence")
+                                color: theme.colors.yellow || theme.foreground
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+                        }
+                        Label {
+                            visible: candMouse.containsMouse || isCurrent
+                            text: qsTr("Select") + " →"
+                            color: theme.accent
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+                    }
+                    MouseArea {
+                        id: candMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onEntered: candListView.currentIndex = index
+                        onClicked: {
+                            overrideField.text = modelData.url || ""
+                            backend.setTrackCustomUrl(overridePopup.trackIndex, overrideField.text)
+                            overridePopup.close()
                         }
                     }
                 }
@@ -2115,7 +2442,12 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Item { Layout.fillWidth: true }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Click a match or press ↑/↓ and Enter to select")
+                    color: win.subtleText
+                    font.pixelSize: 13
+                }
                 ActionButton {
                     text: qsTr("Cancel")
                     onClicked: overridePopup.close()
@@ -2141,6 +2473,10 @@ ApplicationWindow {
         font.pixelSize: 16
         width: Math.min(980, win.width - 36)
         height: Math.min(win.height - 36, 680)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
         property string typeFilter: "all"
         property string sourceFilter: "all"
         property string selectedUrl: ""
@@ -2229,56 +2565,111 @@ ApplicationWindow {
                         }
                     }
                 }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                TextField {
-                    id: searchAgainField
-                    Layout.fillWidth: true
-                    enabled: !backend.busy
-                    font.pixelSize: 15
-                    placeholderText: qsTr("Search songs, albums, playlists, or podcasts…")
-                    selectByMouse: true
-                    onAccepted: searchPopup.runInlineSearch()
-                    Keys.onDownPressed: {
-                        if (searchListView.count > 0) {
-                            searchListView.forceActiveFocus()
-                            searchListView.currentIndex = 0
-                        }
-                    }
-                }
                 ActionButton {
-                    text: qsTr("Search")
-                    enabled: !backend.busy && searchAgainField.text.trim().length > 0
-                    onClicked: searchPopup.runInlineSearch()
+                    text: (backend.busy && backend.statusCode === "searching") ? qsTr("Cancel") : qsTr("Close")
+                    onClicked: {
+                        if (backend.busy && backend.statusCode === "searching")
+                            backend.cancel()
+                        searchPopup.close()
+                    }
                 }
             }
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: 8
-                Repeater {
-                    model: [
-                        { key: "all", label: qsTr("All") },
-                        { key: "track", label: qsTr("Songs") },
-                        { key: "album", label: qsTr("Albums") },
-                        { key: "playlist", label: qsTr("Playlists") },
-                        { key: "podcast", label: qsTr("Podcasts") }
-                    ]
-                    delegate: ActionButton {
-                        required property var modelData
-                        readonly property int cnt: searchPopup.countByType(modelData.key)
-                        text: cnt > 0 ? (modelData.label + " (" + cnt + ")") : modelData.label
-                        highlighted: searchPopup.typeFilter === modelData.key
-                        onClicked: {
-                            searchPopup.typeFilter = modelData.key
-                            searchListView.currentIndex = 0
+                implicitHeight: searchHdrCol.implicitHeight + 20
+                radius: theme.radius
+                color: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.03)
+                border.color: theme.colors.selection
+                border.width: 1
+
+                ColumnLayout {
+                    id: searchHdrCol
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        TextField {
+                            id: searchAgainField
+                            Layout.fillWidth: true
+                            enabled: !backend.busy
+                            font.pixelSize: 15
+                            rightPadding: searchClearBtn.visible ? 34 : 12
+                            placeholderText: qsTr("Search music or podcasts…")
+                            selectByMouse: true
+                            onAccepted: searchPopup.runInlineSearch()
+                            Keys.onDownPressed: {
+                                if (searchListView.count > 0) {
+                                    searchListView.forceActiveFocus()
+                                    searchListView.currentIndex = 0
+                                }
+                            }
+                            Rectangle {
+                                id: searchClearBtn
+                                visible: searchAgainField.text.length > 0 && !backend.busy
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 24
+                                height: 24
+                                radius: 12
+                                color: searchClearMouse.containsMouse
+                                       ? Qt.rgba(0.90, 0.28, 0.28, 0.28)
+                                       : Qt.rgba(0.90, 0.28, 0.28, 0.14)
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    font.pixelSize: 16
+                                    font.bold: true
+                                    color: theme.colors.red || "#e55353"
+                                }
+                                MouseArea {
+                                    id: searchClearMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        searchAgainField.text = ""
+                                        searchAgainField.forceActiveFocus()
+                                    }
+                                }
+                            }
+                        }
+                        ActionButton {
+                            text: qsTr("Search")
+                            enabled: !backend.busy && searchAgainField.text.trim().length > 0
+                            onClicked: searchPopup.runInlineSearch()
                         }
                     }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Repeater {
+                            model: [
+                                { key: "all", label: qsTr("All") },
+                                { key: "track", label: qsTr("Songs") },
+                                { key: "album", label: qsTr("Albums") },
+                                { key: "playlist", label: qsTr("Playlists") },
+                                { key: "podcast", label: qsTr("Podcasts") }
+                            ]
+                            delegate: ActionButton {
+                                required property var modelData
+                                readonly property int cnt: searchPopup.countByType(modelData.key)
+                                text: cnt > 0 ? (modelData.label + " (" + cnt + ")") : modelData.label
+                                highlighted: searchPopup.typeFilter === modelData.key
+                                onClicked: {
+                                    searchPopup.typeFilter = modelData.key
+                                    searchListView.currentIndex = 0
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
                 }
-                Item { Layout.fillWidth: true }
             }
 
             ColumnLayout {
@@ -2292,7 +2683,7 @@ ApplicationWindow {
                 }
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Searching JioSaavn, Deezer, Spotify, YouTube Music, and Podcasts…")
+                    text: qsTr("Searching…")
                     color: win.subtleText
                     font.pixelSize: 15
                 }
@@ -2331,6 +2722,14 @@ ApplicationWindow {
                 keyNavigationEnabled: true
                 model: searchPopup.filteredResults
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Keys.onUpPressed: function(event) {
+                    if (currentIndex <= 0) {
+                        searchAgainField.forceActiveFocus()
+                        event.accepted = true
+                    } else {
+                        decrementCurrentIndex()
+                    }
+                }
                 Keys.onReturnPressed: {
                     if (currentIndex >= 0 && currentIndex < searchPopup.filteredResults.length)
                         searchPopup.openResult(searchPopup.filteredResults[currentIndex])
@@ -2413,23 +2812,10 @@ ApplicationWindow {
                                 font.pixelSize: 13
                             }
                         }
-                        Rectangle {
-                            implicitWidth: srSourceLbl.implicitWidth + 16
-                            implicitHeight: 26
-                            radius: 4
-                            color: modelData.source === "JioSaavn"
-                                   ? Qt.rgba(0.2, 0.72, 0.52, 0.18)
-                                   : theme.colors.selection
-                            Label {
-                                id: srSourceLbl
-                                anchors.centerIn: parent
-                                text: (modelData.source || "") + (modelData.jiosaavn_320 ? " 320k" : "")
-                                color: modelData.source === "JioSaavn"
-                                       ? (theme.colors.green || theme.accent)
-                                       : theme.accent
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
+                        SourceBadge {
+                            visible: Boolean(modelData.source)
+                            sourceName: modelData.source || ""
+                            is320: Boolean(modelData.jiosaavn_320)
                         }
                         Label {
                             visible: isSelected || srMouse.containsMouse || isCurrent
