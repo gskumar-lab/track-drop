@@ -1,8 +1,20 @@
 # TrackDrop
 
-Search by **song, album, artist, or podcast name** — or paste/drop any **Spotify** (music or podcast), **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or **RSS feed** link — and save the audio to your computer in its **original format** (or optionally convert to tagged `.m4a`, `.mp3`, or `.opus`), with no login or API keys required.
+**Your personal offline music & podcast saver — fast, tagged, and zero-login.**
+
+TrackDrop is built for people who want to keep their favorite **songs, albums, artists, playlists, and podcasts** locally on Linux—with clean metadata, embedded cover art, lyrics, and original audio quality—without needing an account, browser extensions, or complicated CLI commands.
+
+Just search by name or paste/drop a link from **Spotify**, **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube / YouTube Music**, **SoundCloud**, **Bandcamp**, or a **podcast RSS feed**, and TrackDrop handles matching, downloading, and tagging automatically.
 
 ![TrackDrop main window](docs/screenshot.png)
+
+## Why TrackDrop?
+
+- **Search or paste any link** — Unified search across JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify, plus drag-and-drop and one-click **Recent** history.
+- **Original audio by default** — Keeps each source's native stream with zero re-encoding loss, or converts to `.m4a`, `.mp3`, or `.opus` with optional **`-14 LUFS` loudness normalization**.
+- **Smart multi-source matching** — Automatically picks high-quality audio (including JioSaavn `320k` and phonetic/romanization search like `Ratchasan` ↔ `Ratsasan`), with a visual **Match only** & **Find matches** picker when you want control.
+- **Library-ready tags & lyrics** — Embeds cover art, `.lrc` / embedded lyrics, and MusicBrainz metadata, plus a one-click **Plex / Jellyfin / Navidrome** folder preset.
+- **Built for real playlists** — **Pause & Resume** anytime (even across restarts), **Finish in background** with desktop notifications, and automatic duplicate skipping.
 
 ## One-step install
 
