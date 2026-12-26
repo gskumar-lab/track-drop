@@ -190,5 +190,6 @@
   "Cancel the task now and clean up partial files": "Annuller opgaven nu og ryd op i delvise filer",
   "Choose how to handle the running task:": "Vælg hvordan den kørende opgave skal håndteres:",
   "Hide the window, finish the task, and notify when done": "Skjul vinduet, færdiggør opgaven, og giv besked når den er færdig",
-  "Save remaining tracks and resume next time": "Gem resterende numre og genoptag næste gang"
+  "Save remaining tracks and resume next time": "Gem resterende numre og genoptag næste gang",
+  "Open Settings": "Åbn indstillinger"
 }

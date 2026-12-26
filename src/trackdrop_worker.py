@@ -382,7 +382,11 @@ def parse_embed(html, embed_url):
             "uri": entry.get("uri", ""),
             "preview": (entry.get("audioPreview") or {}).get("url", ""),
         })
-    return {
+    total_tracks = int(entity.get("trackCount") or (entity.get("tracks") or {}).get("total") or 0)
+    truncated = entity_type == "playlist" and (
+        (total_tracks > len(tracks)) or len(tracks) >= 95
+    )
+    out = {
         "title": (entity.get("title") or entity.get("name") or "").strip(),
         "subtitle": (entity.get("subtitle") or "").strip(),
         "cover": cover,
@@ -390,6 +394,12 @@ def parse_embed(html, embed_url):
         "url": embed_url,
         "tracks": tracks,
     }
+    if truncated:
+        out["warning"] = (
+            "Spotify's zero-login preview caps playlists at ~100 tracks. "
+            "Add a free Spotify Client ID & Secret in Settings to load all tracks."
+        )
+    return out
 
 
 def _spotify_api_token(client_id, client_secret):
@@ -1557,6 +1567,7 @@ def fetch_playlist(url, html_file=None):
     if not parsed:
         raise ValueError("That is not a Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
+    api_failed = False
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
         csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
@@ -1564,7 +1575,7 @@ def fetch_playlist(url, html_file=None):
             try:
                 return fetch_spotify_api(kind, identifier, cid, csec)
             except Exception:
-                pass
+                api_failed = True
     if html_file:
         with open(html_file, encoding="utf-8") as f:
             html = f.read()
@@ -1580,7 +1591,13 @@ def fetch_playlist(url, html_file=None):
             html = fetch_html_curl(embed_url)
             if not html:
                 raise
-    return parse_embed(html, embed_url)
+    res = parse_embed(html, embed_url)
+    if api_failed:
+        res["warning"] = (
+            "Spotify API credentials failed — using zero-login preview (~100-track cap). "
+            "Check your Client ID & Secret in Settings."
+        )
+    return res
 
 
 def search_jiosaavn_catalog(query):
@@ -2986,7 +3003,15 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             if ok:
                 return _tag_and_finish(track, res_or_err, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
             last_error = f"{last_error}; Piped fallback: {res_or_err}" if last_error else res_or_err
-        return "error", "", last_error or f"yt-dlp exited with status {last_code}"
+        err_msg = last_error or f"yt-dlp exited with status {last_code}"
+        low_err = err_msg.lower()
+        if (
+            not os.environ.get("TRACKDROP_COOKIES", "").strip()
+            and not _piped_base_url()
+            and any(k in low_err for k in ("sign in to confirm", "not a bot", "429", "too many requests"))
+        ):
+            err_msg += " (Tip: set YouTube cookies or a Piped/Invidious URL in Settings)"
+        return "error", "", err_msg
 
     if audio_format == "original":
         found_orig = _find_existing_original(out_dir, stem)

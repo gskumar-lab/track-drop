@@ -687,6 +687,35 @@ ApplicationWindow {
                             }
                         }
 
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: backend.playlistWarning !== ""
+                            implicitHeight: warnRow.implicitHeight + 16
+                            radius: Math.min(4, theme.radius)
+                            color: Qt.rgba(0.95, 0.75, 0.25, 0.14)
+                            border.color: theme.colors.yellow || "#e0af68"
+                            border.width: 1
+                            RowLayout {
+                                id: warnRow
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 10
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: "⚠ " + backend.playlistWarning
+                                    color: theme.colors.yellow || theme.foreground
+                                    font.pixelSize: 13
+                                }
+                                ActionButton {
+                                    implicitHeight: 28
+                                    font.pixelSize: 12
+                                    text: qsTr("Open Settings")
+                                    onClicked: settingsPopup.open()
+                                }
+                            }
+                        }
+
                         ListView {
                             id: trackList
                             objectName: "trackList"
