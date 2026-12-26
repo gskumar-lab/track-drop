@@ -310,8 +310,8 @@ def clean_text(text):
     text = unicodedata.normalize("NFC", stripped).casefold()
     text = re.sub(r"\(feat\.[^)]*\)|\(ft\.[^)]*\)|feat\.?\s+[\w\s,&]+", " ", text)
     text = re.sub(
-        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
-        r"|\s+-\s+from\s+\"?[^\"-]+\"?",
+        r"[\[(]\s*(?:from(?:\s+|\")[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
+        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|language\s*:.*$)",
         " ",
         text,
     )
@@ -2126,8 +2126,8 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
 
 def _search_title(title):
     cleaned = re.sub(
-        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
-        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|(?:duet|solo|sad|happy|female|male|title\s+track|version)\b.*$)",
+        r"[\[(]\s*(?:from(?:\s+|\")[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
+        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|language\s*:.*$|(?:duet|solo|sad|happy|female|male|title\s+track|version)\b.*$)",
         " ",
         title or "",
         flags=re.IGNORECASE,
