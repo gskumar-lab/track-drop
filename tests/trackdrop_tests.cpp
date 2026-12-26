@@ -710,7 +710,7 @@ private slots:
 
         auto *status = item(window->contentItem(), "statusLabel");
         QVERIFY(status);
-        QCOMPARE(status->property("text").toString(), QString("Paste a Spotify or YouTube link and press Load"));
+        QCOMPARE(status->property("text").toString(), QString("Search or paste a link"));
 
         auto *button = item(window->contentItem(), "downloadButton");
         QVERIFY(button);
