@@ -174,6 +174,7 @@ ApplicationWindow {
             return qsTr("Matched with errors: %1 found, %2 failed")
                 .arg(backend.downloadedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
+        case "paused": return qsTr("Paused — %1 of %2 finished").arg(backend.downloadedCount + backend.skippedCount + backend.failedCount).arg(backend.tracks.length)
         case "cancelled": return qsTr("Cancelled.")
         default: return qsTr("Search or paste a link")
         }
@@ -188,6 +189,7 @@ ApplicationWindow {
         case "matched":
         case "fetched": return theme.colors.green || theme.foreground
         case "fetching":
+        case "paused":
         case "empty": return theme.colors.yellow || theme.foreground
         case "downloading":
         case "matching": return theme.colors.blue || theme.foreground
@@ -1189,8 +1191,19 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     text: qsTr("Match only")
+                                    visible: !(backend.busy && backend.statusCode === "downloading")
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
                                     onClicked: backend.matchOnly()
+                                }
+
+                                ActionButton {
+                                    id: pauseButton
+                                    objectName: "pauseButton"
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: qsTr("Pause")
+                                    visible: backend.busy && backend.statusCode === "downloading"
+                                    onClicked: backend.pauseDownload()
                                 }
 
                                 PrimaryButton {
@@ -1198,9 +1211,9 @@ ApplicationWindow {
                                     objectName: "downloadButton"
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
-                                    text: qsTr("Download")
+                                    text: backend.paused ? qsTr("Resume") : qsTr("Download")
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
-                                    onClicked: backend.downloadAll()
+                                    onClicked: backend.paused ? backend.resumeDownload() : backend.downloadAll()
                                 }
                             }
                         }

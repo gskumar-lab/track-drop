@@ -177,5 +177,8 @@
   "No recent playlists or albums yet": "No recent playlists or albums yet",
   "Recent": "Recent",
   "Recent history": "Recent history",
-  "Artist": "Artist"
+  "Artist": "Artist",
+  "Pause": "Pause",
+  "Paused — %1 of %2 finished": "Paused — %1 of %2 finished",
+  "Resume": "Resume"
 }

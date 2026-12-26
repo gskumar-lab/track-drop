@@ -177,5 +177,8 @@
   "No recent playlists or albums yet": "Ingen seneste playlister eller albummer endnu",
   "Recent": "Seneste",
   "Recent history": "Seneste historik",
-  "Artist": "Kunstner"
+  "Artist": "Kunstner",
+  "Pause": "Pause",
+  "Paused — %1 of %2 finished": "Sat på pause — %1 af %2 færdige",
+  "Resume": "Genoptag"
 }

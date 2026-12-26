@@ -953,6 +953,10 @@ void Backend::fetchPlaylist() {
         return;
     }
     m_downloaded = m_failed = m_skipped = 0;
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
     m_tracks.clear();
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
@@ -1024,6 +1028,10 @@ void Backend::setTrackCustomUrl(int index, const QString &url) {
 void Backend::downloadAll() {
     if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
         return;
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
     QVariantList selectedTracks;
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {
         QVariantMap track = m_tracks[i].toMap();
@@ -1048,15 +1056,20 @@ void Backend::downloadAll() {
     emit tracksChanged();
     if (selectedTracks.isEmpty())
         return;
+    startDownloadBatch(selectedTracks, true);
+}
 
-    const QString tracksFile = writeTracksFile(selectedTracks);
+void Backend::startDownloadBatch(const QVariantList &batchTracks, bool resetCounts) {
+    const QString tracksFile = writeTracksFile(batchTracks);
     if (tracksFile.isEmpty()) {
         setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
         return;
     }
     QDir().mkpath(m_outputDir);
-    m_downloaded = m_failed = m_skipped = 0;
-    m_jobTotal = static_cast<int>(selectedTracks.size());
+    if (resetCounts) {
+        m_downloaded = m_failed = m_skipped = 0;
+        m_jobTotal = static_cast<int>(batchTracks.size());
+    }
     m_matchOnlyJob = false;
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
@@ -1097,6 +1110,68 @@ void Backend::downloadAll() {
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
+}
+
+void Backend::pauseDownload() {
+    if (!m_busy || m_mode != Mode::Download || m_matchOnlyJob || m_process.state() == QProcess::NotRunning)
+        return;
+    m_paused = true;
+    emit pausedChanged();
+    m_cancelled = true;
+    m_process.terminate();
+    if (!m_process.waitForFinished(500)) {
+        m_process.kill();
+        m_process.waitForFinished(1000);
+    }
+    finishJob();
+    if (!m_outputDir.trimmed().isEmpty()) {
+        const QString targetDir = (!m_playlistTitle.isEmpty() && m_linkType != QStringLiteral("track"))
+                                      ? m_outputDir + QLatin1Char('/') + m_playlistTitle
+                                      : m_outputDir;
+        for (const QString &dirPath : {m_outputDir, targetDir}) {
+            QDir dir(dirPath);
+            if (!dir.exists())
+                continue;
+            const QStringList leftovers = dir.entryList(
+                {QStringLiteral("*.part"), QStringLiteral("*.ytdl"), QStringLiteral("*.temp")},
+                QDir::Files);
+            for (const QString &name : leftovers)
+                dir.remove(name);
+        }
+    }
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        const QString st = track.value(QStringLiteral("status")).toString();
+        if (st == QStringLiteral("downloading") || st == QStringLiteral("searching") || st == QStringLiteral("matched")) {
+            track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+            track.insert(QStringLiteral("progress"), 0);
+            m_tracks[i] = track;
+        }
+    }
+    emit tracksChanged();
+    setStatus(QStringLiteral("paused"));
+}
+
+void Backend::resumeDownload() {
+    if (m_busy || !m_paused || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
+        return;
+    m_paused = false;
+    emit pausedChanged();
+    QVariantList remainingTracks;
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        const QVariantMap track = m_tracks[i].toMap();
+        const QString st = track.value(QStringLiteral("status")).toString();
+        if (track.value(QStringLiteral("selected"), true).toBool()
+            && st != QStringLiteral("done")
+            && st != QStringLiteral("skipped")) {
+            remainingTracks.append(track);
+        }
+    }
+    if (remainingTracks.isEmpty()) {
+        setStatus(QStringLiteral("done"));
+        return;
+    }
+    startDownloadBatch(remainingTracks, false);
 }
 
 void Backend::matchOnly() {
@@ -1351,6 +1426,10 @@ void Backend::clear() {
     stopPreview();
     if (m_busy)
         cancel();
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
     m_playlistUrl.clear();
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
