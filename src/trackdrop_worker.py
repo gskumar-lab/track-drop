@@ -250,6 +250,7 @@ _PHONETIC_SUBS = (
     (re.compile(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|$)"), r"\1"),
     (re.compile(r"ey\b"), "e"),
     (re.compile(r"ae"), "e"),
+    (re.compile(r"ea"), "e"),
     (re.compile(r"aa+"), "a"),
     (re.compile(r"ee+"), "i"),
     (re.compile(r"oo+"), "u"),
@@ -2390,10 +2391,16 @@ def _single_artist_matches(a, cand_title, cand_channel, cand_artist, cand_desc="
         if _fuzzy_ratio(a, ca) >= 0.82 or (pa and _fuzzy_ratio(pa, _phonetic_artist(ca)) >= 0.82):
             return True
     a_tokens = set(a.split())
-    if cand_tokens and len(a_tokens) >= 3:
-        shared = len(a_tokens & cand_tokens)
-        if shared >= 2 and shared / len(a_tokens) >= 0.5:
-            return True
+    if cand_tokens:
+        if len(a_tokens) >= 3:
+            shared = len(a_tokens & cand_tokens)
+            if shared >= 2 and shared / len(a_tokens) >= 0.5:
+                return True
+        parts = a.split()
+        if len(parts) >= 2:
+            initials = "".join(p[0] for p in parts if p)
+            if len(initials) >= 3 and initials in cand_tokens:
+                return True
     return False
 
 
@@ -3905,6 +3912,8 @@ def selftest():
     assert am_data["tracks"][0]["uri"] == "apple:track:111"
     assert _phonetic_romanize("Ratchasan") == _phonetic_romanize("Ratsasan")
     assert _phonetic_romanize("Elangathu Veesudhe") == _phonetic_romanize("Elangathu Veesudhey")
+    assert _phonetic_romanize("Minnalea") == _phonetic_romanize("Minnalae")
+    assert _any_artist_matches(["s p balasubrahmanyam"], {"channel": "SPB - Topic"})
     assert "Ratsasan" in _expand_romanization_queries("Ratchasan")
     assert ranked_matches(
         {"title": "Unna Vida", "artist": "Kamal Haasan, Shreya Ghoshal", "duration_ms": 385000},
