@@ -916,7 +916,7 @@ def search_jiosaavn_matches(track):
                     all_cands.append(cand)
             if all_cands:
                 ranked = ranked_matches(track, all_cands)
-                if any(not m.get("low_confidence") for m in ranked):
+                if any(m.get("confidence") != "low" for m in ranked):
                     return ranked
         except Exception:
             continue
