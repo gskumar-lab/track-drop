@@ -10,6 +10,7 @@
 #include <QDBusMessage>
 #include <QDesktopServices>
 #include <QDir>
+#include <QGuiApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -29,7 +30,7 @@ namespace {
 QString detectLinkType(const QString &url) {
     const QString trimmed = url.trimmed();
     static const QRegularExpression spotifyPattern(
-        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/][A-Za-z0-9]+"),
+        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track|artist)[:/][A-Za-z0-9]+"),
         QRegularExpression::CaseInsensitiveOption);
     const auto match = spotifyPattern.match(trimmed);
     if (match.hasMatch())
@@ -106,7 +107,7 @@ QString detectLinkType(const QString &url) {
     }
 
     static const QRegularExpression dzPattern(
-        QStringLiteral("^https?://(?:www\\.)?deezer\\.com/(?:[a-z]{2}/)?(track|album|playlist)/\\d+"),
+        QStringLiteral("^https?://(?:www\\.)?deezer\\.com/(?:[a-z]{2}/)?(track|album|playlist|artist)/\\d+"),
         QRegularExpression::CaseInsensitiveOption);
     const auto dzMatch = dzPattern.match(trimmed);
     if (dzMatch.hasMatch())
@@ -199,9 +200,11 @@ Backend::Backend(QString workerScript, QObject *parent)
     });
     loadSettings();
     checkTools();
+    loadPendingResume();
 }
 
 Backend::~Backend() {
+    const bool wasDownload = (m_mode == Mode::Download);
     m_candidateProcess.disconnect();
     if (m_candidateProcess.state() != QProcess::NotRunning) {
         m_candidateProcess.terminate();
@@ -233,6 +236,8 @@ Backend::~Backend() {
             m_installProcess->waitForFinished(1000);
         }
     }
+    if (wasDownload)
+        cleanupPartialFiles();
     delete m_locker;
     delete m_tmp;
 }
@@ -573,6 +578,14 @@ void Backend::setTrimSilence(bool enabled) {
     emit trimSilenceChanged();
 }
 
+void Backend::setNormalizeAudio(bool enabled) {
+    if (m_normalizeAudio == enabled)
+        return;
+    m_normalizeAudio = enabled;
+    saveSettings();
+    emit normalizeAudioChanged();
+}
+
 void Backend::setOpenWhenDone(bool enabled) {
     if (m_openWhenDone == enabled)
         return;
@@ -722,6 +735,7 @@ void Backend::loadSettings() {
     m_sponsorBlock = settings.value(QStringLiteral("sponsorBlock"), m_sponsorBlock).toBool();
     m_saveCoverFile = settings.value(QStringLiteral("saveCoverFile"), m_saveCoverFile).toBool();
     m_trimSilence = settings.value(QStringLiteral("trimSilence"), m_trimSilence).toBool();
+    m_normalizeAudio = settings.value(QStringLiteral("normalizeAudio"), m_normalizeAudio).toBool();
     m_openWhenDone = settings.value(QStringLiteral("openWhenDone"), m_openWhenDone).toBool();
     const QString prefSrc = settings.value(QStringLiteral("preferredSource"), QStringLiteral("jiosaavn")).toString().trimmed().toLower();
     m_preferJioSaavn = (prefSrc != QStringLiteral("youtube"));
@@ -733,6 +747,12 @@ void Backend::loadSettings() {
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
     m_deezerArl = settings.value(QStringLiteral("deezerArl")).toString().trimmed();
+    const QByteArray histJson = settings.value(QStringLiteral("recentHistory")).toByteArray();
+    if (!histJson.isEmpty()) {
+        const QJsonDocument doc = QJsonDocument::fromJson(histJson);
+        if (doc.isArray())
+            m_recentHistory = doc.array().toVariantList();
+    }
 }
 
 void Backend::saveSettings() const {
@@ -759,6 +779,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("sponsorBlock"), m_sponsorBlock);
     settings.setValue(QStringLiteral("saveCoverFile"), m_saveCoverFile);
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
+    settings.setValue(QStringLiteral("normalizeAudio"), m_normalizeAudio);
     settings.setValue(QStringLiteral("openWhenDone"), m_openWhenDone);
     settings.setValue(QStringLiteral("preferredSource"), m_preferJioSaavn ? QStringLiteral("jiosaavn") : QStringLiteral("youtube"));
     settings.setValue(QStringLiteral("coverSize"), m_coverSize);
@@ -767,6 +788,126 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
     settings.setValue(QStringLiteral("deezerArl"), m_deezerArl);
+    settings.setValue(QStringLiteral("recentHistory"), QJsonDocument(QJsonArray::fromVariantList(m_recentHistory)).toJson(QJsonDocument::Compact));
+}
+
+void Backend::setFinishInBackground(bool enabled) {
+    if (m_finishInBackground == enabled)
+        return;
+    m_finishInBackground = enabled;
+    QGuiApplication::setQuitOnLastWindowClosed(!enabled);
+    emit finishInBackgroundChanged();
+}
+
+void Backend::cleanupPartialFiles() const {
+    if (m_outputDir.trimmed().isEmpty())
+        return;
+    const QString targetDir = (!m_playlistTitle.isEmpty() && m_linkType != QStringLiteral("track"))
+                                  ? m_outputDir + QLatin1Char('/') + m_playlistTitle
+                                  : m_outputDir;
+    QStringList patterns{
+        QStringLiteral("*.ytdl"),
+        QStringLiteral("*.temp"),
+        QStringLiteral("*.norm.*"),
+        QStringLiteral("*.trimmed.*"),
+        QStringLiteral("*.jiosaavn.mp4"),
+        QStringLiteral(".*.piped.*"),
+    };
+    if (m_linkType != QStringLiteral("podcast"))
+        patterns << QStringLiteral("*.part");
+    for (const QString &dirPath : {m_outputDir, targetDir}) {
+        QDir dir(dirPath);
+        if (!dir.exists())
+            continue;
+        const QStringList leftovers = dir.entryList(patterns, QDir::Files);
+        for (const QString &name : leftovers)
+            dir.remove(name);
+    }
+}
+
+void Backend::savePendingResume(bool active) const {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
+    if (!active || m_tracks.isEmpty()) {
+        settings.remove(QStringLiteral("pendingResume"));
+        return;
+    }
+    QJsonObject obj;
+    obj.insert(QStringLiteral("url"), m_playlistUrl);
+    obj.insert(QStringLiteral("title"), m_playlistTitle);
+    obj.insert(QStringLiteral("subtitle"), m_playlistSubtitle);
+    obj.insert(QStringLiteral("cover"), m_playlistCover);
+    obj.insert(QStringLiteral("linkType"), m_linkType);
+    obj.insert(QStringLiteral("downloaded"), m_downloaded);
+    obj.insert(QStringLiteral("skipped"), m_skipped);
+    obj.insert(QStringLiteral("failed"), m_failed);
+    obj.insert(QStringLiteral("tracks"), QJsonArray::fromVariantList(m_tracks));
+    settings.setValue(QStringLiteral("pendingResume"), QJsonDocument(obj).toJson(QJsonDocument::Compact));
+}
+
+void Backend::loadPendingResume() {
+    if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
+        return;
+    QSettings settings(QStringLiteral("trackdrop"), QStringLiteral("trackdrop"));
+    const QByteArray raw = settings.value(QStringLiteral("pendingResume")).toByteArray();
+    if (raw.isEmpty())
+        return;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw);
+    if (!doc.isObject())
+        return;
+    const QJsonObject obj = doc.object();
+    const QJsonArray arr = obj.value(QStringLiteral("tracks")).toArray();
+    if (arr.isEmpty())
+        return;
+    m_playlistUrl = obj.value(QStringLiteral("url")).toString();
+    m_playlistTitle = obj.value(QStringLiteral("title")).toString();
+    m_playlistSubtitle = obj.value(QStringLiteral("subtitle")).toString();
+    m_playlistCover = obj.value(QStringLiteral("cover")).toString();
+    m_linkType = obj.value(QStringLiteral("linkType")).toString();
+    m_downloaded = obj.value(QStringLiteral("downloaded")).toInt();
+    m_skipped = obj.value(QStringLiteral("skipped")).toInt();
+    m_failed = obj.value(QStringLiteral("failed")).toInt();
+    m_tracks = arr.toVariantList();
+    m_paused = true;
+    m_statusCode = QStringLiteral("paused");
+}
+
+void Backend::addRecentHistory(const QVariantMap &entry) {
+    const QString url = entry.value(QStringLiteral("url")).toString().trimmed();
+    if (url.isEmpty())
+        return;
+    for (int i = m_recentHistory.size() - 1; i >= 0; --i) {
+        if (m_recentHistory.at(i).toMap().value(QStringLiteral("url")).toString() == url)
+            m_recentHistory.removeAt(i);
+    }
+    m_recentHistory.prepend(entry);
+    while (m_recentHistory.size() > 15)
+        m_recentHistory.removeLast();
+    saveSettings();
+    emit recentHistoryChanged();
+}
+
+void Backend::clearHistory() {
+    if (m_recentHistory.isEmpty())
+        return;
+    m_recentHistory.clear();
+    saveSettings();
+    emit recentHistoryChanged();
+}
+
+void Backend::removeHistoryItem(const QString &url) {
+    bool removed = false;
+    for (int i = m_recentHistory.size() - 1; i >= 0; --i) {
+        if (m_recentHistory.at(i).toMap().value(QStringLiteral("url")).toString() == url) {
+            m_recentHistory.removeAt(i);
+            removed = true;
+        }
+    }
+    if (removed) {
+        saveSettings();
+        emit recentHistoryChanged();
+    }
 }
 
 void Backend::notifyFinished() const {
@@ -909,6 +1050,10 @@ void Backend::fetchPlaylist() {
         return;
     }
     m_downloaded = m_failed = m_skipped = 0;
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
     m_tracks.clear();
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
@@ -980,6 +1125,10 @@ void Backend::setTrackCustomUrl(int index, const QString &url) {
 void Backend::downloadAll() {
     if (m_busy || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
         return;
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
     QVariantList selectedTracks;
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {
         QVariantMap track = m_tracks[i].toMap();
@@ -1004,15 +1153,20 @@ void Backend::downloadAll() {
     emit tracksChanged();
     if (selectedTracks.isEmpty())
         return;
+    startDownloadBatch(selectedTracks, true);
+}
 
-    const QString tracksFile = writeTracksFile(selectedTracks);
+void Backend::startDownloadBatch(const QVariantList &batchTracks, bool resetCounts) {
+    const QString tracksFile = writeTracksFile(batchTracks);
     if (tracksFile.isEmpty()) {
         setStatus(QStringLiteral("error"), tr("Could not prepare the track list."));
         return;
     }
     QDir().mkpath(m_outputDir);
-    m_downloaded = m_failed = m_skipped = 0;
-    m_jobTotal = static_cast<int>(selectedTracks.size());
+    if (resetCounts) {
+        m_downloaded = m_failed = m_skipped = 0;
+        m_jobTotal = static_cast<int>(batchTracks.size());
+    }
     m_matchOnlyJob = false;
     emit countsChanged();
     setStatus(QStringLiteral("downloading"));
@@ -1050,9 +1204,60 @@ void Backend::downloadAll() {
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
         args += QStringLiteral("--trim-silence");
+    if (m_normalizeAudio)
+        args += QStringLiteral("--normalize");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
+}
+
+void Backend::pauseDownload() {
+    if (!m_busy || m_mode != Mode::Download || m_matchOnlyJob || m_process.state() == QProcess::NotRunning)
+        return;
+    m_paused = true;
+    emit pausedChanged();
+    m_cancelled = true;
+    m_process.terminate();
+    if (!m_process.waitForFinished(500)) {
+        m_process.kill();
+        m_process.waitForFinished(1000);
+    }
+    finishJob();
+    cleanupPartialFiles();
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        QVariantMap track = m_tracks[i].toMap();
+        const QString st = track.value(QStringLiteral("status")).toString();
+        if (st == QStringLiteral("downloading") || st == QStringLiteral("searching") || st == QStringLiteral("matched")) {
+            track.insert(QStringLiteral("status"), QStringLiteral("pending"));
+            track.insert(QStringLiteral("progress"), 0);
+            m_tracks[i] = track;
+        }
+    }
+    emit tracksChanged();
+    savePendingResume(true);
+    setStatus(QStringLiteral("paused"));
+}
+
+void Backend::resumeDownload() {
+    if (m_busy || !m_paused || m_tracks.isEmpty() || !m_ready || m_outputDir.trimmed().isEmpty())
+        return;
+    m_paused = false;
+    emit pausedChanged();
+    QVariantList remainingTracks;
+    for (qsizetype i = 0; i < m_tracks.size(); ++i) {
+        const QVariantMap track = m_tracks[i].toMap();
+        const QString st = track.value(QStringLiteral("status")).toString();
+        if (track.value(QStringLiteral("selected"), true).toBool()
+            && st != QStringLiteral("done")
+            && st != QStringLiteral("skipped")) {
+            remainingTracks.append(track);
+        }
+    }
+    if (remainingTracks.isEmpty()) {
+        setStatus(QStringLiteral("done"));
+        return;
+    }
+    startDownloadBatch(remainingTracks, false);
 }
 
 void Backend::matchOnly() {
@@ -1164,6 +1369,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
         args += QStringLiteral("--trim-silence");
+    if (m_normalizeAudio)
+        args += QStringLiteral("--normalize");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
@@ -1180,21 +1387,8 @@ void Backend::cancel() {
         m_process.waitForFinished(1000);
     }
     finishJob();
-    if (mode == Mode::Download && !m_outputDir.trimmed().isEmpty()) {
-        const QString targetDir = (!m_playlistTitle.isEmpty() && m_linkType != QStringLiteral("track"))
-                                      ? m_outputDir + QLatin1Char('/') + m_playlistTitle
-                                      : m_outputDir;
-        for (const QString &dirPath : {m_outputDir, targetDir}) {
-            QDir dir(dirPath);
-            if (!dir.exists())
-                continue;
-            const QStringList leftovers = dir.entryList(
-                {QStringLiteral("*.part"), QStringLiteral("*.ytdl"), QStringLiteral("*.temp")},
-                QDir::Files);
-            for (const QString &name : leftovers)
-                dir.remove(name);
-        }
-    }
+    if (mode == Mode::Download)
+        cleanupPartialFiles();
     setStatus(QStringLiteral("cancelled"), tr("Cancelled."));
 }
 
@@ -1307,6 +1501,11 @@ void Backend::clear() {
     stopPreview();
     if (m_busy)
         cancel();
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
+    savePendingResume(false);
     m_playlistUrl.clear();
     m_playlistTitle.clear();
     m_playlistSubtitle.clear();
@@ -1532,6 +1731,18 @@ void Backend::handleFetchLine(const QJsonObject &object) {
     }
     emit playlistChanged();
 
+    const QString itemUrl = object.value(QStringLiteral("url")).toString().trimmed();
+    if (!entries.isEmpty() && (!itemUrl.isEmpty() || !m_playlistUrl.isEmpty())) {
+        addRecentHistory(QVariantMap{
+            {QStringLiteral("url"), itemUrl.isEmpty() ? m_playlistUrl : itemUrl},
+            {QStringLiteral("title"), m_playlistTitle.isEmpty() ? QStringLiteral("Track list") : m_playlistTitle},
+            {QStringLiteral("subtitle"), m_playlistSubtitle},
+            {QStringLiteral("cover"), m_playlistCover},
+            {QStringLiteral("type"), m_playlistType},
+            {QStringLiteral("trackCount"), entries.size()},
+        });
+    }
+
     m_tracks.clear();
     for (const QJsonValue &value : entries) {
         const QJsonObject track = value.toObject();
@@ -1638,10 +1849,16 @@ void Backend::handleDownloadLine(const QJsonObject &object) {
         setStatus(m_matchOnlyJob
                       ? (m_failed > 0 ? QStringLiteral("matched_with_errors") : QStringLiteral("matched"))
                       : (m_failed > 0 ? QStringLiteral("done_with_errors") : QStringLiteral("done")));
+        if (!m_matchOnlyJob)
+            savePendingResume(false);
         notifyFinished();
         if (!m_matchOnlyJob && m_openWhenDone && (m_downloaded > 0 || m_skipped > 0)
             && QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
             openOutputFolder();
+        }
+        if (m_finishInBackground) {
+            setFinishInBackground(false);
+            QCoreApplication::quit();
         }
     }
 }

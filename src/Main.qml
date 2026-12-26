@@ -22,6 +22,13 @@ ApplicationWindow {
     readonly property real zoomFactor: backend.zoomFactor
     readonly property color subtleText: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.72)
     property bool hideFinished: false
+    property bool forceClose: false
+    onClosing: function(close) {
+        if (backend.busy && !win.forceClose) {
+            close.accepted = false
+            closeConfirmPopup.open()
+        }
+    }
 
     function zoomIn() {
         backend.zoomFactor = Math.min(1.75, Math.round((backend.zoomFactor + 0.1) * 10) / 10)
@@ -85,13 +92,21 @@ ApplicationWindow {
     component PrimaryButton: Button {
         id: primaryBtn
         focusPolicy: Qt.NoFocus
+        hoverEnabled: true
         opacity: enabled ? 1.0 : 0.45
+        HoverHandler {
+            enabled: primaryBtn.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
         background: Rectangle {
             implicitWidth: Math.max(88, primaryBtn.implicitContentWidth + 24)
             implicitHeight: 36
             radius: Math.min(4, theme.radius)
-            color: primaryBtn.down ? Qt.darker(theme.accent, 1.15)
-                 : (primaryBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+            color: primaryBtn.down ? Qt.darker(theme.accent, 1.18)
+                 : (primaryBtn.hovered ? Qt.lighter(theme.accent, 1.18) : theme.accent)
+            border.color: primaryBtn.hovered ? Qt.lighter(theme.accent, 1.35) : "transparent"
+            border.width: primaryBtn.hovered ? 1 : 0
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
         contentItem: Label {
             text: primaryBtn.text
@@ -107,7 +122,12 @@ ApplicationWindow {
     component ActionButton: Button {
         id: actionBtn
         focusPolicy: Qt.NoFocus
+        hoverEnabled: true
         opacity: enabled ? 1.0 : 0.45
+        HoverHandler {
+            enabled: actionBtn.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
         background: Rectangle {
             implicitWidth: Math.max(76, actionBtn.implicitContentWidth + 24)
             implicitHeight: 36
@@ -115,22 +135,23 @@ ApplicationWindow {
             color: {
                 if (actionBtn.highlighted) {
                     const tint = Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
-                    return actionBtn.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.28) : tint
+                    return actionBtn.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.32) : tint
                 }
                 const base = theme.colors.lighter_background || theme.colors.selection
-                if (actionBtn.down) return Qt.darker(base, 1.15)
-                if (actionBtn.hovered) return Qt.lighter(base, 1.15)
+                if (actionBtn.down) return Qt.darker(base, 1.18)
+                if (actionBtn.hovered) return Qt.lighter(base, 1.28)
                 return base
             }
-            border.color: actionBtn.highlighted ? theme.accent : theme.colors.selection
+            border.color: (actionBtn.highlighted || actionBtn.hovered) ? theme.accent : theme.colors.selection
             border.width: actionBtn.highlighted ? 2 : 1
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
         contentItem: Label {
             text: actionBtn.text
             font.family: actionBtn.font.family
             font.pixelSize: actionBtn.font.pixelSize
             font.bold: actionBtn.highlighted || actionBtn.font.bold
-            color: actionBtn.highlighted ? theme.accent : theme.foreground
+            color: (actionBtn.highlighted || actionBtn.hovered) ? theme.accent : theme.foreground
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -174,6 +195,7 @@ ApplicationWindow {
             return qsTr("Matched with errors: %1 found, %2 failed")
                 .arg(backend.downloadedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
+        case "paused": return qsTr("Paused — %1 of %2 finished").arg(backend.downloadedCount + backend.skippedCount + backend.failedCount).arg(backend.tracks.length)
         case "cancelled": return qsTr("Cancelled.")
         default: return qsTr("Search or paste a link")
         }
@@ -188,6 +210,7 @@ ApplicationWindow {
         case "matched":
         case "fetched": return theme.colors.green || theme.foreground
         case "fetching":
+        case "paused":
         case "empty": return theme.colors.yellow || theme.foreground
         case "downloading":
         case "matching": return theme.colors.blue || theme.foreground
@@ -308,6 +331,10 @@ ApplicationWindow {
             if (trimSilenceSwitch.checked !== backend.trimSilence)
                 trimSilenceSwitch.checked = backend.trimSilence
         }
+        function onNormalizeAudioChanged() {
+            if (normalizeSwitch.checked !== backend.normalizeAudio)
+                normalizeSwitch.checked = backend.normalizeAudio
+        }
         function onOpenWhenDoneChanged() {
             if (openWhenDoneSwitch.checked !== backend.openWhenDone)
                 openWhenDoneSwitch.checked = backend.openWhenDone
@@ -349,6 +376,7 @@ ApplicationWindow {
         case "track": return qsTr("Single song")
         case "album": return qsTr("Album")
         case "playlist": return qsTr("Playlist")
+        case "artist": return qsTr("Artist")
         case "podcast": return qsTr("Podcast")
         case "search": return qsTr("Search")
         default: return ""
@@ -361,14 +389,14 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Num++"]; onActivated: win.zoomIn() }
     Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; onActivated: win.zoomOut() }
     Shortcut { sequences: ["Ctrl+0", "Ctrl+Num+0"]; onActivated: win.resetZoom() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: backend.busy ? closeConfirmPopup.open() : Qt.quit() }
     Shortcut { sequence: "Ctrl+L"; onActivated: { urlField.forceActiveFocus(); urlField.selectAll() } }
     Shortcut { sequence: "Ctrl+Return"; onActivated: win.load() }
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || backend.busy;
-               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : backend.cancel()))) }
+    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || closeConfirmPopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : (closeConfirmPopup.opened ? closeConfirmPopup.close() : backend.cancel()))))) }
 
     Item {
         objectName: "rootContent"
@@ -430,6 +458,15 @@ ApplicationWindow {
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
+                }
+
+                ActionButton {
+                    id: recentButton
+                    objectName: "recentButton"
+                    visible: backend.recentHistory.length > 0
+                    enabled: !backend.busy
+                    text: qsTr("Recent")
+                    onClicked: recentPopup.open()
                 }
 
                 ActionButton {
@@ -1179,8 +1216,23 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
                                     text: qsTr("Match only")
-                                    enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                                    visible: !backend.busy && !backend.paused && backend.tracks.length > 0
+                                             && backend.linkType !== "podcast"
+                                             && backend.failedCount === 0
+                                             && backend.statusCode !== "matched"
+                                             && backend.statusCode !== "done"
+                                    enabled: backend.ready
                                     onClicked: backend.matchOnly()
+                                }
+
+                                ActionButton {
+                                    id: pauseButton
+                                    objectName: "pauseButton"
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    text: qsTr("Pause")
+                                    visible: backend.busy && backend.statusCode === "downloading"
+                                    onClicked: backend.pauseDownload()
                                 }
 
                                 PrimaryButton {
@@ -1188,9 +1240,9 @@ ApplicationWindow {
                                     objectName: "downloadButton"
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1
-                                    text: qsTr("Download")
+                                    text: backend.paused ? qsTr("Resume") : qsTr("Download")
                                     enabled: !backend.busy && backend.ready && backend.tracks.length > 0
-                                    onClicked: backend.downloadAll()
+                                    onClicked: backend.paused ? backend.resumeDownload() : backend.downloadAll()
                                 }
                             }
                         }
@@ -1860,6 +1912,17 @@ ApplicationWindow {
                             text: qsTr("Trim leading/trailing silence")
                             checked: backend.trimSilence
                             onToggled: if (backend.trimSilence !== checked) backend.trimSilence = checked
+                        }
+
+                        Switch {
+                            id: normalizeSwitch
+                            objectName: "normalizeSwitch"
+                            Layout.fillWidth: true
+                            enabled: !backend.busy
+                            font.pixelSize: 15
+                            text: qsTr("Normalize loudness (-14 LUFS)")
+                            checked: backend.normalizeAudio
+                            onToggled: if (backend.normalizeAudio !== checked) backend.normalizeAudio = checked
                         }
 
                         Switch {
@@ -2850,6 +2913,371 @@ ApplicationWindow {
                         if (backend.busy && backend.statusCode === "searching")
                             backend.cancel()
                         searchPopup.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: recentPopup
+        objectName: "recentPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        font.pixelSize: 16
+        width: Math.min(820, win.width - 40)
+        height: Math.min(win.height - 40, Math.max(280, recentCol.implicitHeight + 48))
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: recentCol
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Recent history")
+                    font.bold: true
+                    font.pixelSize: 22
+                }
+                ActionButton {
+                    text: qsTr("Clear history")
+                    visible: backend.recentHistory.length > 0
+                    onClicked: backend.clearHistory()
+                }
+                ActionButton {
+                    text: qsTr("Close")
+                    onClicked: recentPopup.close()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 120
+                visible: backend.recentHistory.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: qsTr("No recent playlists or albums yet")
+                color: win.subtleText
+                font.pixelSize: 15
+            }
+
+            ListView {
+                id: recentListView
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(440, count * 76)
+                visible: backend.recentHistory.length > 0
+                clip: true
+                spacing: 8
+                model: backend.recentHistory
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width - 12
+                    height: 68
+                    radius: Math.max(4, theme.radius - 2)
+                    color: recMouse.containsMouse ? theme.colors.selection : "transparent"
+                    border.color: recMouse.containsMouse ? theme.accent : theme.colors.selection
+                    border.width: recMouse.containsMouse ? 2 : 1
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 12
+                        Rectangle {
+                            implicitWidth: 48
+                            implicitHeight: 48
+                            radius: 5
+                            clip: true
+                            color: theme.colors.selection
+                            Image {
+                                anchors.fill: parent
+                                visible: Boolean(modelData.cover)
+                                source: modelData.cover || ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Label {
+                                anchors.centerIn: parent
+                                visible: !modelData.cover
+                                text: modelData.type === "podcast" ? "🎙" : "♪"
+                                color: win.subtleText
+                                font.pixelSize: 18
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.title || ""
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: {
+                                    var parts = []
+                                    if (modelData.subtitle) parts.push(modelData.subtitle)
+                                    if (modelData.trackCount > 0) parts.push(qsTr("%1 tracks").arg(modelData.trackCount))
+                                    return parts.join(" · ")
+                                }
+                                color: win.subtleText
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {
+                            z: 2
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            radius: 13
+                            color: recDelMouse.containsMouse ? Qt.rgba(0.90, 0.28, 0.28, 0.28) : "transparent"
+                            Label {
+                                anchors.centerIn: parent
+                                text: "×"
+                                font.pixelSize: 16
+                                font.bold: true
+                                color: recDelMouse.containsMouse ? (theme.colors.red || "#e55353") : win.subtleText
+                            }
+                            MouseArea {
+                                id: recDelMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.removeHistoryItem(modelData.url || "")
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: recMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            recentPopup.close()
+                            backend.playlistUrl = modelData.url || ""
+                            backend.fetchPlaylist()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: closeConfirmPopup
+        objectName: "closeConfirmPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        font.pixelSize: 16
+        width: Math.min(540, win.width - 40)
+        height: closeCol.implicitHeight + 48
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: closeCol
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Task in progress")
+                    font.bold: true
+                    font.pixelSize: 21
+                }
+                ActionButton {
+                    text: qsTr("Keep open")
+                    onClicked: closeConfirmPopup.close()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Choose how to handle the running task:")
+                color: win.subtleText
+                font.pixelSize: 14
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: bgChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: bgChoiceMouse.containsMouse
+                       ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
+                       : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
+                border.color: theme.accent
+                border.width: bgChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: bgChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Finish in background")
+                            font.bold: true
+                            font.pixelSize: 15
+                            color: theme.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Hide the window, finish the task, and notify when done")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: theme.accent
+                    }
+                }
+                MouseArea {
+                    id: bgChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.finishInBackground = true
+                        win.hide()
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: backend.statusCode === "downloading"
+                Layout.fillWidth: true
+                implicitHeight: pauseChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: pauseChoiceMouse.containsMouse ? theme.colors.selection : "transparent"
+                border.color: pauseChoiceMouse.containsMouse ? theme.accent : theme.colors.selection
+                border.width: pauseChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: pauseChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Pause & quit")
+                            font.bold: true
+                            font.pixelSize: 15
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Save remaining tracks and resume next time")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: pauseChoiceMouse.containsMouse ? theme.accent : win.subtleText
+                    }
+                }
+                MouseArea {
+                    id: pauseChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.pauseDownload()
+                        win.forceClose = true
+                        Qt.quit()
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: stopChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: stopChoiceMouse.containsMouse ? Qt.rgba(0.90, 0.28, 0.28, 0.16) : "transparent"
+                border.color: stopChoiceMouse.containsMouse ? (theme.colors.red || "#e55353") : theme.colors.selection
+                border.width: stopChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: stopChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Stop & quit")
+                            font.bold: true
+                            font.pixelSize: 15
+                            color: stopChoiceMouse.containsMouse ? (theme.colors.red || theme.foreground) : theme.foreground
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Cancel the task now and clean up partial files")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: stopChoiceMouse.containsMouse ? (theme.colors.red || "#e55353") : win.subtleText
+                    }
+                }
+                MouseArea {
+                    id: stopChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.cancel()
+                        win.forceClose = true
+                        Qt.quit()
                     }
                 }
             }

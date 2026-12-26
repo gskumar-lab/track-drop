@@ -33,6 +33,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
     Q_PROPERTY(bool saveCoverFile READ saveCoverFile WRITE setSaveCoverFile NOTIFY saveCoverFileChanged)
     Q_PROPERTY(bool trimSilence READ trimSilence WRITE setTrimSilence NOTIFY trimSilenceChanged)
+    Q_PROPERTY(bool normalizeAudio READ normalizeAudio WRITE setNormalizeAudio NOTIFY normalizeAudioChanged)
     Q_PROPERTY(bool openWhenDone READ openWhenDone WRITE setOpenWhenDone NOTIFY openWhenDoneChanged)
     Q_PROPERTY(bool preferJioSaavn READ preferJioSaavn WRITE setPreferJioSaavn NOTIFY preferJioSaavnChanged)
     Q_PROPERTY(int coverSize READ coverSize WRITE setCoverSize NOTIFY coverSizeChanged)
@@ -55,6 +56,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusChanged)
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(bool finishInBackground READ finishInBackground WRITE setFinishInBackground NOTIFY finishInBackgroundChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString toolError READ toolError NOTIFY readyChanged)
     Q_PROPERTY(QVariantList dependencies READ dependencies NOTIFY readyChanged)
@@ -67,6 +70,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList candidateMatches READ candidateMatches NOTIFY candidatesChanged)
     Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(QVariantList recentHistory READ recentHistory NOTIFY recentHistoryChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -104,6 +108,8 @@ public:
     void setSaveCoverFile(bool enabled);
     bool trimSilence() const { return m_trimSilence; }
     void setTrimSilence(bool enabled);
+    bool normalizeAudio() const { return m_normalizeAudio; }
+    void setNormalizeAudio(bool enabled);
     bool openWhenDone() const { return m_openWhenDone; }
     void setOpenWhenDone(bool enabled);
     bool preferJioSaavn() const { return m_preferJioSaavn; }
@@ -139,6 +145,9 @@ public:
     QString statusDetail() const { return m_statusDetail; }
     int progress() const { return m_progress; }
     bool busy() const { return m_busy; }
+    bool paused() const { return m_paused; }
+    bool finishInBackground() const { return m_finishInBackground; }
+    void setFinishInBackground(bool enabled);
     bool ready() const { return m_ready; }
     QString toolError() const { return m_toolError; }
     QVariantList dependencies() const { return m_dependencies; }
@@ -161,6 +170,8 @@ public:
 
     Q_INVOKABLE void fetchPlaylist();
     Q_INVOKABLE void downloadAll();
+    Q_INVOKABLE void pauseDownload();
+    Q_INVOKABLE void resumeDownload();
     Q_INVOKABLE void matchOnly();
     Q_INVOKABLE void togglePreview(const QString &uri, const QString &previewUrl);
     Q_INVOKABLE void stopPreview();
@@ -168,6 +179,9 @@ public:
     Q_INVOKABLE void clearCandidates();
     Q_INVOKABLE void clearSearchResults();
     QVariantList searchResults() const { return m_searchResults; }
+    QVariantList recentHistory() const { return m_recentHistory; }
+    Q_INVOKABLE void clearHistory();
+    Q_INVOKABLE void removeHistoryItem(const QString &url);
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void setTrackSelected(int index, bool selected);
     Q_INVOKABLE void selectAllTracks(bool selected);
@@ -199,6 +213,7 @@ signals:
     void sponsorBlockChanged();
     void saveCoverFileChanged();
     void trimSilenceChanged();
+    void normalizeAudioChanged();
     void openWhenDoneChanged();
     void preferJioSaavnChanged();
     void coverSizeChanged();
@@ -217,6 +232,8 @@ signals:
     void statusChanged();
     void progressChanged();
     void busyChanged();
+    void pausedChanged();
+    void finishInBackgroundChanged();
     void readyChanged();
     void installingDepsChanged();
     void countsChanged();
@@ -224,6 +241,7 @@ signals:
     void candidatesChanged();
     void searchResultsChanged();
     void searchResultsReady();
+    void recentHistoryChanged();
 
 private slots:
     void onProcessOutput();
@@ -237,6 +255,7 @@ private:
 
     void startWorker(Mode mode, const QStringList &args);
     void finishJob();
+    void startDownloadBatch(const QVariantList &batchTracks, bool resetCounts);
     void handleLine(const QString &line);
     void handleFetchLine(const QJsonObject &object);
     void handleSearchLine(const QJsonObject &object);
@@ -245,6 +264,10 @@ private:
     void setStatus(const QString &code, const QString &detail = {});
     void loadSettings();
     void saveSettings() const;
+    void addRecentHistory(const QVariantMap &entry);
+    void cleanupPartialFiles() const;
+    void savePendingResume(bool active) const;
+    void loadPendingResume();
     void notifyFinished() const;
     void appendLog(const QString &line) const;
     void startSleepInhibit();
@@ -255,6 +278,7 @@ private:
     QString m_playlistUrl;
     QString m_outputDir = QDir::homePath() + "/Music/TrackDrop";
     QVariantList m_searchResults;
+    QVariantList m_recentHistory;
     QString m_format = "m4a";
     bool m_convertAudio = false;
     QString m_quality = "0";
@@ -269,6 +293,7 @@ private:
     bool m_sponsorBlock = false;
     bool m_saveCoverFile = false;
     bool m_trimSilence = false;
+    bool m_normalizeAudio = false;
     bool m_openWhenDone = false;
     bool m_preferJioSaavn = true;
     int m_coverSize = 0;
@@ -292,6 +317,8 @@ private:
     QString m_statusDetail;
     int m_progress = 0;
     bool m_busy = false;
+    bool m_paused = false;
+    bool m_finishInBackground = false;
     bool m_ready = false;
     QString m_toolError;
     QVariantList m_dependencies;
