@@ -9,6 +9,7 @@ yt-dlp go to stderr.
 import argparse
 import base64
 import concurrent.futures
+import csv
 import difflib
 import hashlib
 import html
@@ -249,6 +250,7 @@ _PHONETIC_SUBS = (
     (re.compile(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|$)"), r"\1"),
     (re.compile(r"ey\b"), "e"),
     (re.compile(r"ae"), "e"),
+    (re.compile(r"ea"), "e"),
     (re.compile(r"aa+"), "a"),
     (re.compile(r"ee+"), "i"),
     (re.compile(r"oo+"), "u"),
@@ -265,8 +267,9 @@ def _phonetic_romanize(text):
 
 
 def _phonetic_artist(text):
-    """Normalize Indian/regional artist transliteration variants (e.g. Ajai/Ajay, Chakravarthi/Chakraborty)."""
+    """Normalize Indian/regional artist transliteration variants (e.g. Ajai/Ajay, Chakravarthi/Chakraborty, Mohd/Mohammed)."""
     out = _phonetic_romanize(text)
+    out = re.sub(r"\b(?:moh?d|mo[ah]*m+[ae]d|muham+[ae]d)\b", "mohamad", out)
     out = out.replace("v", "b").replace("y", "i").replace("ch", "c")
     return re.sub(r"\s+", " ", out).strip()
 
@@ -307,8 +310,8 @@ def clean_text(text):
     text = unicodedata.normalize("NFC", stripped).casefold()
     text = re.sub(r"\(feat\.[^)]*\)|\(ft\.[^)]*\)|feat\.?\s+[\w\s,&]+", " ", text)
     text = re.sub(
-        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
-        r"|\s+-\s+from\s+\"?[^\"-]+\"?",
+        r"[\[(]\s*(?:from(?:\s+|\")[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost)\s*[\])]"
+        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|language\s*:.*$)",
         " ",
         text,
     )
@@ -1551,8 +1554,140 @@ def fetch_podcast(url):
     }
 
 
+def _parse_duration_ms_value(raw):
+    val = (str(raw or "")).strip()
+    if not val:
+        return 0
+    if ":" in val:
+        return _parse_ms(val)
+    try:
+        num = float(val)
+        return int(num) if num >= 10000 else int(num * 1000)
+    except ValueError:
+        return 0
+
+
+def fetch_local_import(path_or_uri):
+    """Load tracks from a local .csv (e.g. Exportify), .txt, or .json file."""
+    raw = (path_or_uri or "").strip()
+    if raw.startswith("file://"):
+        raw = urllib.parse.unquote(urllib.parse.urlparse(raw).path)
+    path = os.path.expanduser(raw)
+    if not os.path.isfile(path):
+        raise ValueError(f"File not found: {path}")
+    ext = os.path.splitext(path)[1].lower()
+    stem = os.path.splitext(os.path.basename(path))[0] or "Imported Playlist"
+    tracks = []
+
+    if ext == ".json":
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("tracks"), list):
+            for i, t in enumerate(data["tracks"], 1):
+                if isinstance(t, dict) and t.get("title"):
+                    item = dict(t)
+                    item.setdefault("index", i)
+                    tracks.append(item)
+            if not tracks:
+                raise ValueError("No tracks found in JSON file")
+            return {
+                "title": (data.get("title") or stem).strip(),
+                "subtitle": (data.get("subtitle") or "Imported JSON").strip(),
+                "cover": (data.get("cover") or "").strip(),
+                "type": "playlist",
+                "url": path,
+                "tracks": tracks,
+            }
+        if isinstance(data, list):
+            for i, t in enumerate(data, 1):
+                if isinstance(t, dict) and t.get("title"):
+                    item = dict(t)
+                    item.setdefault("index", i)
+                    tracks.append(item)
+    elif ext == ".csv":
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                norm = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+                title = (
+                    norm.get("track name") or norm.get("title")
+                    or norm.get("name") or norm.get("song") or ""
+                )
+                if not title:
+                    continue
+                artist = (
+                    norm.get("artist name(s)") or norm.get("artists")
+                    or norm.get("artist") or ""
+                )
+                album = norm.get("album name") or norm.get("album") or ""
+                album_artist = (
+                    norm.get("album artist name(s)") or norm.get("album artist")
+                    or (artist.split(",")[0].strip() if artist else "")
+                )
+                dur_ms = _parse_duration_ms_value(
+                    norm.get("track duration (ms)") or norm.get("duration (ms)")
+                    or norm.get("duration") or ""
+                )
+                tracks.append({
+                    "index": len(tracks) + 1,
+                    "title": title,
+                    "artist": artist.replace(";", ", "),
+                    "album": album,
+                    "album_artist": album_artist,
+                    "date": (norm.get("album release date") or norm.get("release date") or norm.get("date") or "")[:10],
+                    "duration_ms": dur_ms,
+                    "isrc": norm.get("isrc") or "",
+                    "uri": norm.get("track uri") or norm.get("spotify uri") or norm.get("uri") or "",
+                })
+    elif ext == ".txt":
+        with open(path, encoding="utf-8-sig") as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith("#"):
+                    continue
+                if re.match(r"^(?:https?://|spotify:)", s, re.IGNORECASE):
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": s,
+                        "artist": "",
+                        "customUrl": s if not s.lower().startswith("spotify") else "",
+                        "uri": s if s.lower().startswith("spotify") else "",
+                    })
+                elif " - " in s:
+                    artist, title = s.split(" - ", 1)
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": title.strip(),
+                        "artist": artist.strip(),
+                    })
+                else:
+                    tracks.append({
+                        "index": len(tracks) + 1,
+                        "title": s,
+                        "artist": "",
+                    })
+    else:
+        raise ValueError("Unsupported file type (expected .csv, .txt, or .json)")
+
+    if not tracks:
+        raise ValueError("No tracks found in that file")
+    return {
+        "title": stem,
+        "subtitle": f"Imported {ext.lstrip('.').upper()}",
+        "cover": "",
+        "type": "playlist",
+        "url": path,
+        "tracks": tracks,
+    }
+
+
 def fetch_playlist(url, html_file=None):
     raw_url = (url or "").strip()
+    if not html_file and (
+        raw_url.startswith("file://")
+        or os.path.splitext(os.path.expanduser(raw_url))[1].lower() in (".csv", ".txt", ".json")
+    ):
+        return fetch_local_import(raw_url)
     if not html_file and (PODCAST_PATTERN.search(raw_url) or APPLE_PODCAST_PATTERN.search(raw_url) or RSS_URL_PATTERN.search(raw_url)):
         return fetch_podcast(raw_url)
     if not html_file and is_jiosaavn_url(url):
@@ -1991,8 +2126,8 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
 
 def _search_title(title):
     cleaned = re.sub(
-        r"[\[(]\s*(?:from\s+[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
-        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|(?:duet|solo|sad|happy|female|male|title\s+track|version)\b.*$)",
+        r"[\[(]\s*(?:from(?:\s+|\")[^)\]]+|original\s+(?:motion\s+picture\s+)?soundtrack|soundtrack|ost|feat\.[^)\]]+|ft\.[^)\]]+)\s*[\])]"
+        r"|\s+-\s+(?:from\s+\"?[^\"-]+\"?|language\s*:.*$|(?:duet|solo|sad|happy|female|male|title\s+track|version)\b.*$)",
         " ",
         title or "",
         flags=re.IGNORECASE,
@@ -2253,14 +2388,25 @@ def _single_artist_matches(a, cand_title, cand_channel, cand_artist, cand_desc="
     ):
         return True
     pa = _phonetic_artist(a)
+    if pa and pa in _phonetic_artist(cand_title):
+        return True
     for ca in split_cands:
         if _fuzzy_ratio(a, ca) >= 0.82 or (pa and _fuzzy_ratio(pa, _phonetic_artist(ca)) >= 0.82):
             return True
+    parts = a.split()
+    if len(parts) >= 2 and len(parts[0]) >= 6 and parts[0] in split_cands:
+        return True
     a_tokens = set(a.split())
-    if cand_tokens and len(a_tokens) >= 3:
-        shared = len(a_tokens & cand_tokens)
-        if shared >= 2 and shared / len(a_tokens) >= 0.5:
-            return True
+    if cand_tokens:
+        if len(a_tokens) >= 3:
+            shared = len(a_tokens & cand_tokens)
+            if shared >= 2 and shared / len(a_tokens) >= 0.5:
+                return True
+        parts = a.split()
+        if len(parts) >= 2:
+            initials = "".join(p[0] for p in parts if p)
+            if len(initials) >= 3 and initials in cand_tokens:
+                return True
     return False
 
 
@@ -3772,6 +3918,16 @@ def selftest():
     assert am_data["tracks"][0]["uri"] == "apple:track:111"
     assert _phonetic_romanize("Ratchasan") == _phonetic_romanize("Ratsasan")
     assert _phonetic_romanize("Elangathu Veesudhe") == _phonetic_romanize("Elangathu Veesudhey")
+    assert _phonetic_romanize("Minnalea") == _phonetic_romanize("Minnalae")
+    assert _any_artist_matches(["s p balasubrahmanyam"], {"channel": "SPB - Topic"})
+    assert ranked_matches(
+        {"title": "Naan Romba", "artist": "Ranjith Govind", "duration_ms": 245000},
+        [{"title": "Naan Romba", "channel": "Vidhya Sagar, Ranjith", "duration": 246, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
+    assert ranked_matches(
+        {"title": "Yean Penendru", "artist": "Mohammed Aslam", "duration_ms": 320000},
+        [{"title": "Yean Penendru Mohd Aslam", "channel": "Siva C., Srinivasan", "duration": 321, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
     assert "Ratsasan" in _expand_romanization_queries("Ratchasan")
     assert ranked_matches(
         {"title": "Unna Vida", "artist": "Kamal Haasan, Shreya Ghoshal", "duration_ms": 385000},

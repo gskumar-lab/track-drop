@@ -112,6 +112,13 @@ QString detectLinkType(const QString &url) {
     const auto dzMatch = dzPattern.match(trimmed);
     if (dzMatch.hasMatch())
         return dzMatch.captured(1).toLower();
+
+    if (trimmed.startsWith(QStringLiteral("file://"), Qt::CaseInsensitive)
+        || trimmed.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)
+        || trimmed.endsWith(QStringLiteral(".txt"), Qt::CaseInsensitive)
+        || trimmed.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
+        return QStringLiteral("playlist");
+    }
     if (!trimmed.isEmpty()
         && !trimmed.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive)
         && !trimmed.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive)
@@ -1616,6 +1623,42 @@ void Backend::copyDiagnostics() {
         cb->setText(lines.join(QLatin1Char('\n')));
     m_installStatus = tr("Diagnostics copied to clipboard.");
     emit installingDepsChanged();
+}
+
+void Backend::copyBookmarklet() {
+    const QString js = QStringLiteral(
+        "javascript:(async()=>{"
+        "const rows=[...document.querySelectorAll('[data-testid=\"tracklist-row\"]')];"
+        "if(rows.length&&location.hostname.includes('spotify.com')){"
+        "let sc=rows[0].parentElement;"
+        "while(sc&&sc!==document.body&&!(sc.scrollHeight>sc.clientHeight+40&&/(auto|scroll)/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;"
+        "if(!sc)sc=document.scrollingElement;"
+        "const badge=document.createElement('div');"
+        "badge.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;background:#1db954;color:#000;padding:10px 16px;border-radius:8px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)';"
+        "document.body.appendChild(badge);"
+        "const seen=new Map();"
+        "const grab=()=>{for(const r of document.querySelectorAll('[data-testid=\"tracklist-row\"]')){"
+        "const link=r.querySelector('a[href*=\"/track/\"]');"
+        "const t=(r.querySelector('a[href*=\"/track/\"] div')||link)?.textContent?.trim();"
+        "if(!t)continue;"
+        "const arts=[...r.querySelectorAll('a[href*=\"/artist/\"]')].map(a=>a.textContent.trim()).filter(Boolean).join(', ');"
+        "const d=r.querySelector('[data-testid=\"duration\"],[aria-colindex=\"5\"]')?.textContent?.trim()||'';"
+        "const p=d.split(':').map(Number);"
+        "const ms=p.length===2?(p[0]*60+p[1])*1000:(p.length===3?(p[0]*3600+p[1]*60+p[2])*1000:0);"
+        "const k=link?.getAttribute('href')||(t+'|'+arts);"
+        "if(!seen.has(k))seen.set(k,{title:t,artist:arts,duration_ms:ms});}};"
+        "sc.scrollTop=0;await new Promise(r=>setTimeout(r,300));"
+        "const step=Math.max(350,Math.floor((sc.clientHeight||600)*0.7));"
+        "let idle=0,prev=0;"
+        "while(idle<8){grab();badge.textContent='TrackDrop: '+seen.size+' tracks...';if(seen.size===prev&&sc.scrollTop+sc.clientHeight>=sc.scrollHeight-20)idle++;else if(seen.size===prev)idle++;else{prev=seen.size;idle=0;}if(sc.scrollTop+sc.clientHeight>=sc.scrollHeight-10&&idle>=3)break;sc.scrollTop+=step;await new Promise(r=>setTimeout(r,450));}"
+        "grab();badge.remove();"
+        "const title=(document.querySelector('h1')?.textContent||document.title||'Spotify Playlist').trim();"
+        "const blob=new Blob([JSON.stringify({title,subtitle:'Imported from browser',tracks:[...seen.values()]},null,2)],{type:'application/json'});"
+        "const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=title.replace(/[^a-z0-9._-]+/gi,'_')+'.json';a.click();"
+        "}else{location.href='trackdrop://'+encodeURIComponent(location.href);}})()");
+    if (QClipboard *cb = QGuiApplication::clipboard())
+        cb->setText(js);
+    setStatus(QStringLiteral("done"), tr("Copied browser bookmarklet to the clipboard."));
 }
 
 void Backend::onProcessOutput() {

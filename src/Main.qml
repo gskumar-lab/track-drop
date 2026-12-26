@@ -417,9 +417,13 @@ ApplicationWindow {
                     candidate = drop.urls[0].toString()
                 else if (drop.hasText)
                     candidate = drop.text.trim()
+                if (candidate.indexOf("trackdrop://") === 0)
+                    candidate = decodeURIComponent(candidate.slice(12))
                 if (candidate !== "" && (candidate.indexOf("http://") === 0
                                          || candidate.indexOf("https://") === 0
-                                         || candidate.indexOf("spotify:") === 0)) {
+                                         || candidate.indexOf("spotify:") === 0
+                                         || candidate.indexOf("file://") === 0
+                                         || /\.(csv|txt|json)$/i.test(candidate))) {
                     backend.playlistUrl = candidate
                     backend.fetchPlaylist()
                 }
@@ -1492,7 +1496,25 @@ ApplicationWindow {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 14
                                     color: win.subtleText
-                                    text: qsTr("Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste a direct link.")
+                                    text: qsTr("Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    spacing: 10
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        font.pixelSize: 13
+                                        color: win.subtleText
+                                        text: qsTr("Browser bookmarklet: export full playlists from your logged-in browser tab.")
+                                    }
+                                    ActionButton {
+                                        implicitHeight: 30
+                                        font.pixelSize: 13
+                                        text: qsTr("Copy bookmarklet")
+                                        onClicked: backend.copyBookmarklet()
+                                    }
                                 }
                             }
                         }

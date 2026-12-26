@@ -197,6 +197,7 @@ public:
     Q_INVOKABLE void checkTools();
     Q_INVOKABLE void installDependencies();
     Q_INVOKABLE void copyDiagnostics();
+    Q_INVOKABLE void copyBookmarklet();
 
 signals:
     void playlistUrlChanged();

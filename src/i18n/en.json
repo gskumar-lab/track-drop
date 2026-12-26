@@ -135,7 +135,6 @@
   "Songs": "Songs",
   "TrackDrop": "TrackDrop",
   "Trim leading/trailing silence": "Trim leading/trailing silence",
-  "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste a direct link.": "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste a direct link.",
   "Spotify Client ID": "Spotify Client ID",
   "Spotify Client Secret": "Spotify Client Secret",
   "Start downloading": "Start downloading",
@@ -191,5 +190,9 @@
   "Choose how to handle the running task:": "Choose how to handle the running task:",
   "Hide the window, finish the task, and notify when done": "Hide the window, finish the task, and notify when done",
   "Save remaining tracks and resume next time": "Save remaining tracks and resume next time",
-  "Open Settings": "Open Settings"
+  "Open Settings": "Open Settings",
+  "Browser bookmarklet: export full playlists from your logged-in browser tab.": "Browser bookmarklet: export full playlists from your logged-in browser tab.",
+  "Copy bookmarklet": "Copy bookmarklet",
+  "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.": "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.",
+  "Copied browser bookmarklet to the clipboard.": "Copied browser bookmarklet to the clipboard."
 }
