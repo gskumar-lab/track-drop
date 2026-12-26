@@ -182,10 +182,13 @@
   "Paused — %1 of %2 finished": "Paused — %1 of %2 finished",
   "Resume": "Resume",
   "Normalize loudness (-14 LUFS)": "Normalize loudness (-14 LUFS)",
-  "A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.": "A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.",
   "Finish in background": "Finish in background",
   "Keep open": "Keep open",
   "Pause & quit": "Pause & quit",
   "Stop & quit": "Stop & quit",
-  "Task in progress": "Task in progress"
+  "Task in progress": "Task in progress",
+  "Cancel the task now and clean up partial files": "Cancel the task now and clean up partial files",
+  "Choose how to handle the running task:": "Choose how to handle the running task:",
+  "Hide the window, finish the task, and notify when done": "Hide the window, finish the task, and notify when done",
+  "Save remaining tracks and resume next time": "Save remaining tracks and resume next time"
 }

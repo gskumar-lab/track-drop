@@ -92,13 +92,21 @@ ApplicationWindow {
     component PrimaryButton: Button {
         id: primaryBtn
         focusPolicy: Qt.NoFocus
+        hoverEnabled: true
         opacity: enabled ? 1.0 : 0.45
+        HoverHandler {
+            enabled: primaryBtn.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
         background: Rectangle {
             implicitWidth: Math.max(88, primaryBtn.implicitContentWidth + 24)
             implicitHeight: 36
             radius: Math.min(4, theme.radius)
-            color: primaryBtn.down ? Qt.darker(theme.accent, 1.15)
-                 : (primaryBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+            color: primaryBtn.down ? Qt.darker(theme.accent, 1.18)
+                 : (primaryBtn.hovered ? Qt.lighter(theme.accent, 1.18) : theme.accent)
+            border.color: primaryBtn.hovered ? Qt.lighter(theme.accent, 1.35) : "transparent"
+            border.width: primaryBtn.hovered ? 1 : 0
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
         contentItem: Label {
             text: primaryBtn.text
@@ -114,7 +122,12 @@ ApplicationWindow {
     component ActionButton: Button {
         id: actionBtn
         focusPolicy: Qt.NoFocus
+        hoverEnabled: true
         opacity: enabled ? 1.0 : 0.45
+        HoverHandler {
+            enabled: actionBtn.enabled
+            cursorShape: Qt.PointingHandCursor
+        }
         background: Rectangle {
             implicitWidth: Math.max(76, actionBtn.implicitContentWidth + 24)
             implicitHeight: 36
@@ -122,22 +135,23 @@ ApplicationWindow {
             color: {
                 if (actionBtn.highlighted) {
                     const tint = Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
-                    return actionBtn.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.28) : tint
+                    return actionBtn.hovered ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.32) : tint
                 }
                 const base = theme.colors.lighter_background || theme.colors.selection
-                if (actionBtn.down) return Qt.darker(base, 1.15)
-                if (actionBtn.hovered) return Qt.lighter(base, 1.15)
+                if (actionBtn.down) return Qt.darker(base, 1.18)
+                if (actionBtn.hovered) return Qt.lighter(base, 1.28)
                 return base
             }
-            border.color: actionBtn.highlighted ? theme.accent : theme.colors.selection
+            border.color: (actionBtn.highlighted || actionBtn.hovered) ? theme.accent : theme.colors.selection
             border.width: actionBtn.highlighted ? 2 : 1
+            Behavior on color { ColorAnimation { duration: 100 } }
         }
         contentItem: Label {
             text: actionBtn.text
             font.family: actionBtn.font.family
             font.pixelSize: actionBtn.font.pixelSize
             font.bold: actionBtn.highlighted || actionBtn.font.bold
-            color: actionBtn.highlighted ? theme.accent : theme.foreground
+            color: (actionBtn.highlighted || actionBtn.hovered) ? theme.accent : theme.foreground
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -3075,7 +3089,7 @@ ApplicationWindow {
         focus: true
         padding: 24
         font.pixelSize: 16
-        width: Math.min(640, win.width - 40)
+        width: Math.min(540, win.width - 40)
         height: closeCol.implicitHeight + 48
         Material.theme: theme.light ? Material.Light : Material.Dark
         Material.accent: theme.accent
@@ -3090,37 +3104,125 @@ ApplicationWindow {
         ColumnLayout {
             id: closeCol
             anchors.fill: parent
-            spacing: 16
+            spacing: 12
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
-            Label {
+            RowLayout {
                 Layout.fillWidth: true
-                text: qsTr("Task in progress")
-                font.bold: true
-                font.pixelSize: 21
+                spacing: 10
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Task in progress")
+                    font.bold: true
+                    font.pixelSize: 21
+                }
+                ActionButton {
+                    text: qsTr("Keep open")
+                    onClicked: closeConfirmPopup.close()
+                }
             }
 
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.")
+                text: qsTr("Choose how to handle the running task:")
                 color: win.subtleText
-                font.pixelSize: 15
+                font.pixelSize: 14
             }
 
-            RowLayout {
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.topMargin: 4
-                spacing: 10
-                ActionButton {
-                    text: qsTr("Keep open")
-                    onClicked: closeConfirmPopup.close()
+                implicitHeight: bgChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: bgChoiceMouse.containsMouse
+                       ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.20)
+                       : Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.10)
+                border.color: theme.accent
+                border.width: bgChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: bgChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Finish in background")
+                            font.bold: true
+                            font.pixelSize: 15
+                            color: theme.accent
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Hide the window, finish the task, and notify when done")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: theme.accent
+                    }
                 }
-                Item { Layout.fillWidth: true }
-                ActionButton {
-                    visible: backend.statusCode === "downloading"
-                    text: qsTr("Pause & quit")
+                MouseArea {
+                    id: bgChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.finishInBackground = true
+                        win.hide()
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: backend.statusCode === "downloading"
+                Layout.fillWidth: true
+                implicitHeight: pauseChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: pauseChoiceMouse.containsMouse ? theme.colors.selection : "transparent"
+                border.color: pauseChoiceMouse.containsMouse ? theme.accent : theme.colors.selection
+                border.width: pauseChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: pauseChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Pause & quit")
+                            font.bold: true
+                            font.pixelSize: 15
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Save remaining tracks and resume next time")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: pauseChoiceMouse.containsMouse ? theme.accent : win.subtleText
+                    }
+                }
+                MouseArea {
+                    id: pauseChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         closeConfirmPopup.close()
                         backend.pauseDownload()
@@ -3128,21 +3230,54 @@ ApplicationWindow {
                         Qt.quit()
                     }
                 }
-                ActionButton {
-                    text: qsTr("Stop & quit")
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: stopChoiceRow.implicitHeight + 20
+                radius: Math.max(4, theme.radius - 2)
+                color: stopChoiceMouse.containsMouse ? Qt.rgba(0.90, 0.28, 0.28, 0.16) : "transparent"
+                border.color: stopChoiceMouse.containsMouse ? (theme.colors.red || "#e55353") : theme.colors.selection
+                border.width: stopChoiceMouse.containsMouse ? 2 : 1
+                RowLayout {
+                    id: stopChoiceRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: qsTr("Stop & quit")
+                            font.bold: true
+                            font.pixelSize: 15
+                            color: stopChoiceMouse.containsMouse ? (theme.colors.red || theme.foreground) : theme.foreground
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("Cancel the task now and clean up partial files")
+                            color: win.subtleText
+                            font.pixelSize: 13
+                        }
+                    }
+                    Label {
+                        text: "→"
+                        font.bold: true
+                        font.pixelSize: 16
+                        color: stopChoiceMouse.containsMouse ? (theme.colors.red || "#e55353") : win.subtleText
+                    }
+                }
+                MouseArea {
+                    id: stopChoiceMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         closeConfirmPopup.close()
                         backend.cancel()
                         win.forceClose = true
                         Qt.quit()
-                    }
-                }
-                PrimaryButton {
-                    text: qsTr("Finish in background")
-                    onClicked: {
-                        closeConfirmPopup.close()
-                        backend.finishInBackground = true
-                        win.hide()
                     }
                 }
             }

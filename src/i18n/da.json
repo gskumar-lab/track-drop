@@ -182,10 +182,13 @@
   "Paused — %1 of %2 finished": "Sat på pause — %1 af %2 færdige",
   "Resume": "Genoptag",
   "Normalize loudness (-14 LUFS)": "Normaliser lydstyrke (-14 LUFS)",
-  "A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.": "En opgave kører stadig. Du kan lade den færdiggøre i baggrunden (med en notifikation når den er færdig), sætte den på pause til senere eller stoppe den nu.",
   "Finish in background": "Færdiggør i baggrunden",
   "Keep open": "Hold åben",
   "Pause & quit": "Pause og afslut",
   "Stop & quit": "Stop og afslut",
-  "Task in progress": "Opgave i gang"
+  "Task in progress": "Opgave i gang",
+  "Cancel the task now and clean up partial files": "Annuller opgaven nu og ryd op i delvise filer",
+  "Choose how to handle the running task:": "Vælg hvordan den kørende opgave skal håndteres:",
+  "Hide the window, finish the task, and notify when done": "Skjul vinduet, færdiggør opgaven, og giv besked når den er færdig",
+  "Save remaining tracks and resume next time": "Gem resterende numre og genoptag næste gang"
 }
