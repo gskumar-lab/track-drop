@@ -180,5 +180,6 @@
   "Artist": "Artist",
   "Pause": "Pause",
   "Paused — %1 of %2 finished": "Paused — %1 of %2 finished",
-  "Resume": "Resume"
+  "Resume": "Resume",
+  "Normalize loudness (-14 LUFS)": "Normalize loudness (-14 LUFS)"
 }

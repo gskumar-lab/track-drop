@@ -42,7 +42,7 @@ void printHelp() {
            "  trackdrop <url>                    Open the window with a link loaded\n"
            "  trackdrop doctor                   Check python3, yt-dlp and ffmpeg\n"
            "  trackdrop fetch <url>              Print track metadata as JSON lines\n"
-           "  trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN]\n"
+           "  trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--normalize] [--cover-size 0|640|300] [--musicbrainz] [--cookies SRC] [--proxy URL] [--match-only] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN]\n"
            "  trackdrop --help | --version\n");
 }
 
@@ -113,6 +113,7 @@ int runCli(const QStringList &args) {
     bool force = false;
     bool m3u8 = false;
     bool lyrics = false;
+    bool normalizeAudio = false;
     bool embedLyrics = false;
     bool sponsorBlock = false;
     bool saveCover = false;
@@ -165,6 +166,8 @@ int runCli(const QStringList &args) {
             saveCover = true;
         } else if (arg == QStringLiteral("--trim-silence")) {
             trimSilence = true;
+        } else if (arg == QStringLiteral("--normalize")) {
+            normalizeAudio = true;
         } else if (arg == QStringLiteral("--match-only")) {
             matchOnly = true;
         } else if (arg == QStringLiteral("--prefer-jiosaavn")) {
@@ -288,6 +291,8 @@ int runCli(const QStringList &args) {
         downloadArgs += QStringLiteral("--save-cover");
     if (trimSilence)
         downloadArgs += QStringLiteral("--trim-silence");
+    if (normalizeAudio)
+        downloadArgs += QStringLiteral("--normalize");
     if (!cookies.isEmpty())
         downloadArgs += {QStringLiteral("--cookies"), cookies};
     if (!proxy.isEmpty())

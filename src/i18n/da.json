@@ -180,5 +180,6 @@
   "Artist": "Kunstner",
   "Pause": "Pause",
   "Paused — %1 of %2 finished": "Sat på pause — %1 af %2 færdige",
-  "Resume": "Genoptag"
+  "Resume": "Genoptag",
+  "Normalize loudness (-14 LUFS)": "Normaliser lydstyrke (-14 LUFS)"
 }

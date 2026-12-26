@@ -573,6 +573,14 @@ void Backend::setTrimSilence(bool enabled) {
     emit trimSilenceChanged();
 }
 
+void Backend::setNormalizeAudio(bool enabled) {
+    if (m_normalizeAudio == enabled)
+        return;
+    m_normalizeAudio = enabled;
+    saveSettings();
+    emit normalizeAudioChanged();
+}
+
 void Backend::setOpenWhenDone(bool enabled) {
     if (m_openWhenDone == enabled)
         return;
@@ -722,6 +730,7 @@ void Backend::loadSettings() {
     m_sponsorBlock = settings.value(QStringLiteral("sponsorBlock"), m_sponsorBlock).toBool();
     m_saveCoverFile = settings.value(QStringLiteral("saveCoverFile"), m_saveCoverFile).toBool();
     m_trimSilence = settings.value(QStringLiteral("trimSilence"), m_trimSilence).toBool();
+    m_normalizeAudio = settings.value(QStringLiteral("normalizeAudio"), m_normalizeAudio).toBool();
     m_openWhenDone = settings.value(QStringLiteral("openWhenDone"), m_openWhenDone).toBool();
     const QString prefSrc = settings.value(QStringLiteral("preferredSource"), QStringLiteral("jiosaavn")).toString().trimmed().toLower();
     m_preferJioSaavn = (prefSrc != QStringLiteral("youtube"));
@@ -765,6 +774,7 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("sponsorBlock"), m_sponsorBlock);
     settings.setValue(QStringLiteral("saveCoverFile"), m_saveCoverFile);
     settings.setValue(QStringLiteral("trimSilence"), m_trimSilence);
+    settings.setValue(QStringLiteral("normalizeAudio"), m_normalizeAudio);
     settings.setValue(QStringLiteral("openWhenDone"), m_openWhenDone);
     settings.setValue(QStringLiteral("preferredSource"), m_preferJioSaavn ? QStringLiteral("jiosaavn") : QStringLiteral("youtube"));
     settings.setValue(QStringLiteral("coverSize"), m_coverSize);
@@ -1107,6 +1117,8 @@ void Backend::startDownloadBatch(const QVariantList &batchTracks, bool resetCoun
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
         args += QStringLiteral("--trim-silence");
+    if (m_normalizeAudio)
+        args += QStringLiteral("--normalize");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);
@@ -1283,6 +1295,8 @@ void Backend::retryFailed() {
         args += QStringLiteral("--save-cover");
     if (m_trimSilence)
         args += QStringLiteral("--trim-silence");
+    if (m_normalizeAudio)
+        args += QStringLiteral("--normalize");
     if (!m_rateLimit.isEmpty())
         args += {QStringLiteral("--limit-rate"), m_rateLimit};
     startWorker(Mode::Download, args);

@@ -310,6 +310,10 @@ ApplicationWindow {
             if (trimSilenceSwitch.checked !== backend.trimSilence)
                 trimSilenceSwitch.checked = backend.trimSilence
         }
+        function onNormalizeAudioChanged() {
+            if (normalizeSwitch.checked !== backend.normalizeAudio)
+                normalizeSwitch.checked = backend.normalizeAudio
+        }
         function onOpenWhenDoneChanged() {
             if (openWhenDoneSwitch.checked !== backend.openWhenDone)
                 openWhenDoneSwitch.checked = backend.openWhenDone
@@ -1883,6 +1887,17 @@ ApplicationWindow {
                             text: qsTr("Trim leading/trailing silence")
                             checked: backend.trimSilence
                             onToggled: if (backend.trimSilence !== checked) backend.trimSilence = checked
+                        }
+
+                        Switch {
+                            id: normalizeSwitch
+                            objectName: "normalizeSwitch"
+                            Layout.fillWidth: true
+                            enabled: !backend.busy
+                            font.pixelSize: 15
+                            text: qsTr("Normalize loudness (-14 LUFS)")
+                            checked: backend.normalizeAudio
+                            onToggled: if (backend.normalizeAudio !== checked) backend.normalizeAudio = checked
                         }
 
                         Switch {

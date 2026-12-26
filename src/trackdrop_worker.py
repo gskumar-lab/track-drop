@@ -2560,6 +2560,41 @@ def embed_metadata_ffmpeg(audio_path, track, audio_format, cover_path=None, lyri
     return False
 
 
+def normalize_loudness_ffmpeg(audio_path, audio_format, quality="0"):
+    """Normalize track loudness to -14 LUFS using ffmpeg's loudnorm filter."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not os.path.exists(audio_path):
+        return False
+    codec_map = {
+        "m4a": ["-c:a", "aac"],
+        "mp3": ["-c:a", "libmp3lame"],
+        "opus": ["-c:a", "libopus"],
+        "flac": ["-c:a", "flac"],
+        "ogg": ["-c:a", "libvorbis"],
+    }
+    if audio_format not in codec_map:
+        return False
+    base, ext = os.path.splitext(audio_path)
+    tmp_out = f"{base}.norm{ext}"
+    cmd = [ffmpeg, "-y", "-v", "error", "-i", audio_path, "-vn", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", *codec_map[audio_format]]
+    if audio_format not in ("flac",):
+        if quality and quality != "0":
+            cmd += ["-b:a", quality]
+        else:
+            cmd += ["-q:a", "0"]
+    cmd.append(tmp_out)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+        if res.returncode == 0 and os.path.exists(tmp_out):
+            os.replace(tmp_out, audio_path)
+            return True
+    except Exception:
+        pass
+    if os.path.exists(tmp_out):
+        os.remove(tmp_out)
+    return False
+
+
 def _lyrics_match_ok(track, data):
     want_title = clean_text(track.get("title") or "")
     want_artist = clean_text((track.get("artist") or "").split(",")[0])
@@ -2650,6 +2685,41 @@ def trim_silence_ffmpeg(audio_path, audio_format, quality="0"):
     cmd.append(tmp_out)
     try:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        if res.returncode == 0 and os.path.exists(tmp_out):
+            os.replace(tmp_out, audio_path)
+            return True
+    except Exception:
+        pass
+    if os.path.exists(tmp_out):
+        os.remove(tmp_out)
+    return False
+
+
+def normalize_loudness_ffmpeg(audio_path, audio_format, quality="0"):
+    """Normalize track loudness to -14 LUFS using ffmpeg's loudnorm filter."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not os.path.exists(audio_path):
+        return False
+    codec_map = {
+        "m4a": ["-c:a", "aac"],
+        "mp3": ["-c:a", "libmp3lame"],
+        "opus": ["-c:a", "libopus"],
+        "flac": ["-c:a", "flac"],
+        "ogg": ["-c:a", "libvorbis"],
+    }
+    if audio_format not in codec_map:
+        return False
+    base, ext = os.path.splitext(audio_path)
+    tmp_out = f"{base}.norm{ext}"
+    cmd = [ffmpeg, "-y", "-v", "error", "-i", audio_path, "-vn", "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", *codec_map[audio_format]]
+    if audio_format not in ("flac",):
+        if quality and quality != "0":
+            cmd += ["-b:a", quality]
+        else:
+            cmd += ["-q:a", "0"]
+    cmd.append(tmp_out)
+    try:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
         if res.returncode == 0 and os.path.exists(tmp_out):
             os.replace(tmp_out, audio_path)
             return True
@@ -2764,6 +2834,8 @@ def _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, 
     emit({"type": "progress", "index": track["index"], "percent": 100})
     if trim_silence and actual_fmt in ("m4a", "mp3", "opus"):
         trim_silence_ffmpeg(final, actual_fmt, quality)
+    if os.environ.get("TRACKDROP_NORMALIZE") == "1" and actual_fmt in ("m4a", "mp3", "opus", "flac", "ogg"):
+        normalize_loudness_ffmpeg(final, actual_fmt, quality)
     lyrics_text = (
         fetch_and_save_lyrics(track, final, write_lrc=save_lyrics)
         if (save_lyrics or embed_lyrics) and not track.get("is_podcast")
@@ -3660,6 +3732,7 @@ def main():
     download.add_argument("--sponsorblock", action="store_true")
     download.add_argument("--save-cover", action="store_true")
     download.add_argument("--trim-silence", action="store_true")
+    download.add_argument("--normalize", action="store_true")
     download.add_argument("--cookies", default="")
     download.add_argument("--proxy", default="")
     download.add_argument("--match-only", action="store_true")
@@ -3694,6 +3767,8 @@ def main():
                 os.environ["TRACKDROP_PROXY"] = args.proxy
             if getattr(args, "deezer_arl", ""):
                 os.environ["TRACKDROP_DEEZER_ARL"] = args.deezer_arl
+            if getattr(args, "normalize", False):
+                os.environ["TRACKDROP_NORMALIZE"] = "1"
             download_all(args.tracks, args.out, args.format, args.limit,
                          embed_art=not args.no_art, force=args.force, jobs=args.jobs,
                          match_jobs=args.match_jobs, use_spotify_cover=not args.no_spotify_cover,

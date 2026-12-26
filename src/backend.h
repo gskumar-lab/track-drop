@@ -33,6 +33,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool sponsorBlock READ sponsorBlock WRITE setSponsorBlock NOTIFY sponsorBlockChanged)
     Q_PROPERTY(bool saveCoverFile READ saveCoverFile WRITE setSaveCoverFile NOTIFY saveCoverFileChanged)
     Q_PROPERTY(bool trimSilence READ trimSilence WRITE setTrimSilence NOTIFY trimSilenceChanged)
+    Q_PROPERTY(bool normalizeAudio READ normalizeAudio WRITE setNormalizeAudio NOTIFY normalizeAudioChanged)
     Q_PROPERTY(bool openWhenDone READ openWhenDone WRITE setOpenWhenDone NOTIFY openWhenDoneChanged)
     Q_PROPERTY(bool preferJioSaavn READ preferJioSaavn WRITE setPreferJioSaavn NOTIFY preferJioSaavnChanged)
     Q_PROPERTY(int coverSize READ coverSize WRITE setCoverSize NOTIFY coverSizeChanged)
@@ -106,6 +107,8 @@ public:
     void setSaveCoverFile(bool enabled);
     bool trimSilence() const { return m_trimSilence; }
     void setTrimSilence(bool enabled);
+    bool normalizeAudio() const { return m_normalizeAudio; }
+    void setNormalizeAudio(bool enabled);
     bool openWhenDone() const { return m_openWhenDone; }
     void setOpenWhenDone(bool enabled);
     bool preferJioSaavn() const { return m_preferJioSaavn; }
@@ -207,6 +210,7 @@ signals:
     void sponsorBlockChanged();
     void saveCoverFileChanged();
     void trimSilenceChanged();
+    void normalizeAudioChanged();
     void openWhenDoneChanged();
     void preferJioSaavnChanged();
     void coverSizeChanged();
@@ -282,6 +286,7 @@ private:
     bool m_sponsorBlock = false;
     bool m_saveCoverFile = false;
     bool m_trimSilence = false;
+    bool m_normalizeAudio = false;
     bool m_openWhenDone = false;
     bool m_preferJioSaavn = true;
     int m_coverSize = 0;
