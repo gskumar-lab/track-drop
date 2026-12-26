@@ -67,6 +67,7 @@ class Backend : public QObject {
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY countsChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
+    Q_PROPERTY(int lowConfidenceCount READ lowConfidenceCount NOTIFY tracksChanged)
     Q_PROPERTY(QString previewingUri READ previewingUri NOTIFY previewChanged)
     Q_PROPERTY(QVariantList candidateMatches READ candidateMatches NOTIFY candidatesChanged)
     Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
@@ -158,6 +159,7 @@ public:
     int downloadedCount() const { return m_downloaded; }
     int failedCount() const { return m_failed; }
     int skippedCount() const { return m_skipped; }
+    int lowConfidenceCount() const;
     QString previewingUri() const { return m_previewingUri; }
     QVariantList candidateMatches() const { return m_candidateMatches; }
     bool loadingCandidates() const { return m_loadingCandidates; }

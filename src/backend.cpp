@@ -1833,6 +1833,15 @@ void Backend::handleFetchLine(const QJsonObject &object) {
         setStatus(QStringLiteral("fetched"), m_playlistTitle);
 }
 
+int Backend::lowConfidenceCount() const {
+    int count = 0;
+    for (const QVariant &item : m_tracks) {
+        if (item.toMap().value(QStringLiteral("confidence")).toString() == QStringLiteral("low"))
+            ++count;
+    }
+    return count;
+}
+
 void Backend::updateTrack(const QJsonObject &object) {
     const int index = object.value(QStringLiteral("index")).toInt();
     for (qsizetype i = 0; i < m_tracks.size(); ++i) {

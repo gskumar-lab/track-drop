@@ -198,5 +198,9 @@
   "Filter loaded tracks": "Filter loaded tracks",
   "Filter tracks… (Ctrl+F)": "Filter tracks… (Ctrl+F)",
   "No tracks match this filter": "No tracks match this filter",
-  "Reset filter": "Reset filter"
+  "Reset filter": "Reset filter",
+  "%1 low confidence": "%1 low confidence",
+  "Low confidence (%1)": "Low confidence (%1)",
+  "Matched: %1 found, %2 low confidence": "Matched: %1 found, %2 low confidence",
+  "Matched with errors: %1 found, %2 failed, %3 low confidence": "Matched with errors: %1 found, %2 failed, %3 low confidence"
 }

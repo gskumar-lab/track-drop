@@ -198,5 +198,9 @@
   "Filter loaded tracks": "Filtrer indlæste numre",
   "Filter tracks… (Ctrl+F)": "Filtrer numre… (Ctrl+F)",
   "No tracks match this filter": "Ingen numre matcher dette filter",
-  "Reset filter": "Nulstil filter"
+  "Reset filter": "Nulstil filter",
+  "%1 low confidence": "%1 lav tillid",
+  "Low confidence (%1)": "Lav tillid (%1)",
+  "Matched: %1 found, %2 low confidence": "Matchet: %1 fundet, %2 lav tillid",
+  "Matched with errors: %1 found, %2 failed, %3 low confidence": "Matchet med fejl: %1 fundet, %2 mislykket, %3 lav tillid"
 }

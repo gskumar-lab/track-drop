@@ -226,14 +226,17 @@ ApplicationWindow {
             return qsTr("Finished: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
         case "matched":
-            return qsTr("Matched: %1 found, %2 failed")
-                .arg(backend.downloadedCount).arg(backend.failedCount)
+            return backend.lowConfidenceCount > 0
+                ? qsTr("Matched: %1 found, %2 low confidence").arg(backend.downloadedCount).arg(backend.lowConfidenceCount)
+                : qsTr("Matched: %1 found, %2 failed").arg(backend.downloadedCount).arg(backend.failedCount)
         case "done_with_errors":
             return qsTr("Finished with errors: %1 downloaded, %2 already present, %3 failed")
                 .arg(backend.downloadedCount).arg(backend.skippedCount).arg(backend.failedCount)
         case "matched_with_errors":
-            return qsTr("Matched with errors: %1 found, %2 failed")
-                .arg(backend.downloadedCount).arg(backend.failedCount)
+            return backend.lowConfidenceCount > 0
+                ? qsTr("Matched with errors: %1 found, %2 failed, %3 low confidence").arg(backend.downloadedCount).arg(backend.failedCount).arg(backend.lowConfidenceCount)
+                : qsTr("Matched with errors: %1 found, %2 failed")
+                    .arg(backend.downloadedCount).arg(backend.failedCount)
         case "error": return qsTr("Error: %1").arg(backend.statusDetail)
         case "paused": return qsTr("Paused — %1 of %2 finished").arg(backend.downloadedCount + backend.skippedCount + backend.failedCount).arg(backend.tracks.length)
         case "cancelled": return qsTr("Cancelled.")
@@ -714,6 +717,36 @@ ApplicationWindow {
                                 onClicked: win.hideFinished = !win.hideFinished
                             }
                             Rectangle {
+                                id: lowConfFilterPill
+                                objectName: "lowConfFilterPill"
+                                visible: backend.lowConfidenceCount > 0
+                                implicitWidth: lowConfFilterLabel.implicitWidth + 16
+                                implicitHeight: 26
+                                radius: Math.min(6, theme.radius)
+                                color: win.trackFilterKind === "low"
+                                       ? Qt.rgba((theme.colors.yellow || "#e5c07b").r, (theme.colors.yellow || "#e5c07b").g, (theme.colors.yellow || "#e5c07b").b, 0.28)
+                                       : (lowConfPillMouse.containsMouse
+                                          ? Qt.rgba((theme.colors.yellow || "#e5c07b").r, (theme.colors.yellow || "#e5c07b").g, (theme.colors.yellow || "#e5c07b").b, 0.20)
+                                          : Qt.rgba((theme.colors.yellow || "#e5c07b").r, (theme.colors.yellow || "#e5c07b").g, (theme.colors.yellow || "#e5c07b").b, 0.12))
+                                border.color: theme.colors.yellow || "#e5c07b"
+                                border.width: win.trackFilterKind === "low" ? 1.5 : 1
+                                Label {
+                                    id: lowConfFilterLabel
+                                    anchors.centerIn: parent
+                                    text: qsTr("%1 low confidence").arg(backend.lowConfidenceCount)
+                                    color: theme.colors.yellow || theme.foreground
+                                    font.pixelSize: 12
+                                    font.bold: win.trackFilterKind === "low"
+                                }
+                                MouseArea {
+                                    id: lowConfPillMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.trackFilterKind = (win.trackFilterKind === "low" ? "all" : "low")
+                                }
+                            }
+                            Rectangle {
                                 objectName: "linkTypeBadge"
                                 visible: backend.linkType !== ""
                                 implicitWidth: linkTypeText.implicitWidth + 14
@@ -811,7 +844,17 @@ ApplicationWindow {
                                 implicitHeight: 34
                                 font.pixelSize: 13
                                 popup.font.pixelSize: 14
-                                model: [qsTr("All"), qsTr("Low confidence"), qsTr("Failed"), qsTr("Waiting"), qsTr("Saved"), "JioSaavn", "YouTube"]
+                                model: [
+                                    qsTr("All"),
+                                    backend.lowConfidenceCount > 0
+                                        ? qsTr("Low confidence (%1)").arg(backend.lowConfidenceCount)
+                                        : qsTr("Low confidence"),
+                                    qsTr("Failed"),
+                                    qsTr("Waiting"),
+                                    qsTr("Saved"),
+                                    "JioSaavn",
+                                    "YouTube"
+                                ]
                                 readonly property var values: ["all", "low", "error", "pending", "saved", "jiosaavn", "youtube"]
                                 currentIndex: Math.max(0, values.indexOf(win.trackFilterKind))
                                 onActivated: function(index) {
