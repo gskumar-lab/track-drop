@@ -44,12 +44,12 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 ## How to use it
 
 1. Open **TrackDrop**.
-2. Copy a **song**, **album**, **playlist**, or **podcast** link from **Spotify** (including `spotify.link` short links and `show`/`episode` links), **Apple Music**, **Apple Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or a **direct RSS feed** — or simply type any **song, album, artist, or podcast name** to search across **JioSaavn**, **Deezer**, **YouTube Music**, **Apple Podcasts**, and **Spotify** *(when API credentials are configured)*.
-3. Paste a link (using the inline **Paste** button, or **×** to clear) or type a search query into the top box (or drag-and-drop any supported URL onto the window) and click **Load** / **Search** (`Ctrl+Return`).
-   - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Playlist**, **Podcast**, or **Search** query (including phonetic/romanization variants such as `Ratchasan` ↔ `Ratsasan`), and lets you refine searches inline or filter results by type (**All**, **Songs**, **Albums**, **Playlists**, **Podcasts**) and **Source** (`JioSaavn`, `Spotify`, `Deezer`, `YouTube Music`, `Apple Podcasts`). *(Spotify podcasts are resolved to the publisher's public RSS feed and downloaded directly with `Range` resume support.)*
+2. Copy a **song**, **album**, **artist**, **playlist**, or **podcast** link from **Spotify** (including `spotify.link` short links and `show`/`episode` links), **Apple Music**, **Apple Podcasts**, **Deezer**, **JioSaavn**, **YouTube**, **YouTube Music**, **SoundCloud**, **Bandcamp**, or a **direct RSS feed** — or simply type any **song, album, artist, or podcast name** to search across **JioSaavn**, **Deezer**, **YouTube Music**, **Apple Podcasts**, and **Spotify** *(when API credentials are configured)*.
+3. Paste a link (using the inline **Paste** button, or **×** to clear) or type a search query into the top box (or drag-and-drop any supported URL onto the window) and click **Load** / **Search** (`Ctrl+Return`). You can also click **Recent** in the top bar to re-open recently loaded links.
+   - TrackDrop automatically detects whether it's a **Single song**, **Album**, **Artist**, **Playlist**, **Podcast**, or **Search** query (including phonetic/romanization variants such as `Ratchasan` ↔ `Ratsasan`), and lets you refine searches inline or filter results by type (**All**, **Songs**, **Albums**, **Playlists**, **Podcasts**) and **Source** (`JioSaavn`, `Spotify`, `Deezer`, `YouTube Music`, `Apple Podcasts`). *(Spotify podcasts are resolved to the publisher's public RSS feed and downloaded directly with `Range` resume support.)*
 4. Optionally uncheck tracks you don't want (or use **Remaining** / **Failed** / **Hide saved**), click **▶** to play a 30s preview (requires `ffplay` or `mpv`), or click **Match** (**Fix match** on low-confidence/failed rows) to search top JioSaavn, YouTube, and Deezer candidates (**Find matches**) or paste a custom YouTube/JioSaavn/Deezer URL.
 5. Choose your **Output folder** (default: `~/Music/TrackDrop`). By default, TrackDrop keeps each source's **original audio format** without re-encoding (e.g., `.mp3` for podcast RSS, `.m4a` for JioSaavn, native Opus/M4A for YouTube). Check **Convert audio format** if you want to convert to **Format** (`m4a`, `mp3`, or `opus`) and **Quality** (`Best`, `320k`, `192k`, `128k`).
-6. Click **Match only** to preview matches (`✓` good / `⚠` low confidence, with a matched source badge such as `JioSaavn 320k`, `YouTube Music`, or `Deezer`) without downloading, or click **Download** (`Ctrl+S`). Already-matched tracks are reused automatically when you click **Download**.
+6. Click **Match only** to preview matches (`✓` good / `⚠` low confidence, with a matched source badge such as `JioSaavn 320k`, `YouTube Music`, or `Deezer`) without downloading, or click **Download** (`Ctrl+S`). You can **Pause** and **Resume** an active download batch at any time, and already-matched tracks are reused automatically.
    - Playlists and albums are saved inside their own subfolder.
    - Already-downloaded files are skipped automatically (tracked by filename and `.trackdrop-index.json` URI index so changing filename templates still avoids duplicates); failed tracks are automatically retried once at the end of the batch, and you can also click **Retry failed**.
 
@@ -72,7 +72,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Plex / Jellyfin / Navidrome preset**: One-click button in Settings to configure `Artist/Album (Year)/01 - Title` folders, embedded/folder cover art, and `.lrc` lyrics.
 - **Download speed limit**: Cap download bandwidth (`Unlimited`, `500 KB/s`, `1 MB/s`, `2 MB/s`, or `5 MB/s`).
 - **YouTube cookies**, **Proxy URL**, & **Piped / Invidious**: Use browser cookies (`firefox`, `chrome`, `chromium`, `brave`, `edge`), an HTTP/SOCKS5 proxy, or a custom Piped/Invidious instance URL as a fallback when YouTube rate-limits or blocks requests.
-- **Trim non-music intros/outros (SponsorBlock)** & **Trim leading/trailing silence**: Strip spoken intros/outros or dead air.
+- **Trim non-music intros/outros (SponsorBlock)**, **Trim leading/trailing silence**, & **Normalize loudness (-14 LUFS)**: Strip spoken intros/outros, dead air, or normalize track volume consistently.
 - **Save `cover.jpg` in album/playlist folder** & **Open output folder when done**: Extra library-folder convenience toggles.
 - **Export `.m3u8` playlist**: Save a `.m3u8` playlist file in the output folder.
 - **Save `.lrc` lyrics** & **Embed lyrics in audio tags**: Fetch verified `.lrc` lyrics via LRCLIB and/or embed them directly into `.m4a` / `.mp3` / `.opus` tags.
@@ -111,7 +111,7 @@ You can also run TrackDrop from the terminal:
 ```sh
 trackdrop doctor
 trackdrop fetch <url>
-trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--cover-size 0|640|300] [--musicbrainz] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
+trackdrop download <url> --out DIR [--format original|m4a|mp3|opus] [--quality 0|320K|192K|128K] [--template STR] [--limit N] [--limit-rate RATE] [--jobs N] [--match-jobs N] [--no-art] [--no-spotify-cover] [--force] [--m3u8] [--lyrics] [--embed-lyrics] [--sponsorblock] [--save-cover] [--trim-silence] [--normalize] [--cover-size 0|640|300] [--musicbrainz] [--prefer-jiosaavn|--no-prefer-jiosaavn] [--deezer-arl TOKEN] [--cookies SRC] [--proxy URL] [--match-only]
 trackdrop --help
 trackdrop --version
 ```
