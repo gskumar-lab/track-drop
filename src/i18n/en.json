@@ -190,5 +190,6 @@
   "Cancel the task now and clean up partial files": "Cancel the task now and clean up partial files",
   "Choose how to handle the running task:": "Choose how to handle the running task:",
   "Hide the window, finish the task, and notify when done": "Hide the window, finish the task, and notify when done",
-  "Save remaining tracks and resume next time": "Save remaining tracks and resume next time"
+  "Save remaining tracks and resume next time": "Save remaining tracks and resume next time",
+  "Open Settings": "Open Settings"
 }

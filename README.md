@@ -132,7 +132,7 @@ Running `trackdrop <url>` opens the window with that link ready to load.
 
 ## Good to know
 
-- **50-track embed limit**: Without optional Spotify API credentials in **Settings**, Spotify's public embed page includes up to 50 tracks per playlist.
+- **~100-track embed limit**: Without optional Spotify API credentials in **Settings**, Spotify's public embed page includes up to ~100 tracks per playlist (TrackDrop shows a banner with a quick **Open Settings** shortcut when a playlist hits this cap).
 - **Public links only**: Private playlists and personalized mixes (like Discover Weekly) require a logged-in Spotify session and won't load here.
 - **IPv4-first networking**: Network requests prefer IPv4 first (with IPv6 fallback) to avoid IPv6 stalls on dual-stack networks.
 - **Terminal logs**: Launching `trackdrop` from a terminal prints live search, match, source, and download logs to `stderr`.

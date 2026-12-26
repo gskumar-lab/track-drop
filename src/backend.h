@@ -51,6 +51,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString playlistTitle READ playlistTitle NOTIFY playlistChanged)
     Q_PROPERTY(QString playlistSubtitle READ playlistSubtitle NOTIFY playlistChanged)
     Q_PROPERTY(QString playlistCover READ playlistCover NOTIFY playlistChanged)
+    Q_PROPERTY(QString playlistWarning READ playlistWarning NOTIFY playlistChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
     Q_PROPERTY(QString statusCode READ statusCode NOTIFY statusChanged)
     Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusChanged)
@@ -140,6 +141,7 @@ public:
     QString playlistTitle() const { return m_playlistTitle; }
     QString playlistSubtitle() const { return m_playlistSubtitle; }
     QString playlistCover() const { return m_playlistCover; }
+    QString playlistWarning() const { return m_playlistWarning; }
     QVariantList tracks() const { return m_tracks; }
     QString statusCode() const { return m_statusCode; }
     QString statusDetail() const { return m_statusDetail; }
@@ -312,6 +314,7 @@ private:
     QString m_playlistSubtitle;
     QString m_playlistCover;
     QString m_playlistType;
+    QString m_playlistWarning;
     QVariantList m_tracks;
     QString m_statusCode = "idle";
     QString m_statusDetail;

@@ -1059,6 +1059,7 @@ void Backend::fetchPlaylist() {
     m_playlistSubtitle.clear();
     m_playlistCover.clear();
     m_playlistType.clear();
+    m_playlistWarning.clear();
     emit tracksChanged();
     emit playlistChanged();
     emit countsChanged();
@@ -1511,6 +1512,7 @@ void Backend::clear() {
     m_playlistSubtitle.clear();
     m_playlistCover.clear();
     m_playlistType.clear();
+    m_playlistWarning.clear();
     m_linkType.clear();
     m_tracks.clear();
     m_downloaded = m_failed = m_skipped = 0;
@@ -1725,6 +1727,7 @@ void Backend::handleFetchLine(const QJsonObject &object) {
     m_playlistSubtitle = object.value(QStringLiteral("subtitle")).toString();
     m_playlistCover = object.value(QStringLiteral("cover")).toString();
     m_playlistType = object.value(QStringLiteral("type")).toString();
+    m_playlistWarning = object.value(QStringLiteral("warning")).toString();
     if (!m_playlistType.isEmpty() && m_linkType != m_playlistType) {
         m_linkType = m_playlistType;
         emit linkTypeChanged();

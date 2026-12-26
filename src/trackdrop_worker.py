@@ -248,6 +248,7 @@ _PHONETIC_SUBS = (
     (re.compile(r"tch"), "ts"),
     (re.compile(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|$)"), r"\1"),
     (re.compile(r"ey\b"), "e"),
+    (re.compile(r"ae"), "e"),
     (re.compile(r"aa+"), "a"),
     (re.compile(r"ee+"), "i"),
     (re.compile(r"oo+"), "u"),
@@ -260,6 +261,13 @@ def _phonetic_romanize(text):
     out = (text or "").casefold()
     for pat, repl in _PHONETIC_SUBS:
         out = pat.sub(repl, out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def _phonetic_artist(text):
+    """Normalize Indian/regional artist transliteration variants (e.g. Ajai/Ajay, Chakravarthi/Chakraborty)."""
+    out = _phonetic_romanize(text)
+    out = out.replace("v", "b").replace("y", "i").replace("ch", "c")
     return re.sub(r"\s+", " ", out).strip()
 
 
@@ -278,10 +286,11 @@ def _expand_romanization_queries(query, max_variants=2):
     v1 = re.sub(r"([aeiou])h(?=[bcdfghjklmnpqrstvwxyz]|\b)", r"\1", v1, flags=re.IGNORECASE)
     if v1.casefold() != q.casefold():
         variants.append(v1)
-    # 2. Long-vowel / aspirate simplification (e.g. Vidaamuyarchi -> Vidamuyarchi).
+    # 2. Long-vowel / aspirate simplification (e.g. Vidaamuyarchi -> Vidamuyarchi, Kalyaana Thaen -> Kalyana Then).
     v2 = re.sub(r"aa+", "a", q, flags=re.IGNORECASE)
     v2 = re.sub(r"ee+", "i", v2, flags=re.IGNORECASE)
     v2 = re.sub(r"oo+", "u", v2, flags=re.IGNORECASE)
+    v2 = re.sub(r"ae", "e", v2, flags=re.IGNORECASE)
     if v2.casefold() == q.casefold():
         v2 = re.sub(r"([tdkgpb])h", r"\1", q, flags=re.IGNORECASE)
     if v2.casefold() != q.casefold() and all(v2.casefold() != x.casefold() for x in variants):
@@ -373,7 +382,11 @@ def parse_embed(html, embed_url):
             "uri": entry.get("uri", ""),
             "preview": (entry.get("audioPreview") or {}).get("url", ""),
         })
-    return {
+    total_tracks = int(entity.get("trackCount") or (entity.get("tracks") or {}).get("total") or 0)
+    truncated = entity_type == "playlist" and (
+        (total_tracks > len(tracks)) or len(tracks) >= 95
+    )
+    out = {
         "title": (entity.get("title") or entity.get("name") or "").strip(),
         "subtitle": (entity.get("subtitle") or "").strip(),
         "cover": cover,
@@ -381,6 +394,12 @@ def parse_embed(html, embed_url):
         "url": embed_url,
         "tracks": tracks,
     }
+    if truncated:
+        out["warning"] = (
+            "Spotify's zero-login preview caps playlists at ~100 tracks. "
+            "Add a free Spotify Client ID & Secret in Settings to load all tracks."
+        )
+    return out
 
 
 def _spotify_api_token(client_id, client_secret):
@@ -885,7 +904,9 @@ def parse_jiosaavn_search_results(results):
 
 
 def search_jiosaavn_matches(track):
-    lead = (track.get("artist") or "").split(",")[0].strip()
+    lead_raw = (track.get("artist") or "").split(",")[0].strip()
+    lead_words = lead_raw.split()
+    lead = " ".join(lead_words[:3]) if len(lead_words) > 3 else lead_raw
     title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
     queries = [q for q in (f"{title} {lead}".strip(), title) if q]
     for alt in _expand_romanization_queries(title, max_variants=1):
@@ -905,7 +926,7 @@ def search_jiosaavn_matches(track):
                     all_cands.append(cand)
             if all_cands:
                 ranked = ranked_matches(track, all_cands)
-                if any(not m.get("low_confidence") for m in ranked):
+                if any(m.get("confidence") != "low" for m in ranked):
                     return ranked
         except Exception:
             continue
@@ -1546,14 +1567,34 @@ def fetch_playlist(url, html_file=None):
     if not parsed:
         raise ValueError("That is not a Spotify, Apple Music, Deezer, JioSaavn, YouTube, SoundCloud, or Bandcamp link")
     kind, identifier, embed_url = parsed
+    api_error = ""
     if not html_file:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
         csec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip()
         if cid and csec:
             try:
                 return fetch_spotify_api(kind, identifier, cid, csec)
+            except urllib.error.HTTPError as exc:
+                body = ""
+                try:
+                    body = exc.read().decode("utf-8", "replace").strip()
+                except Exception:
+                    pass
+                if exc.code == 403 and "premium" in body.lower():
+                    api_error = (
+                        "Spotify API requires an active Spotify Premium subscription on the app owner's account "
+                        "— using zero-login preview (~100-track cap)."
+                    )
+                else:
+                    api_error = (
+                        "Spotify API credentials failed — using zero-login preview (~100-track cap). "
+                        "Check your Client ID & Secret in Settings."
+                    )
             except Exception:
-                pass
+                api_error = (
+                    "Spotify API credentials failed — using zero-login preview (~100-track cap). "
+                    "Check your Client ID & Secret in Settings."
+                )
     if html_file:
         with open(html_file, encoding="utf-8") as f:
             html = f.read()
@@ -1569,7 +1610,10 @@ def fetch_playlist(url, html_file=None):
             html = fetch_html_curl(embed_url)
             if not html:
                 raise
-    return parse_embed(html, embed_url)
+    res = parse_embed(html, embed_url)
+    if api_error:
+        res["warning"] = api_error
+    return res
 
 
 def search_jiosaavn_catalog(query):
@@ -2198,6 +2242,36 @@ def _has_disallowed_variant(title, cand_title):
     )
 
 
+def _single_artist_matches(a, cand_title, cand_channel, cand_artist, cand_desc="", split_cands=(), cand_tokens=None):
+    if (
+        a in cand_artist
+        or a in cand_title
+        or a in cand_channel
+        or (cand_desc and a in cand_desc)
+        or _fuzzy_ratio(a, cand_artist) >= 0.85
+        or _fuzzy_ratio(a, cand_channel) >= 0.85
+    ):
+        return True
+    pa = _phonetic_artist(a)
+    for ca in split_cands:
+        if _fuzzy_ratio(a, ca) >= 0.82 or (pa and _fuzzy_ratio(pa, _phonetic_artist(ca)) >= 0.82):
+            return True
+    a_tokens = set(a.split())
+    if cand_tokens and len(a_tokens) >= 3:
+        shared = len(a_tokens & cand_tokens)
+        if shared >= 2 and shared / len(a_tokens) >= 0.5:
+            return True
+    return False
+
+
+def _candidate_artist_parts(candidate):
+    raw_artist = candidate.get("artist") or ""
+    raw_channel = candidate.get("channel") or ""
+    split_cands = [clean_text(p) for p in re.split(r"[,&/]", f"{raw_artist},{raw_channel}") if clean_text(p)]
+    cand_tokens = set((clean_text(raw_artist) + " " + clean_text(raw_channel)).split())
+    return split_cands, cand_tokens
+
+
 def _any_artist_matches(artists, candidate, official=False):
     if not artists:
         return True
@@ -2205,15 +2279,9 @@ def _any_artist_matches(artists, candidate, official=False):
     cand_channel = clean_text(candidate.get("channel") or "")
     cand_artist = clean_text(candidate.get("artist") or "")
     cand_desc = clean_text((candidate.get("description") or "").lower()) if official else ""
+    split_cands, cand_tokens = _candidate_artist_parts(candidate)
     for a in artists:
-        if (
-            a in cand_artist
-            or a in cand_title
-            or a in cand_channel
-            or (cand_desc and a in cand_desc)
-            or _fuzzy_ratio(a, cand_artist) >= 0.85
-            or _fuzzy_ratio(a, cand_channel) >= 0.85
-        ):
+        if _single_artist_matches(a, cand_title, cand_channel, cand_artist, cand_desc, split_cands, cand_tokens):
             return True
     return False
 
@@ -2292,14 +2360,12 @@ def score_candidate(track, candidate):
     elif p_title and p_title in p_cand:
         score += 20
 
+    split_cands, cand_tokens = _candidate_artist_parts(candidate)
+
     def _artist_matches(a):
-        return (
-            a in cand_artist
-            or a in cand_title
-            or a in cand_channel
-            or (official and a in cand_desc_clean)
-            or _fuzzy_ratio(a, cand_artist) >= 0.85
-            or _fuzzy_ratio(a, cand_channel) >= 0.85
+        return _single_artist_matches(
+            a, cand_title, cand_channel, cand_artist,
+            cand_desc_clean if official else "", split_cands, cand_tokens,
         )
 
     if artists:
@@ -2953,7 +3019,15 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             if ok:
                 return _tag_and_finish(track, res_or_err, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
             last_error = f"{last_error}; Piped fallback: {res_or_err}" if last_error else res_or_err
-        return "error", "", last_error or f"yt-dlp exited with status {last_code}"
+        err_msg = last_error or f"yt-dlp exited with status {last_code}"
+        low_err = err_msg.lower()
+        if (
+            not os.environ.get("TRACKDROP_COOKIES", "").strip()
+            and not _piped_base_url()
+            and any(k in low_err for k in ("sign in to confirm", "not a bot", "429", "too many requests"))
+        ):
+            err_msg += " (Tip: set YouTube cookies or a Piped/Invidious URL in Settings)"
+        return "error", "", err_msg
 
     if audio_format == "original":
         found_orig = _find_existing_original(out_dir, stem)
@@ -3699,6 +3773,18 @@ def selftest():
     assert _phonetic_romanize("Ratchasan") == _phonetic_romanize("Ratsasan")
     assert _phonetic_romanize("Elangathu Veesudhe") == _phonetic_romanize("Elangathu Veesudhey")
     assert "Ratsasan" in _expand_romanization_queries("Ratchasan")
+    assert ranked_matches(
+        {"title": "Unna Vida", "artist": "Kamal Haasan, Shreya Ghoshal", "duration_ms": 385000},
+        [{"title": "Unna Vida", "channel": "Kamal Hassan, Shreya Goshal", "duration": 385, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
+    assert ranked_matches(
+        {"title": "Endhan Nenjil", "artist": "S.Janaki K.J. Yesudas", "duration_ms": 289000},
+        [{"title": "Endhan Nenjil", "channel": "K.J. Yesudas, S. Janaki", "duration": 289, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
+    assert ranked_matches(
+        {"title": "Isaiyil Thodanguthamma", "artist": "Ajai Chakravarthi", "duration_ms": 344000},
+        [{"title": "Isaiyil Thodanguthamma", "channel": "Ajay Chakraborty", "duration": 345, "jiosaavn_enc": "x"}],
+    )[0]["confidence"] == "good"
     print("selftest ok")
 
 
