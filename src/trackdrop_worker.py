@@ -3368,7 +3368,8 @@ def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True,
         key=lambda m: (
             1 if m.get("confidence") == "good" else 0,
             1 if (all_low and _has_full_title_coverage(track_title, m.get("title") or "")) else 0,
-            m.get("score", 0) + (5.0 if prefer_jiosaavn and m.get("source") == "JioSaavn" else 0.0),
+            m.get("score", 0)
+            + (5.0 if (prefer_jiosaavn and m.get("source") == "JioSaavn" and m.get("confidence") == "good") else 0.0),
             -(m.get("diff", 0)),
         ),
         reverse=True,
