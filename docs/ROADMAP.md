@@ -15,3 +15,6 @@ Planned medium and large features for future releases:
 - **Batch URL / `.txt` file queue**: Paste multiple links or drop a `.txt` file of URLs to queue and process them in one session.
 - **Browser bookmarklet & `trackdrop://` URL handler (inspired by MeTube)**: Register `x-scheme-handler/trackdrop` so a one-click browser bookmarklet sends the active page straight into TrackDrop.
 - **Scheduled playlist auto-sync (`systemd --user` timer)**: Auto-sync favorite playlists daily/weekly in the background using `--sync`.
+
+## 4. Updates & Maintenance
+- **Automatic / Manual update checker & updater**: Check GitHub releases (`vX.Y.Z`) manually from Settings (or optionally on startup) and pull, rebuild, and reinstall TrackDrop in-place with one click.
