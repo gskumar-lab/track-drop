@@ -29,7 +29,7 @@ namespace {
 QString detectLinkType(const QString &url) {
     const QString trimmed = url.trimmed();
     static const QRegularExpression spotifyPattern(
-        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/][A-Za-z0-9]+"),
+        QStringLiteral("(?:https?://open\\.spotify\\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track|artist)[:/][A-Za-z0-9]+"),
         QRegularExpression::CaseInsensitiveOption);
     const auto match = spotifyPattern.match(trimmed);
     if (match.hasMatch())
@@ -106,7 +106,7 @@ QString detectLinkType(const QString &url) {
     }
 
     static const QRegularExpression dzPattern(
-        QStringLiteral("^https?://(?:www\\.)?deezer\\.com/(?:[a-z]{2}/)?(track|album|playlist)/\\d+"),
+        QStringLiteral("^https?://(?:www\\.)?deezer\\.com/(?:[a-z]{2}/)?(track|album|playlist|artist)/\\d+"),
         QRegularExpression::CaseInsensitiveOption);
     const auto dzMatch = dzPattern.match(trimmed);
     if (dzMatch.hasMatch())

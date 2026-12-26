@@ -349,6 +349,7 @@ ApplicationWindow {
         case "track": return qsTr("Single song")
         case "album": return qsTr("Album")
         case "playlist": return qsTr("Playlist")
+        case "artist": return qsTr("Artist")
         case "podcast": return qsTr("Podcast")
         case "search": return qsTr("Search")
         default: return ""

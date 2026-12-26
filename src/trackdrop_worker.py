@@ -37,7 +37,7 @@ SHORT_SPOTIFY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 SPOTIFY_PATTERN = re.compile(
-    r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track)[:/]([A-Za-z0-9]+)",
+    r"(?:https?://open\.spotify\.com/(?:embed/)?(?:intl-[a-z-]+/)?|spotify:)(playlist|album|track|artist)[:/]([A-Za-z0-9]+)",
     re.IGNORECASE,
 )
 PODCAST_PATTERN = re.compile(
@@ -73,7 +73,7 @@ JIOSAAVN_PATTERN = re.compile(
     re.IGNORECASE,
 )
 DEEZER_PATTERN = re.compile(
-    r"^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(track|album|playlist)/(\d+)",
+    r"^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(track|album|playlist|artist)/(\d+)",
     re.IGNORECASE,
 )
 APPLE_SERIALIZED_DATA = re.compile(
@@ -347,7 +347,8 @@ def parse_embed(html, embed_url):
     entries = entries or []
 
     release_date = ((entity.get("releaseDate") or {}).get("isoString") or "")[:10]
-    album_name = (entity.get("title") or entity.get("name") or "").strip() if entity_type == "album" else ""
+    entity_title = (entity.get("title") or entity.get("name") or "").strip()
+    album_name = entity_title if entity_type == "album" else ""
 
     tracks = []
     for i, entry in enumerate(entries, 1):
@@ -358,6 +359,8 @@ def parse_embed(html, embed_url):
                 for a in entry["artists"]
                 if isinstance(a, dict) and a.get("name")
             )
+        if not artist and entity_type == "artist":
+            artist = entity_title
         entry_date = ((entry.get("releaseDate") or {}).get("isoString") or "")[:10] or release_date
         tracks.append({
             "index": i,
@@ -424,6 +427,30 @@ def fetch_spotify_api(kind, identifier, client_id, client_secret):
             "cover": cover,
             "preview": entity.get("preview_url") or "",
         })
+    elif kind == "artist":
+        top = api_get(f"https://api.spotify.com/v1/artists/{identifier}/top-tracks?market=US")
+        artist_name = (entity.get("name") or "").strip()
+        for idx, track_obj in enumerate(top.get("tracks") or [], 1):
+            if not isinstance(track_obj, dict) or not track_obj.get("name"):
+                continue
+            artists = ", ".join(a.get("name", "") for a in (track_obj.get("artists") or []) if a.get("name")) or artist_name
+            tr_album = track_obj.get("album") or {}
+            tr_alb_artists = ", ".join(a.get("name", "") for a in (tr_album.get("artists") or []) if a.get("name"))
+            tr_imgs = tr_album.get("images") or []
+            tracks.append({
+                "index": idx,
+                "disc": int(track_obj.get("disc_number") or 1),
+                "title": (track_obj.get("name") or "").strip(),
+                "artist": artists,
+                "album": (tr_album.get("name") or "").strip(),
+                "album_artist": tr_alb_artists or artist_name,
+                "date": (tr_album.get("release_date") or "")[:10],
+                "duration_ms": int(track_obj.get("duration_ms") or 0),
+                "uri": track_obj.get("uri", ""),
+                "isrc": ((track_obj.get("external_ids") or {}).get("isrc") or "").strip(),
+                "cover": tr_imgs[0].get("url", "") if tr_imgs else cover,
+                "preview": track_obj.get("preview_url") or "",
+            })
     else:
         page = entity.get("tracks") or {}
         album_name = (entity.get("name") or "").strip() if kind == "album" else ""
@@ -968,6 +995,27 @@ def fetch_deezer(url):
         raise ValueError("Invalid Deezer link")
     kind, item_id = match.group(1).lower(), match.group(2)
     data = _deezer_api(f"{kind}/{item_id}")
+    if kind == "artist":
+        top = _deezer_api(f"artist/{item_id}/top?limit=50")
+        name = (data.get("name") or "Deezer Artist").strip()
+        raw_top = top.get("data") or []
+        if not raw_top and name:
+            raw_top = _deezer_api("search/track?" + urllib.parse.urlencode({"q": f'artist:"{name}"', "limit": "25"})).get("data") or []
+        cover = (data.get("picture_xl") or data.get("picture_big") or "").strip()
+        tracks = [
+            _deezer_song_to_track(t, i, fallback_artist=name)
+            for i, t in enumerate(raw_top, 1) if isinstance(t, dict)
+        ]
+        if not tracks:
+            raise ValueError("No tracks found for that Deezer artist")
+        return {
+            "title": name,
+            "subtitle": "Top tracks",
+            "cover": cover,
+            "type": "artist",
+            "url": url.strip(),
+            "tracks": tracks,
+        }
     return parse_deezer_data(data, kind, url)
 
 
