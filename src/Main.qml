@@ -23,6 +23,33 @@ ApplicationWindow {
     readonly property color subtleText: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.72)
     property bool hideFinished: false
     property bool forceClose: false
+    property string trackFilterText: ""
+    property string trackFilterKind: "all"
+
+    function trackMatchesFilter(m) {
+        if (!m) return false
+        if (win.hideFinished && (m.status === "done" || m.status === "skipped"))
+            return false
+        if (win.trackFilterKind === "low" && m.confidence !== "low")
+            return false
+        if (win.trackFilterKind === "error" && m.status !== "error")
+            return false
+        if (win.trackFilterKind === "pending" && (m.status || "pending") !== "pending")
+            return false
+        if (win.trackFilterKind === "saved" && m.status !== "done" && m.status !== "skipped")
+            return false
+        if (win.trackFilterKind === "jiosaavn" && m.matchSource !== "JioSaavn")
+            return false
+        if (win.trackFilterKind === "youtube" && (m.matchSource || "").indexOf("YouTube") < 0)
+            return false
+        const q = win.trackFilterText.trim().toLowerCase()
+        if (q !== "") {
+            const hay = ((m.title || "") + " " + (m.artist || "") + " " + (m.matchTitle || "") + " " + (m.matchChannel || "")).toLowerCase()
+            if (hay.indexOf(q) < 0)
+                return false
+        }
+        return true
+    }
     onClosing: function(close) {
         if (backend.busy && !win.forceClose) {
             close.accepted = false
@@ -391,6 +418,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl+0", "Ctrl+Num+0"]; onActivated: win.resetZoom() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: backend.busy ? closeConfirmPopup.open() : Qt.quit() }
     Shortcut { sequence: "Ctrl+L"; onActivated: { urlField.forceActiveFocus(); urlField.selectAll() } }
+    Shortcut { sequence: "Ctrl+F"; enabled: backend.tracks.length > 1; onActivated: { trackFilterField.forceActiveFocus(); trackFilterField.selectAll() } }
     Shortcut { sequence: "Ctrl+Return"; onActivated: win.load() }
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
@@ -691,6 +719,69 @@ ApplicationWindow {
                             }
                         }
 
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: backend.tracks.length > 1
+                            spacing: 8
+                            TextField {
+                                id: trackFilterField
+                                objectName: "trackFilterField"
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                font.pixelSize: 13
+                                rightPadding: trackFilterClear.visible ? 32 : 10
+                                placeholderText: qsTr("Filter tracks… (Ctrl+F)")
+                                text: win.trackFilterText
+                                onTextChanged: if (win.trackFilterText !== text) win.trackFilterText = text
+                                selectByMouse: true
+                                Rectangle {
+                                    id: trackFilterClear
+                                    visible: trackFilterField.text.length > 0
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: trackFilterClearMouse.containsMouse
+                                           ? Qt.rgba(0.90, 0.28, 0.28, 0.28)
+                                           : Qt.rgba(0.90, 0.28, 0.28, 0.14)
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: "×"
+                                        font.pixelSize: 15
+                                        font.bold: true
+                                        color: theme.colors.red || "#e55353"
+                                    }
+                                    MouseArea {
+                                        id: trackFilterClearMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            trackFilterField.text = ""
+                                            trackFilterField.forceActiveFocus()
+                                        }
+                                    }
+                                }
+                            }
+                            ComboBox {
+                                id: trackFilterBox
+                                objectName: "trackFilterBox"
+                                Layout.preferredWidth: 162
+                                implicitHeight: 34
+                                font.pixelSize: 13
+                                popup.font.pixelSize: 14
+                                model: [qsTr("All"), qsTr("Low confidence"), qsTr("Failed"), qsTr("Waiting"), qsTr("Saved"), "JioSaavn", "YouTube"]
+                                readonly property var values: ["all", "low", "error", "pending", "saved", "jiosaavn", "youtube"]
+                                currentIndex: Math.max(0, values.indexOf(win.trackFilterKind))
+                                onActivated: function(index) {
+                                    if (index >= 0)
+                                        win.trackFilterKind = values[index]
+                                }
+                            }
+                        }
+
                         Rectangle {
                             Layout.fillWidth: true
                             visible: backend.playlistWarning !== ""
@@ -734,7 +825,7 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
-                                readonly property bool hiddenRow: win.hideFinished && (modelData.status === "done" || modelData.status === "skipped")
+                                readonly property bool hiddenRow: !win.trackMatchesFilter(modelData)
                                 visible: !hiddenRow
                                 width: ListView.view.width
                                 height: hiddenRow ? 0 : 56
@@ -1547,6 +1638,7 @@ ApplicationWindow {
                             Repeater {
                                 model: [
                                     { keys: "Ctrl+L", action: qsTr("Focus the link box") },
+                                    { keys: "Ctrl+F", action: qsTr("Filter loaded tracks") },
                                     { keys: "Ctrl+Return", action: qsTr("Load link or run search") },
                                     { keys: "Ctrl+S", action: qsTr("Start downloading") },
                                     { keys: "Ctrl+O", action: qsTr("Choose the output folder") },
