@@ -911,16 +911,19 @@ def search_jiosaavn_matches(track):
     lead_words = lead_raw.split()
     lead = " ".join(lead_words[:3]) if len(lead_words) > 3 else lead_raw
     title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
+    album = _search_title(track.get("album") or "") or (track.get("album") or "").strip()
     queries = [q for q in (f"{title} {lead}".strip(), title) if q]
     for alt in _expand_romanization_queries(title, max_variants=1):
         if lead:
             queries.append(f"{alt} {lead}".strip())
         queries.append(alt)
+    if album:
+        queries.append(f"{title} {album}".strip())
     all_cands = []
     seen_urls = set()
     for query in dict.fromkeys(queries):
         try:
-            data = _jiosaavn_api("search.getResults", {"q": query, "n": "6"})
+            data = _jiosaavn_api("search.getResults", {"q": query, "n": "10"})
             cands = parse_jiosaavn_search_results(data.get("results") or [])
             for cand in cands:
                 u = cand.get("webpage_url") or ""
@@ -2108,7 +2111,7 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
     ytm = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query)
     if songs_only:
         ytm += "#songs"
-    result = run_ytdlp(["--flat-playlist", "--playlist-end", "6", "--dump-single-json", ytm], timeout=60)
+    result = run_ytdlp(["--flat-playlist", "--playlist-end", "8", "--dump-single-json", ytm], timeout=60)
     if result.returncode == 0 and result.stdout.strip():
         try:
             entries = json.loads(result.stdout).get("entries") or []
@@ -2311,7 +2314,7 @@ def find_candidates(track):
                         found.append(sc_url)
             except json.JSONDecodeError:
                 pass
-    return query, found[:4], ytm_ids
+    return query, found[:5], ytm_ids
 
 
 def find_second_opinion_candidates(track, seen_urls):
@@ -2555,12 +2558,13 @@ def score_candidate(track, candidate):
 
     if target > 0:
         dur_limit = _duration_limit(target)
-        if diff <= 2:
+        if diff <= 3:
             score += 25
-        elif diff <= 5:
-            score += 12
-        quad_pen = ((diff * diff) / max(30.0, target)) * 45.0
-        score -= min(95.0, diff * 3.5 + quad_pen)
+        elif diff <= 6:
+            score += 14
+        excess = max(0.0, diff - 3.0)
+        quad_pen = ((excess * excess) / max(30.0, target)) * 45.0
+        score -= min(95.0, excess * 3.5 + quad_pen)
         if diff > dur_limit:
             score -= 35
         if diff > dur_limit * 2:
@@ -3196,6 +3200,32 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
     return _tag_and_finish(track, final, audio_format, quality, cover_path, embed_art, save_lyrics, embed_lyrics, trim_silence)
 
 
+def _has_full_title_coverage(track_title, cand_title):
+    """Return True when every token of track_title appears in cand_title (exact or phonetic)."""
+    title = clean_text(_search_title(track_title or "") or (track_title or ""))
+    cand = clean_text(cand_title or "")
+    if not title or not cand or _has_disallowed_variant(title, cand):
+        return False
+    if title in cand:
+        return True
+    p_title = _phonetic_romanize(title)
+    p_cand = _phonetic_romanize(cand)
+    if p_title and p_title in p_cand:
+        return True
+    t_tokens = set(title.split())
+    c_tokens = set(cand.split())
+    if t_tokens and t_tokens <= c_tokens:
+        return True
+    pt_tokens = set(p_title.split())
+    pc_tokens = set(p_cand.split())
+    if not pt_tokens or not pc_tokens:
+        return False
+    return all(
+        pt in pc_tokens or any(_fuzzy_ratio(pt, pc) >= 0.80 for pc in pc_tokens)
+        for pt in pt_tokens
+    )
+
+
 def ranked_matches(track, candidates):
     title = clean_text(track.get("title") or "")
     artists = [a for a in (clean_text(p) for p in (track.get("artist") or "").split(",")) if a]
@@ -3246,7 +3276,17 @@ def ranked_matches(track, candidates):
             entry["jiosaavn_enc"] = candidate["jiosaavn_enc"]
             entry["jiosaavn_320"] = bool(candidate.get("jiosaavn_320", True))
         scored.append((score, entry))
-    scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
+    if scored and not any(m["confidence"] == "good" for _, m in scored):
+        scored.sort(
+            key=lambda item: (
+                1 if _has_full_title_coverage(track.get("title") or "", item[1].get("title") or "") else 0,
+                item[0],
+                -item[1]["diff"],
+            ),
+            reverse=True,
+        )
+    else:
+        scored.sort(key=lambda item: (item[0], -item[1]["diff"]), reverse=True)
     return [match for _, match in scored]
 
 
@@ -3309,10 +3349,10 @@ def resolve_deezer_override(url):
     }
 
 
-def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=10):
+def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=12, track=None):
     """Combine ranked YouTube and JioSaavn candidates, keeping top picks from both sources."""
-    yt_top = list(yt_matches[:5])
-    js_top = list(js_matches[:5])
+    yt_top = list(yt_matches[:6])
+    js_top = list(js_matches[:6])
     combined = (js_top + yt_top) if prefer_jiosaavn else (yt_top + js_top)
     seen = set()
     unique = []
@@ -3322,10 +3362,14 @@ def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True,
             continue
         seen.add(key)
         unique.append(item)
+    all_low = bool(track) and not any(m.get("confidence") == "good" for m in unique)
+    track_title = (track.get("title") or "") if track else ""
     unique.sort(
         key=lambda m: (
             1 if m.get("confidence") == "good" else 0,
-            m.get("score", 0) + (5.0 if prefer_jiosaavn and m.get("source") == "JioSaavn" else 0.0),
+            1 if (all_low and _has_full_title_coverage(track_title, m.get("title") or "")) else 0,
+            m.get("score", 0)
+            + (5.0 if (prefer_jiosaavn and m.get("source") == "JioSaavn" and m.get("confidence") == "good") else 0.0),
             -(m.get("diff", 0)),
         ),
         reverse=True,
@@ -3360,7 +3404,7 @@ def find_multi_source_candidates(track, prefer_jiosaavn=True):
         yt_matches = yt_fut.result()
         js_matches = js_fut.result()
         dz_matches = dz_fut.result() if dz_fut else []
-    merged_yt_js = _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn)
+    merged_yt_js = _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=prefer_jiosaavn, track=track)
     if dz_matches:
         return _merge_multi_source_candidates(dz_matches, merged_yt_js, prefer_jiosaavn=False, limit=10)
     return merged_yt_js
@@ -3477,6 +3521,8 @@ def match_track(track, prefer_jiosaavn=True, allow_deezer=True, allow_jiosaavn=T
                 matches = js_fallback + matches
         elif js_matches and not matches:
             matches = js_matches
+        elif js_matches and matches and matches[0].get("confidence") == "low":
+            matches = _merge_multi_source_candidates(matches, js_matches, prefer_jiosaavn=True, track=track)
     except Exception as exc:
         return track, None, str(exc)
     if not matches:
@@ -3837,6 +3883,13 @@ def selftest():
                 "duration": 209, "url": "https://music.youtube.com/watch?v=yt1", "score": 92.0, "diff": 0.0, "confidence": "good"}]
     merged = _merge_multi_source_candidates(yt_mock, js_ranked, prefer_jiosaavn=True)
     assert len(merged) == 2 and merged[0]["source"] == "JioSaavn" and merged[1]["source"] == "YouTube Music"
+    low_track = {"title": 'En Kadhal Nerupae (From "Ottam")', "artist": "A.R. Rahman, Unnikrishnan", "duration_ms": 376000}
+    low_yt = [{"id": "yt_wrong", "title": "Duet - En Kadhale", "channel": "A.R. Rahman", "source": "YouTube",
+               "duration": 361, "url": "https://www.youtube.com/watch?v=yt_wrong", "score": -8.7, "diff": 15.0, "confidence": "low"}]
+    low_js = [{"id": "js_right", "title": "En Kadhal Neruppe", "channel": "Unnikrishnan, K. S. Chithra", "source": "JioSaavn",
+               "duration": 415, "url": "jiosaavn://js_right", "jiosaavn_enc": "ENC", "score": -57.5, "diff": 39.0, "confidence": "low"}]
+    low_merged = _merge_multi_source_candidates(low_yt, low_js, prefer_jiosaavn=True, track=low_track)
+    assert low_merged[0]["id"] == "js_right"
     ext_cand = {"title": "Stop The Wedding! Extended Mix", "channel": "Ashe - Topic", "duration": 199, "from_ytm": True}
     assert ranked_matches(track, [ext_cand])[0]["confidence"] == "low"
     leo_track = {"title": "Naa Ready", "artist": "Anirudh Ravichander", "album": "Leo (Tamil)", "duration_ms": 248000}
