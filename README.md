@@ -103,6 +103,7 @@ All preferences are saved automatically between launches.
 | Key | Action |
 | --- | --- |
 | `Ctrl+L` | Focus the link / search box |
+| `Ctrl+F` | Filter loaded tracks |
 | `Ctrl+Return` | Load link or run search |
 | `Ctrl+S` | Start downloading |
 | `Ctrl+O` | Choose the output folder |

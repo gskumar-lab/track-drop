@@ -194,5 +194,9 @@
   "Browser bookmarklet: export full playlists from your logged-in browser tab.": "Browser-bogmærke: eksporter fulde playlister fra din browserfane.",
   "Copy bookmarklet": "Kopiér bogmærke",
   "Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.": "Skriv et sang-, album-, kunstner- eller podcastnavn for at søge i JioSaavn, Deezer, YouTube Music, Apple Podcasts og Spotify — eller indsæt/slip et link eller en .csv/.txt/.json-fil.",
-  "Copied browser bookmarklet to the clipboard.": "Kopierede browser-bogmærke til udklipsholder."
+  "Copied browser bookmarklet to the clipboard.": "Kopierede browser-bogmærke til udklipsholder.",
+  "Filter loaded tracks": "Filtrer indlæste numre",
+  "Filter tracks… (Ctrl+F)": "Filtrer numre… (Ctrl+F)",
+  "No tracks match this filter": "Ingen numre matcher dette filter",
+  "Reset filter": "Nulstil filter"
 }
