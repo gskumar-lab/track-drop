@@ -911,16 +911,19 @@ def search_jiosaavn_matches(track):
     lead_words = lead_raw.split()
     lead = " ".join(lead_words[:3]) if len(lead_words) > 3 else lead_raw
     title = _search_title(track.get("title") or "") or (track.get("title") or "").strip()
+    album = _search_title(track.get("album") or "") or (track.get("album") or "").strip()
     queries = [q for q in (f"{title} {lead}".strip(), title) if q]
     for alt in _expand_romanization_queries(title, max_variants=1):
         if lead:
             queries.append(f"{alt} {lead}".strip())
         queries.append(alt)
+    if album:
+        queries.append(f"{title} {album}".strip())
     all_cands = []
     seen_urls = set()
     for query in dict.fromkeys(queries):
         try:
-            data = _jiosaavn_api("search.getResults", {"q": query, "n": "6"})
+            data = _jiosaavn_api("search.getResults", {"q": query, "n": "10"})
             cands = parse_jiosaavn_search_results(data.get("results") or [])
             for cand in cands:
                 u = cand.get("webpage_url") or ""
@@ -2108,7 +2111,7 @@ def _search_ytm(query, found, ytm_ids, songs_only=True):
     ytm = "https://music.youtube.com/search?q=" + urllib.parse.quote_plus(query)
     if songs_only:
         ytm += "#songs"
-    result = run_ytdlp(["--flat-playlist", "--playlist-end", "6", "--dump-single-json", ytm], timeout=60)
+    result = run_ytdlp(["--flat-playlist", "--playlist-end", "8", "--dump-single-json", ytm], timeout=60)
     if result.returncode == 0 and result.stdout.strip():
         try:
             entries = json.loads(result.stdout).get("entries") or []
@@ -2311,7 +2314,7 @@ def find_candidates(track):
                         found.append(sc_url)
             except json.JSONDecodeError:
                 pass
-    return query, found[:4], ytm_ids
+    return query, found[:5], ytm_ids
 
 
 def find_second_opinion_candidates(track, seen_urls):
@@ -2555,12 +2558,13 @@ def score_candidate(track, candidate):
 
     if target > 0:
         dur_limit = _duration_limit(target)
-        if diff <= 2:
+        if diff <= 3:
             score += 25
-        elif diff <= 5:
-            score += 12
-        quad_pen = ((diff * diff) / max(30.0, target)) * 45.0
-        score -= min(95.0, diff * 3.5 + quad_pen)
+        elif diff <= 6:
+            score += 14
+        excess = max(0.0, diff - 3.0)
+        quad_pen = ((excess * excess) / max(30.0, target)) * 45.0
+        score -= min(95.0, excess * 3.5 + quad_pen)
         if diff > dur_limit:
             score -= 35
         if diff > dur_limit * 2:
@@ -3309,10 +3313,10 @@ def resolve_deezer_override(url):
     }
 
 
-def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=10):
+def _merge_multi_source_candidates(yt_matches, js_matches, prefer_jiosaavn=True, limit=12):
     """Combine ranked YouTube and JioSaavn candidates, keeping top picks from both sources."""
-    yt_top = list(yt_matches[:5])
-    js_top = list(js_matches[:5])
+    yt_top = list(yt_matches[:6])
+    js_top = list(js_matches[:6])
     combined = (js_top + yt_top) if prefer_jiosaavn else (yt_top + js_top)
     seen = set()
     unique = []
