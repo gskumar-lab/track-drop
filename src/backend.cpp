@@ -1628,7 +1628,8 @@ void Backend::copyDiagnostics() {
 void Backend::copyBookmarklet() {
     const QString js = QStringLiteral(
         "javascript:(async()=>{"
-        "const rows=[...document.querySelectorAll('[data-testid=\"tracklist-row\"]')];"
+        "const root=document.querySelector('[data-testid=\"playlist-tracklist\"]')||document;"
+        "const rows=[...root.querySelectorAll('[data-testid=\"tracklist-row\"]')];"
         "if(rows.length&&location.hostname.includes('spotify.com')){"
         "let sc=rows[0].parentElement;"
         "while(sc&&sc!==document.body&&!(sc.scrollHeight>sc.clientHeight+40&&/(auto|scroll)/.test(getComputedStyle(sc).overflowY)))sc=sc.parentElement;"
@@ -1637,7 +1638,8 @@ void Backend::copyBookmarklet() {
         "badge.style.cssText='position:fixed;bottom:20px;right:20px;z-index:999999;background:#1db954;color:#000;padding:10px 16px;border-radius:8px;font:600 14px sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)';"
         "document.body.appendChild(badge);"
         "const seen=new Map();"
-        "const grab=()=>{for(const r of document.querySelectorAll('[data-testid=\"tracklist-row\"]')){"
+        "const grab=()=>{for(const r of root.querySelectorAll('[data-testid=\"tracklist-row\"]')){"
+        "if(r.closest('[data-testid=\"recommended-track-list\"]'))continue;"
         "const link=r.querySelector('a[href*=\"/track/\"]');"
         "const t=(r.querySelector('a[href*=\"/track/\"] div')||link)?.textContent?.trim();"
         "if(!t)continue;"
