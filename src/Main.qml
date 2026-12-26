@@ -22,6 +22,13 @@ ApplicationWindow {
     readonly property real zoomFactor: backend.zoomFactor
     readonly property color subtleText: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.72)
     property bool hideFinished: false
+    property bool forceClose: false
+    onClosing: function(close) {
+        if (backend.busy && !win.forceClose) {
+            close.accepted = false
+            closeConfirmPopup.open()
+        }
+    }
 
     function zoomIn() {
         backend.zoomFactor = Math.min(1.75, Math.round((backend.zoomFactor + 0.1) * 10) / 10)
@@ -368,14 +375,14 @@ ApplicationWindow {
     Shortcut { sequences: ["Ctrl++", "Ctrl+=", "Ctrl+Num++"]; onActivated: win.zoomIn() }
     Shortcut { sequences: ["Ctrl+-", "Ctrl+Num+-"]; onActivated: win.zoomOut() }
     Shortcut { sequences: ["Ctrl+0", "Ctrl+Num+0"]; onActivated: win.resetZoom() }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: backend.busy ? closeConfirmPopup.open() : Qt.quit() }
     Shortcut { sequence: "Ctrl+L"; onActivated: { urlField.forceActiveFocus(); urlField.selectAll() } }
     Shortcut { sequence: "Ctrl+Return"; onActivated: win.load() }
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || backend.busy;
-               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : backend.cancel())))) }
+    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || closeConfirmPopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : (closeConfirmPopup.opened ? closeConfirmPopup.close() : backend.cancel()))))) }
 
     Item {
         objectName: "rootContent"
@@ -3050,6 +3057,86 @@ ApplicationWindow {
                             backend.playlistUrl = modelData.url || ""
                             backend.fetchPlaylist()
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: closeConfirmPopup
+        objectName: "closeConfirmPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        font.pixelSize: 16
+        width: Math.min(540, win.width - 40)
+        height: closeCol.implicitHeight + 48
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: closeCol
+            anchors.fill: parent
+            spacing: 14
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Task in progress")
+                font.bold: true
+                font.pixelSize: 20
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("A task is still running. You can let it finish in the background (with a notification when done), pause it for later, or stop it now.")
+                color: win.subtleText
+                font.pixelSize: 14
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                ActionButton {
+                    text: qsTr("Keep open")
+                    onClicked: closeConfirmPopup.close()
+                }
+                ActionButton {
+                    visible: backend.statusCode === "downloading"
+                    text: qsTr("Pause & quit")
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.pauseDownload()
+                        win.forceClose = true
+                        Qt.quit()
+                    }
+                }
+                ActionButton {
+                    text: qsTr("Stop & quit")
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.cancel()
+                        win.forceClose = true
+                        Qt.quit()
+                    }
+                }
+                PrimaryButton {
+                    text: qsTr("Finish in background")
+                    onClicked: {
+                        closeConfirmPopup.close()
+                        backend.finishInBackground = true
+                        win.hide()
                     }
                 }
             }
