@@ -538,6 +538,26 @@ void Backend::installDependencies() {
     connect(m_installProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this](int exitCode, QProcess::ExitStatus status) {
         m_installingDeps = false;
+#ifdef Q_OS_WIN
+        auto readRegPath = [](const QString &key) {
+            QSettings reg(key, QSettings::NativeFormat);
+            const QString raw = reg.value(QStringLiteral("Path")).toString();
+            if (raw.isEmpty())
+                return QString{};
+            const std::wstring wraw = raw.toStdWString();
+            const DWORD needed = ExpandEnvironmentStringsW(wraw.c_str(), nullptr, 0);
+            if (needed == 0)
+                return raw;
+            std::wstring buf(needed, L'\0');
+            ExpandEnvironmentStringsW(wraw.c_str(), buf.data(), needed);
+            return QString::fromWCharArray(buf.c_str());
+        };
+        const QString sysPath = readRegPath(QStringLiteral("HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"));
+        const QString usrPath = readRegPath(QStringLiteral("HKEY_CURRENT_USER\\Environment"));
+        const QString combined = QStringList{usrPath, sysPath, qEnvironmentVariable("PATH")}.join(QLatin1Char(';'));
+        if (!combined.isEmpty())
+            qputenv("PATH", combined.toLocal8Bit());
+#endif
         checkTools();
         if (exitCode == 0 && status == QProcess::NormalExit && m_ready) {
             m_installStatus = tr("All dependencies are installed.");

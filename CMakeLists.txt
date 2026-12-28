@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(trackdrop VERSION 0.16.0 LANGUAGES CXX)
+project(trackdrop VERSION 0.16.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,7 +43,10 @@ target_compile_definitions(trackdrop_core PUBLIC
   TRACKDROP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 if(WIN32)
-  add_executable(trackdrop src/main.cpp src/resources.qrc share/trackdrop.rc)
+  add_executable(trackdrop WIN32 src/main.cpp src/resources.qrc share/trackdrop.rc)
+  if(MSVC)
+    target_link_options(trackdrop PRIVATE /ENTRY:mainCRTStartup)
+  endif()
 else()
   add_executable(trackdrop src/main.cpp src/resources.qrc)
 endif()

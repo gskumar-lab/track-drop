@@ -18,6 +18,15 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QUrl>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "backend.h"
 #include "theme.h"
@@ -326,8 +335,33 @@ bool isCliInvocation(int argc, char *argv[]) {
 int main(int argc, char *argv[]) {
     // Decide before QGuiApplication's constructor: without a display it aborts.
     const bool cli = isCliInvocation(argc, argv);
-    if (cli)
+    if (cli) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
+#ifdef Q_OS_WIN
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
+        const bool hasOut = hOut && hOut != INVALID_HANDLE_VALUE && GetFileType(hOut) != FILE_TYPE_UNKNOWN;
+        const bool hasErr = hErr && hErr != INVALID_HANDLE_VALUE && GetFileType(hErr) != FILE_TYPE_UNKNOWN;
+        if (!hasOut && !hasErr && AttachConsole(ATTACH_PARENT_PROCESS)) {
+            freopen("CONOUT$", "w", stdout);
+            freopen("CONOUT$", "w", stderr);
+        } else {
+            auto bindPipe = [](HANDLE h, FILE *stream) {
+                if (!h || h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_UNKNOWN)
+                    return;
+                if (_fileno(stream) < 0)
+                    freopen("NUL", "w", stream);
+                const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_TEXT);
+                if (fd != -1 && _fileno(stream) >= 0) {
+                    _dup2(fd, _fileno(stream));
+                    setvbuf(stream, nullptr, _IONBF, 0);
+                }
+            };
+            bindPipe(hOut, stdout);
+            bindPipe(hErr, stderr);
+        }
+#endif
+    }
 
     if (cli) {
         QCoreApplication core(argc, argv);
