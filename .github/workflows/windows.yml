@@ -49,7 +49,8 @@ jobs:
         run: |
           windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop_tests.exe
           windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop.exe
-          ctest --test-dir build --output-on-failure
+          $env:QT_QPA_PLATFORM = "offscreen"
+          .\build\trackdrop_tests.exe -v1 -o -,txt
 
       - name: Dump Test Log on Failure
         if: failure()
