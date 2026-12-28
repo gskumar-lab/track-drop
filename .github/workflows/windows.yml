@@ -73,7 +73,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/trackdrop | Out-Null
           Copy-Item build/trackdrop.exe dist/trackdrop/
           Copy-Item LICENSE dist/trackdrop/
-          windeployqt --release --qmldir src dist/trackdrop/trackdrop.exe
+          windeployqt --release --no-compiler-runtime --qmldir src dist/trackdrop/trackdrop.exe
+          Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" dist/trackdrop/ -Force
           Compress-Archive -Path dist/trackdrop/* -DestinationPath trackdrop-windows-x64.zip -Force
 
       - name: Build Windows Installer (Inno Setup)
