@@ -73,6 +73,14 @@ class Backend : public QObject {
     Q_PROPERTY(bool loadingCandidates READ loadingCandidates NOTIFY candidatesChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(QVariantList recentHistory READ recentHistory NOTIFY recentHistoryChanged)
+    Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY updateStateChanged)
+    Q_PROPERTY(bool updateAvailable READ updateAvailable NOTIFY updateStateChanged)
+    Q_PROPERTY(bool checkingUpdate READ checkingUpdate NOTIFY updateStateChanged)
+    Q_PROPERTY(bool updatingApp READ updatingApp NOTIFY updateStateChanged)
+    Q_PROPERTY(bool updateInstalled READ updateInstalled NOTIFY updateStateChanged)
+    Q_PROPERTY(QString updateStatus READ updateStatus NOTIFY updateStateChanged)
+    Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY autoCheckUpdatesChanged)
 
 public:
     explicit Backend(QString workerScript = {}, QObject *parent = nullptr);
@@ -163,6 +171,18 @@ public:
     QString previewingUri() const { return m_previewingUri; }
     QVariantList candidateMatches() const { return m_candidateMatches; }
     bool loadingCandidates() const { return m_loadingCandidates; }
+    QString appVersion() const { return QStringLiteral(TRACKDROP_VERSION); }
+    QString latestVersion() const { return m_latestVersion; }
+    bool updateAvailable() const { return m_updateAvailable; }
+    bool checkingUpdate() const { return m_checkingUpdate; }
+    bool updatingApp() const { return m_updatingApp; }
+    bool updateInstalled() const { return m_updateInstalled; }
+    QString updateStatus() const { return m_updateStatus; }
+    bool autoCheckUpdates() const { return m_autoCheckUpdates; }
+    void setAutoCheckUpdates(bool enabled);
+
+    static QString parseLatestVersionFromGithubJson(const QByteArray &json);
+    static bool isNewerVersion(const QString &candidate, const QString &current);
 
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
@@ -200,6 +220,9 @@ public:
     Q_INVOKABLE void installDependencies();
     Q_INVOKABLE void copyDiagnostics();
     Q_INVOKABLE void copyBookmarklet();
+    Q_INVOKABLE void checkForUpdates(bool automatic = false);
+    Q_INVOKABLE void applyUpdate();
+    Q_INVOKABLE void restartApp();
 
 signals:
     void playlistUrlChanged();
@@ -228,6 +251,8 @@ signals:
     void deezerArlChanged();
     void matchJobsChanged();
     void downloadJobsChanged();
+    void updateStateChanged();
+    void autoCheckUpdatesChanged();
     void embedArtChanged();
     void useSpotifyCoverChanged();
     void forceOverwriteChanged();
@@ -354,4 +379,14 @@ private:
     QProcess *m_inhibitProcess = nullptr;
     QEventLoopLocker *m_locker = nullptr;
     QTemporaryDir *m_tmp = nullptr;
+
+    QString m_latestVersion;
+    bool m_updateAvailable = false;
+    bool m_checkingUpdate = false;
+    bool m_updatingApp = false;
+    bool m_updateInstalled = false;
+    QString m_updateStatus;
+    bool m_autoCheckUpdates = true;
+    qint64 m_lastUpdateCheck = 0;
+    QProcess *m_updateProcess = nullptr;
 };
