@@ -1186,6 +1186,8 @@ void Backend::startWorker(Mode mode, const QStringList &args) {
     QStringList command{QStringLiteral("-u"), script};
     command += args;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("PYTHONUTF8"), QStringLiteral("1"));
+    env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
     env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
     if (!m_spotifyClientId.isEmpty() && !m_spotifyClientSecret.isEmpty()) {
         env.insert(QStringLiteral("SPOTIFY_CLIENT_ID"), m_spotifyClientId);
@@ -1659,6 +1661,8 @@ void Backend::fetchCandidates(int trackIndex) {
     emit candidatesChanged();
 
     auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("PYTHONUTF8"), QStringLiteral("1"));
+    env.insert(QStringLiteral("PYTHONIOENCODING"), QStringLiteral("utf-8"));
     if (!m_ytDlp.isEmpty() && m_ytDlp != QStringLiteral("yt-dlp"))
         env.insert(QStringLiteral("TRACKDROP_YTDLP"), m_ytDlp);
     if (!m_cookiesSource.isEmpty())
