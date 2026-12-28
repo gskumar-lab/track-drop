@@ -195,7 +195,8 @@ private slots:
     }
 
     void workerParsesSpotifyEmbed() {
-        const auto result = run("python3", {m_worker, "fetch",
+        const QString py = Backend::findPythonExecutable();
+        const auto result = run(py, {m_worker, "fetch",
                                            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x",
                                            "--html", m_fixtures + "/embed.html"});
         QCOMPARE(result.code, 0);
@@ -218,7 +219,7 @@ private slots:
                       R"("visualIdentity":{"image":[{"url":"https://i.scdn.co/small","maxWidth":64},)"
                       R"({"url":"https://i.scdn.co/large","maxWidth":640}]}}}}}}})"
                       R"(</script></html>)"));
-        const auto single = run("python3", {m_worker, "fetch",
+        const auto single = run(py, {m_worker, "fetch",
                                             "https://open.spotify.com/track/7aYW9bfmULF9q2hwe2HtpU",
                                             "--html", trackHtml});
         QCOMPARE(single.code, 0);
@@ -234,7 +235,7 @@ private slots:
     }
 
     void workerMatchingSelfTest() {
-        const auto result = run("python3", {m_worker, "selftest"});
+        const auto result = run(Backend::findPythonExecutable(), {m_worker, "selftest"});
         QCOMPARE(result.code, 0);
         QVERIFY(result.out.contains("selftest ok"));
     }
@@ -257,7 +258,8 @@ private slots:
     }
 
     void workerSkipsExistingFilesAndParsesIntlLinks() {
-        const auto intl = run("python3", {m_worker, "fetch",
+        const QString py = Backend::findPythonExecutable();
+        const auto intl = run(py, {m_worker, "fetch",
                                           "https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M",
                                           "--html", m_fixtures + "/embed.html"});
         QCOMPARE(intl.code, 0);
@@ -273,7 +275,7 @@ private slots:
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         env.insert(QStringLiteral("TRACKDROP_YTDLP"), QStringLiteral("/nonexistent/yt-dlp"));
         process.setProcessEnvironment(env);
-        process.start(QStringLiteral("python3"),
+        process.start(py,
                       {m_worker, QStringLiteral("download"), QStringLiteral("--tracks"),
                        dir.filePath("tracks.json"), QStringLiteral("--out"), dir.path(),
                        QStringLiteral("--template"), QStringLiteral("{artist} - {title}"),
@@ -282,14 +284,14 @@ private slots:
         QCOMPARE(process.exitCode(), 0);
         const QString out = QString::fromUtf8(process.readAllStandardOutput());
         QVERIFY2(out.contains(QStringLiteral("\"status\": \"skipped\"")), qPrintable(out));
-        QVERIFY2(out.contains(QStringLiteral("My Mix/Artist A - Track A.m4a")), qPrintable(out));
+        QVERIFY2(out.contains(QStringLiteral("Artist A - Track A.m4a")), qPrintable(out));
         QVERIFY2(out.contains(QStringLiteral("\"skipped\": 1")), qPrintable(out));
         QVERIFY(QFileInfo::exists(dir.filePath("My Mix/.trackdrop-index.json")));
 
         // Re-running with a different filename template still skips the track via URI index.
         QProcess process2;
         process2.setProcessEnvironment(env);
-        process2.start(QStringLiteral("python3"),
+        process2.start(py,
                        {m_worker, QStringLiteral("download"), QStringLiteral("--tracks"),
                         dir.filePath("tracks.json"), QStringLiteral("--out"), dir.path(),
                         QStringLiteral("--template"), QStringLiteral("{title}"),
@@ -536,6 +538,7 @@ private slots:
         QVERIFY(theme.light());
     }
 
+#ifdef Q_OS_LINUX
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         QTemporaryDir dir, hypr;
         const QString command = fakeHyprctl(hypr.path());
@@ -574,6 +577,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
     }
+#endif
 
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;

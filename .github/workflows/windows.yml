@@ -46,7 +46,15 @@ jobs:
 
       - name: Run Tests
         shell: pwsh
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --verbose
+
+      - name: Dump Test Log on Failure
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build/Testing/Temporary/LastTest.log) {
+            Get-Content build/Testing/Temporary/LastTest.log
+          }
 
       - name: Package Portable Zip
         shell: pwsh

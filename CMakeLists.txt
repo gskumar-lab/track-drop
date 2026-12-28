@@ -42,11 +42,7 @@ target_compile_definitions(trackdrop_core PUBLIC
   TRACKDROP_VERSION="${PROJECT_VERSION}"
   TRACKDROP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
-if(WIN32)
-  add_executable(trackdrop WIN32 src/main.cpp src/resources.qrc)
-else()
-  add_executable(trackdrop src/main.cpp src/resources.qrc)
-endif()
+add_executable(trackdrop src/main.cpp src/resources.qrc)
 target_link_libraries(trackdrop PRIVATE trackdrop_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
