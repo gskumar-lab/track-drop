@@ -3931,7 +3931,7 @@ def selftest():
     assert track_output_path(
         {"index": 1, "artist": "Art", "album": "Alb", "date": "2024-05-01", "title": "Song"},
         "/tmp", "m4a", "{artist}/{album} ({year})/{index} - {title}",
-    )[1] == "/tmp/Art/Alb (2024)/01 - Song.m4a"
+    )[1] == os.path.join("/tmp", "Art", "Alb (2024)", "01 - Song.m4a")
     assert ".." not in track_output_path({"index": 1, "artist": "Art", "title": "Song"}, "/tmp", "m4a", "../{title}")[1]
     os.environ["TRACKDROP_COOKIES"] = "firefox"
     assert _ytdlp_extra_args() == ["--cookies-from-browser", "firefox"]

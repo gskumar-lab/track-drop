@@ -349,6 +349,7 @@ private slots:
         QCOMPARE(sent.size(), 2);
         QCOMPARE(sent[0].toObject().value("duration_ms").toInt(), 123000);
         QCOMPARE(sent[0].toObject().value("status").toString(), QString("pending"));
+        seen.close();
 
         // Running downloadAll a second time resets previous per-track status before sending tracks.
         QVERIFY(QFile::remove(dir.filePath("tracks_seen.json")));
@@ -454,8 +455,8 @@ private slots:
         // The fake worker only sleeps when invoked with --slow; pass it through
         // a dedicated wrapper that adds the flag.
         const QString slow = dir.filePath("slow_worker.py");
-        QVERIFY(write(slow, "#!/usr/bin/env python3\nimport sys, os\n"
-                            "os.execv(sys.executable, [sys.executable, '" + script.toUtf8() + "', *sys.argv[1:], '--slow'])\n"));
+        QVERIFY(write(slow, "#!/usr/bin/env python3\nimport sys, subprocess\n"
+                            "sys.exit(subprocess.call([sys.executable, r'" + script.toUtf8() + "', *sys.argv[1:], '--slow']))\n"));
         Backend slowBackend(slow);
         slowBackend.setPlaylistUrl("https://open.spotify.com/playlist/123");
         slowBackend.fetchPlaylist();
