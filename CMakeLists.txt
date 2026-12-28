@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(trackdrop VERSION 0.15.0 LANGUAGES CXX)
+project(trackdrop VERSION 0.16.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,22 +9,44 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+set(PLATFORM_QT_LIBS)
+if(UNIX AND NOT APPLE)
+  find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+  list(APPEND PLATFORM_QT_LIBS Qt6::DBus)
+else()
+  find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
+endif()
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
 file(GLOB trackdrop_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM trackdrop_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
+if(NOT (UNIX AND NOT APPLE))
+  list(REMOVE_ITEM trackdrop_sources
+    ${CMAKE_SOURCE_DIR}/src/portalfilepicker.cpp
+    ${CMAKE_SOURCE_DIR}/src/portalfilepicker.h)
+endif()
 add_library(trackdrop_core STATIC ${trackdrop_sources})
 target_include_directories(trackdrop_core PUBLIC src)
 target_link_libraries(trackdrop_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
-target_compile_options(trackdrop_core PUBLIC -Wall -Wextra)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 ${PLATFORM_QT_LIBS})
+if(WIN32)
+  target_link_libraries(trackdrop_core PUBLIC ole32 shell32 uuid)
+endif()
+if(MSVC)
+  target_compile_options(trackdrop_core PUBLIC /W4)
+else()
+  target_compile_options(trackdrop_core PUBLIC -Wall -Wextra)
+endif()
 target_compile_definitions(trackdrop_core PUBLIC
   TRACKDROP_VERSION="${PROJECT_VERSION}"
   TRACKDROP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
-add_executable(trackdrop src/main.cpp src/resources.qrc)
+if(WIN32)
+  add_executable(trackdrop src/main.cpp src/resources.qrc share/trackdrop.rc)
+else()
+  add_executable(trackdrop src/main.cpp src/resources.qrc)
+endif()
 target_link_libraries(trackdrop PRIVATE trackdrop_core)
 
 # The tests load the real Main.qml, so they carry the resources too.
