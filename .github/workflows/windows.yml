@@ -1,0 +1,67 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yt-dlp and ffmpeg for tests
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip yt-dlp
+          choco install ffmpeg -y --no-progress
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtshadertools
+
+      - name: Configure and Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Run Tests
+        shell: pwsh
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package Portable Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/trackdrop | Out-Null
+          Copy-Item build/trackdrop.exe dist/trackdrop/
+          Copy-Item LICENSE dist/trackdrop/
+          windeployqt --release --qmldir src dist/trackdrop/trackdrop.exe
+          Compress-Archive -Path dist/trackdrop/* -DestinationPath trackdrop-windows-x64.zip -Force
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trackdrop-windows-x64
+          path: trackdrop-windows-x64.zip
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: trackdrop-windows-x64.zip

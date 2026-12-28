@@ -214,6 +214,8 @@
   "Local changes detected in %1. Commit or stash them before updating.": "Local changes detected in %1. Commit or stash them before updating.",
   "Update failed.": "Update failed.",
   "Update failed: %1": "Update failed: %1",
+  "Install python, yt-dlp, and ffmpeg (winget not found).": "Install python, yt-dlp, and ffmpeg (winget not found).",
+  "Opened the GitHub releases page to download the latest Windows build.": "Opened the GitHub releases page to download the latest Windows build.",
   "Updates": "Updates",
   "Check for updates on startup": "Check for updates on startup",
   "Checking…": "Checking…",

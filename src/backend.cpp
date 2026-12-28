@@ -6,8 +6,18 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
+#ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include "portalfilepicker.h"
+#endif
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shobjidl.h>
+#endif
 #include <QDesktopServices>
 #include <QDir>
 #include <QGuiApplication>
@@ -27,8 +37,6 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVersionNumber>
-
-#include "portalfilepicker.h"
 
 namespace {
 QString detectLinkType(const QString &url) {
@@ -140,13 +148,72 @@ QString formatDuration(int milliseconds) {
 }
 } // namespace
 
+#ifdef Q_OS_WIN
+class WinFilePicker final : public FilePicker {
+public:
+    explicit WinFilePicker(QObject *parent = nullptr) : FilePicker(parent) {}
+
+    void pickDirectory(const QString &currentPath) override {
+        const HRESULT hrInit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        IFileOpenDialog *dialog = nullptr;
+        const HRESULT hrCreate = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&dialog));
+        if (FAILED(hrCreate) || !dialog) {
+            if (SUCCEEDED(hrInit))
+                CoUninitialize();
+            emit failed(QStringLiteral("Could not open Windows folder dialog."));
+            return;
+        }
+        DWORD opts = 0;
+        dialog->GetOptions(&opts);
+        dialog->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        if (!currentPath.isEmpty()) {
+            IShellItem *folder = nullptr;
+            const std::wstring wpath = QDir::toNativeSeparators(currentPath).toStdWString();
+            if (SUCCEEDED(SHCreateItemFromParsingName(wpath.c_str(), nullptr, IID_PPV_ARGS(&folder))) && folder) {
+                dialog->SetFolder(folder);
+                folder->Release();
+            }
+        }
+        QString selected;
+        if (SUCCEEDED(dialog->Show(nullptr))) {
+            IShellItem *item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                PWSTR path = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+                    selected = QDir::fromNativeSeparators(QString::fromWCharArray(path));
+                    CoTaskMemFree(path);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+        if (SUCCEEDED(hrInit))
+            CoUninitialize();
+        if (!selected.isEmpty())
+            emit directorySelected(selected);
+    }
+};
+#elif !defined(Q_OS_LINUX)
+class NullFilePicker final : public FilePicker {
+public:
+    explicit NullFilePicker(QObject *parent = nullptr) : FilePicker(parent) {}
+    void pickDirectory(const QString &) override {}
+};
+#endif
+
 Backend::Backend(QString workerScript, QObject *parent)
     : QObject(parent), m_workerScript(std::move(workerScript)) {
-    m_python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    m_python = findPythonExecutable();
     m_ytDlp = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
     if (m_ytDlp.isEmpty())
         m_ytDlp = QStringLiteral("yt-dlp");
+#ifdef Q_OS_LINUX
     m_picker = new PortalFilePicker(this);
+#elif defined(Q_OS_WIN)
+    m_picker = new WinFilePicker(this);
+#else
+    m_picker = new NullFilePicker(this);
+#endif
     connect(m_picker, &FilePicker::directorySelected, this, &Backend::onDirectorySelected);
     connect(m_picker, &FilePicker::failed, this, &Backend::onPickerFailed);
     connect(&m_process, &QProcess::readyReadStandardOutput, this, &Backend::onProcessOutput);
@@ -322,8 +389,24 @@ void Backend::setFilePicker(FilePicker *picker) {
     connect(picker, &FilePicker::failed, this, &Backend::onPickerFailed);
 }
 
+QString Backend::findPythonExecutable() {
+#ifdef Q_OS_WIN
+    for (const QString &name : {QStringLiteral("python"), QStringLiteral("python3"), QStringLiteral("py")}) {
+        const QString exe = QStandardPaths::findExecutable(name);
+        if (!exe.isEmpty() && !exe.contains(QStringLiteral("WindowsApps"), Qt::CaseInsensitive))
+            return exe;
+    }
+    return {};
+#else
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    if (exe.isEmpty())
+        exe = QStandardPaths::findExecutable(QStringLiteral("python"));
+    return exe;
+#endif
+}
+
 void Backend::checkTools() {
-    const QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    const QString python = findPythonExecutable();
     const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
     // A path injected by tests is taken literally; the default name is looked
     // up on PATH.
@@ -384,6 +467,34 @@ void Backend::installDependencies() {
 
     QString program;
     QStringList args;
+#ifdef Q_OS_WIN
+    const QString winget = QStandardPaths::findExecutable(QStringLiteral("winget"));
+    const QString pip = QStandardPaths::findExecutable(QStringLiteral("pip"));
+    if (!winget.isEmpty()) {
+        QStringList ids;
+        for (const QString &name : missingPkgs) {
+            if (name == QStringLiteral("python3"))
+                ids << QStringLiteral("Python.Python.3.12");
+            else if (name == QStringLiteral("yt-dlp"))
+                ids << QStringLiteral("yt-dlp.yt-dlp");
+            else if (name == QStringLiteral("ffmpeg"))
+                ids << QStringLiteral("Gyan.FFmpeg");
+        }
+        QStringList cmds;
+        for (const QString &id : ids) {
+            cmds << QStringLiteral("winget install --id %1 -e --accept-package-agreements --accept-source-agreements").arg(id);
+        }
+        program = QStringLiteral("powershell");
+        args = {QStringLiteral("-NoProfile"), QStringLiteral("-Command"), cmds.join(QStringLiteral("; "))};
+    } else if (!pip.isEmpty() && missingPkgs == QStringList{QStringLiteral("yt-dlp")}) {
+        program = pip;
+        args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
+    } else {
+        m_installStatus = tr("Install python, yt-dlp, and ffmpeg (winget not found).");
+        emit installingDepsChanged();
+        return;
+    }
+#else
     const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
     const QString pacman = QStandardPaths::findExecutable(QStringLiteral("pacman"));
     const QString aptGet = QStandardPaths::findExecutable(QStringLiteral("apt-get"));
@@ -414,6 +525,7 @@ void Backend::installDependencies() {
         emit installingDepsChanged();
         return;
     }
+#endif
 
     m_installingDeps = true;
     m_installStatus = tr("Installing…");
@@ -938,6 +1050,7 @@ void Backend::removeHistoryItem(const QString &url) {
 void Backend::notifyFinished() const {
     if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
         return;
+#ifdef Q_OS_LINUX
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QStringLiteral("org.freedesktop.Notifications"),
         QStringLiteral("/org/freedesktop/Notifications"),
@@ -952,6 +1065,7 @@ void Backend::notifyFinished() const {
     msg << QStringLiteral("TrackDrop") << uint(0) << QStringLiteral("trackdrop")
         << QStringLiteral("TrackDrop") << body << QStringList{} << QVariantMap{} << int(5000);
     QDBusConnection::sessionBus().send(msg);
+#endif
 }
 
 void Backend::setStatus(const QString &code, const QString &detail) {
@@ -1586,6 +1700,9 @@ void Backend::appendLog(const QString &line) const {
 void Backend::startSleepInhibit() {
     if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
         return;
+#ifdef Q_OS_WIN
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+#elif defined(Q_OS_LINUX)
     const QString inhibit = QStandardPaths::findExecutable(QStringLiteral("systemd-inhibit"));
     if (inhibit.isEmpty())
         return;
@@ -1599,9 +1716,14 @@ void Backend::startSleepInhibit() {
         QStringLiteral("sleep"),
         QStringLiteral("86400"),
     });
+#endif
 }
 
 void Backend::stopSleepInhibit() {
+#ifdef Q_OS_WIN
+    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop"))
+        SetThreadExecutionState(ES_CONTINUOUS);
+#endif
     if (!m_inhibitProcess)
         return;
     if (m_inhibitProcess->state() != QProcess::NotRunning) {
@@ -2144,6 +2266,12 @@ void Backend::checkForUpdates(bool automatic) {
 void Backend::applyUpdate() {
     if (m_busy || m_updatingApp || m_checkingUpdate)
         return;
+#ifdef Q_OS_WIN
+    QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/gskumar-lab/track-drop/releases/latest")));
+    m_updateStatus = tr("Opened the GitHub releases page to download the latest Windows build.");
+    emit updateStateChanged();
+    return;
+#else
     const QString repoDir = QStringLiteral(TRACKDROP_SOURCE_DIR);
     if (repoDir.isEmpty() || !QDir(repoDir + QStringLiteral("/.git")).exists()) {
         m_updateStatus = tr("Source repository not found. Update by running ./bin/install from your clone.");
@@ -2189,6 +2317,7 @@ void Backend::applyUpdate() {
         "git -C \"$repo\" pull --ff-only origin master\n"
         "\"$repo/bin/install\"\n");
     m_updateProcess->start(QStringLiteral("bash"), {QStringLiteral("-c"), script, QStringLiteral("trackdrop-update"), repoDir});
+#endif
 }
 
 void Backend::restartApp() {

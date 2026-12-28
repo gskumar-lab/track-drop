@@ -183,6 +183,7 @@ public:
 
     static QString parseLatestVersionFromGithubJson(const QByteArray &json);
     static bool isNewerVersion(const QString &candidate, const QString &current);
+    static QString findPythonExecutable();
 
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);

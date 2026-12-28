@@ -62,7 +62,9 @@ int runCli(const QStringList &args) {
         bool ok = true;
         for (const QString &tool : {QStringLiteral("python3"), QStringLiteral("yt-dlp"),
                                     QStringLiteral("ffmpeg")}) {
-            const QString path = QStandardPaths::findExecutable(tool);
+            const QString path = tool == QStringLiteral("python3")
+                                     ? Backend::findPythonExecutable()
+                                     : QStandardPaths::findExecutable(tool);
             if (path.isEmpty()) {
                 printf("MISSING  %s\n", qPrintable(tool));
                 ok = false;
@@ -93,7 +95,7 @@ int runCli(const QStringList &args) {
             ? QStringLiteral("could not write the bundled worker script") : scriptError));
         return 1;
     }
-    const QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    const QString python = Backend::findPythonExecutable();
     if (python.isEmpty()) {
         fprintf(stderr, "trackdrop: python3 is required\n");
         return 1;
