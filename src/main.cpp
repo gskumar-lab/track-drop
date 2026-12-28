@@ -18,6 +18,15 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QUrl>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "backend.h"
 #include "theme.h"
@@ -326,8 +335,28 @@ bool isCliInvocation(int argc, char *argv[]) {
 int main(int argc, char *argv[]) {
     // Decide before QGuiApplication's constructor: without a display it aborts.
     const bool cli = isCliInvocation(argc, argv);
-    if (cli)
+    if (cli) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
+#ifdef Q_OS_WIN
+        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+            freopen("CONOUT$", "w", stdout);
+            freopen("CONOUT$", "w", stderr);
+        } else {
+            auto bindPipe = [](DWORD stdHandle, FILE *stream) {
+                HANDLE h = GetStdHandle(stdHandle);
+                if (h && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN) {
+                    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_TEXT);
+                    if (fd != -1) {
+                        _dup2(fd, _fileno(stream));
+                        setvbuf(stream, nullptr, _IONBF, 0);
+                    }
+                }
+            };
+            bindPipe(STD_OUTPUT_HANDLE, stdout);
+            bindPipe(STD_ERROR_HANDLE, stderr);
+        }
+#endif
+    }
 
     if (cli) {
         QCoreApplication core(argc, argv);

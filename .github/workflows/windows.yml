@@ -2,7 +2,7 @@ name: Windows Build
 
 on:
   push:
-    branches: [master]
+    branches: [master, "feat/windows-parity-polish"]
     tags: ["v*"]
   pull_request:
     branches: [master]
