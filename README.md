@@ -2,7 +2,7 @@
 
 **Your personal offline music & podcast saver — fast, tagged, and zero-login.**
 
-TrackDrop is built for people who want to keep their favorite **songs, albums, artists, playlists, and podcasts** locally on Linux—with clean metadata, embedded cover art, lyrics, and original audio quality—without needing an account, browser extensions, or complicated CLI commands.
+TrackDrop is built for people who want to keep their favorite **songs, albums, artists, playlists, and podcasts** locally on Linux and Windows—with clean metadata, embedded cover art, lyrics, and original audio quality—without needing an account, browser extensions, or complicated CLI commands.
 
 Just search by name or paste/drop a link from **Spotify**, **Apple Music / Podcasts**, **Deezer**, **JioSaavn**, **YouTube / YouTube Music**, **SoundCloud**, **Bandcamp**, or a **podcast RSS feed**, and TrackDrop handles matching, downloading, and tagging automatically.
 
@@ -99,6 +99,7 @@ Click **Settings** (or press `Ctrl+,`) to configure:
 - **Deezer ARL** *(optional)*: Supply a Deezer ARL token for ISRC-matched 320 kbps MP3 / FLAC downloads from Deezer.
 - **Audio source** *(default: `JioSaavn (320k)`)*: Choose between `JioSaavn (320k)` and `YouTube Music` for confident matches (the other source is still used automatically as fallback).
 - **Dependencies**: Live status of `python3`, `yt-dlp`, `ffmpeg`, and optional `js-runtime (deno/node)`, with **Copy log**, **Recheck**, and **Install missing** buttons.
+- **Updates**: Automatic (startup) or manual GitHub release check (**Check for updates**), with one-click **Update & Restart** on Linux and release download on Windows.
 
 All preferences are saved automatically between launches.
 
