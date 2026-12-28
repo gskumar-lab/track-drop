@@ -542,15 +542,15 @@ ApplicationWindow {
                     text: qsTr("Settings")
                     onClicked: settingsPopup.open()
                     Rectangle {
-                        visible: !backend.ready
+                        visible: !backend.ready || backend.updateAvailable || backend.updateInstalled
                         width: 8
                         height: 8
                         radius: 4
+                        color: !backend.ready ? (theme.colors.red || "#e55353") : (theme.colors.green || "#98c379")
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.topMargin: 5
                         anchors.rightMargin: 5
-                        color: theme.colors.red || theme.colors.yellow || "#e53935"
                     }
                 }
             }
@@ -2457,6 +2457,81 @@ ApplicationWindow {
                                 onClicked: backend.installDependencies()
                             }
                         }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: updatesCol.implicitHeight + 32
+                            radius: theme.radius
+                            color: "transparent"
+                            border.color: theme.colors.selection
+                            border.width: 1
+
+                            ColumnLayout {
+                                id: updatesCol
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 10
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: qsTr("Updates")
+                                        font.bold: true
+                                        font.pixelSize: 16
+                                        color: theme.accent
+                                    }
+                                    Label {
+                                        text: "v" + backend.appVersion
+                                        font.pixelSize: 13
+                                        color: win.subtleText
+                                    }
+                                }
+
+                                CheckBox {
+                                    text: qsTr("Check for updates on startup")
+                                    font.pixelSize: 14
+                                    checked: backend.autoCheckUpdates
+                                    onToggled: backend.autoCheckUpdates = checked
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: backend.updateStatus !== ""
+                                    wrapMode: Text.Wrap
+                                    text: backend.updateStatus
+                                    font.pixelSize: 14
+                                    color: (backend.updateAvailable || backend.updateInstalled)
+                                           ? (theme.colors.green || theme.foreground)
+                                           : win.subtleText
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    ActionButton {
+                                        objectName: "checkUpdatesButton"
+                                        font.pixelSize: 14
+                                        text: backend.checkingUpdate ? qsTr("Checking…") : qsTr("Check for updates")
+                                        enabled: !backend.checkingUpdate && !backend.updatingApp
+                                        onClicked: backend.checkForUpdates(false)
+                                    }
+                                    PrimaryButton {
+                                        objectName: "applyUpdateButton"
+                                        visible: backend.updateAvailable && !backend.updateInstalled
+                                        enabled: !backend.busy && !backend.updatingApp && !backend.checkingUpdate
+                                        text: backend.updatingApp ? qsTr("Updating…") : qsTr("Update & Restart")
+                                        onClicked: backend.applyUpdate()
+                                    }
+                                    PrimaryButton {
+                                        objectName: "restartAppButton"
+                                        visible: backend.updateInstalled
+                                        text: qsTr("Restart TrackDrop")
+                                        onClicked: backend.restartApp()
+                                    }
+                                }
                             }
                         }
                     }

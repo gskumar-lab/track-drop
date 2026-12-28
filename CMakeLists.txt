@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(trackdrop LANGUAGES CXX)
+project(trackdrop VERSION 0.15.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,9 @@ target_include_directories(trackdrop_core PUBLIC src)
 target_link_libraries(trackdrop_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_options(trackdrop_core PUBLIC -Wall -Wextra)
+target_compile_definitions(trackdrop_core PUBLIC
+  TRACKDROP_VERSION="${PROJECT_VERSION}"
+  TRACKDROP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(trackdrop src/main.cpp src/resources.qrc)
 target_link_libraries(trackdrop PRIVATE trackdrop_core)

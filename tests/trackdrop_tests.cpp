@@ -853,6 +853,16 @@ private slots:
         QVERIFY(unknown.err.contains(QStringLiteral("unknown command")));
     }
 
+    void updateVersionParsing() {
+        QCOMPARE(Backend::parseLatestVersionFromGithubJson(R"({"tag_name":"v0.15.0"})"),
+                 QStringLiteral("0.15.0"));
+        QCOMPARE(Backend::parseLatestVersionFromGithubJson(R"([{"name":"v0.13.0"},{"name":"v0.15.1"},{"name":"v0.14.0"}])"),
+                 QStringLiteral("0.15.1"));
+        QVERIFY(Backend::isNewerVersion(QStringLiteral("0.15.0"), QStringLiteral("0.14.0")));
+        QVERIFY(!Backend::isNewerVersion(QStringLiteral("0.14.0"), QStringLiteral("0.14.0")));
+        QVERIFY(!Backend::isNewerVersion(QStringLiteral("0.13.9"), QStringLiteral("0.14.0")));
+    }
+
 private:
     QString m_worker;
     QString m_fixtures;

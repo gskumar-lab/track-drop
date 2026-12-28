@@ -16,6 +16,9 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
@@ -23,6 +26,7 @@
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QUrl>
+#include <QVersionNumber>
 
 #include "portalfilepicker.h"
 
@@ -208,6 +212,9 @@ Backend::Backend(QString workerScript, QObject *parent)
     loadSettings();
     checkTools();
     loadPendingResume();
+    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop") && m_autoCheckUpdates) {
+        QTimer::singleShot(2500, this, [this]() { checkForUpdates(true); });
+    }
 }
 
 Backend::~Backend() {
@@ -241,6 +248,13 @@ Backend::~Backend() {
         if (m_installProcess->state() != QProcess::NotRunning) {
             m_installProcess->kill();
             m_installProcess->waitForFinished(1000);
+        }
+    }
+    if (m_updateProcess) {
+        m_updateProcess->disconnect();
+        if (m_updateProcess->state() != QProcess::NotRunning) {
+            m_updateProcess->kill();
+            m_updateProcess->waitForFinished(1000);
         }
     }
     if (wasDownload)
@@ -754,6 +768,8 @@ void Backend::loadSettings() {
     m_spotifyClientId = settings.value(QStringLiteral("spotifyClientId")).toString().trimmed();
     m_spotifyClientSecret = settings.value(QStringLiteral("spotifyClientSecret")).toString().trimmed();
     m_deezerArl = settings.value(QStringLiteral("deezerArl")).toString().trimmed();
+    m_autoCheckUpdates = settings.value(QStringLiteral("autoCheckUpdates"), m_autoCheckUpdates).toBool();
+    m_lastUpdateCheck = settings.value(QStringLiteral("lastUpdateCheck"), 0).toLongLong();
     const QByteArray histJson = settings.value(QStringLiteral("recentHistory")).toByteArray();
     if (!histJson.isEmpty()) {
         const QJsonDocument doc = QJsonDocument::fromJson(histJson);
@@ -795,6 +811,8 @@ void Backend::saveSettings() const {
     settings.setValue(QStringLiteral("spotifyClientId"), m_spotifyClientId);
     settings.setValue(QStringLiteral("spotifyClientSecret"), m_spotifyClientSecret);
     settings.setValue(QStringLiteral("deezerArl"), m_deezerArl);
+    settings.setValue(QStringLiteral("autoCheckUpdates"), m_autoCheckUpdates);
+    settings.setValue(QStringLiteral("lastUpdateCheck"), m_lastUpdateCheck);
     settings.setValue(QStringLiteral("recentHistory"), QJsonDocument(QJsonArray::fromVariantList(m_recentHistory)).toJson(QJsonDocument::Compact));
 }
 
@@ -1599,7 +1617,7 @@ void Backend::stopSleepInhibit() {
 
 void Backend::copyDiagnostics() {
     QStringList lines;
-    lines << QStringLiteral("TrackDrop 0.8.0 Diagnostics");
+    lines << QStringLiteral("TrackDrop %1 Diagnostics").arg(appVersion());
     lines << QStringLiteral("OS: %1 | Qt: %2").arg(QSysInfo::prettyProductName(), QString::fromLatin1(qVersion()));
     lines << QStringLiteral("Format: %1 | Quality: %2 | Source: %3")
                  .arg(m_format, m_quality, m_preferJioSaavn ? QStringLiteral("JioSaavn") : QStringLiteral("YouTube Music"));
@@ -1988,4 +2006,192 @@ void Backend::openOutputFolder() {
         return;
     QDir().mkpath(m_outputDir);
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_outputDir));
+}
+
+void Backend::setAutoCheckUpdates(bool enabled) {
+    if (m_autoCheckUpdates == enabled)
+        return;
+    m_autoCheckUpdates = enabled;
+    saveSettings();
+    emit autoCheckUpdatesChanged();
+}
+
+QString Backend::parseLatestVersionFromGithubJson(const QByteArray &json) {
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    auto cleanVer = [](QString v) {
+        v = v.trimmed();
+        if (v.startsWith(QLatin1Char('v'), Qt::CaseInsensitive))
+            v = v.mid(1);
+        return v;
+    };
+    if (doc.isObject()) {
+        const QString tag = cleanVer(doc.object().value(QStringLiteral("tag_name")).toString());
+        if (!QVersionNumber::fromString(tag).isNull())
+            return tag;
+        return {};
+    }
+    if (doc.isArray()) {
+        QVersionNumber bestNum;
+        QString bestStr;
+        for (const QJsonValue &val : doc.array()) {
+            const QString tag = cleanVer(val.toObject().value(QStringLiteral("name")).toString());
+            const QVersionNumber num = QVersionNumber::fromString(tag);
+            if (!num.isNull() && (bestNum.isNull() || QVersionNumber::compare(num, bestNum) > 0)) {
+                bestNum = num;
+                bestStr = tag;
+            }
+        }
+        return bestStr;
+    }
+    return {};
+}
+
+bool Backend::isNewerVersion(const QString &candidate, const QString &current) {
+    auto parse = [](QString s) {
+        s = s.trimmed();
+        if (s.startsWith(QLatin1Char('v'), Qt::CaseInsensitive))
+            s = s.mid(1);
+        return QVersionNumber::fromString(s);
+    };
+    const QVersionNumber candNum = parse(candidate);
+    const QVersionNumber curNum = parse(current);
+    if (candNum.isNull() || curNum.isNull())
+        return false;
+    return QVersionNumber::compare(candNum, curNum) > 0;
+}
+
+void Backend::checkForUpdates(bool automatic) {
+    if (m_checkingUpdate || m_updatingApp)
+        return;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    if (automatic && m_lastUpdateCheck > 0 && (now - m_lastUpdateCheck) < 86400)
+        return;
+
+    m_checkingUpdate = true;
+    if (!automatic)
+        m_updateStatus = tr("Checking for updates…");
+    emit updateStateChanged();
+
+    auto *nam = new QNetworkAccessManager(this);
+    auto finishWith = [this, nam, automatic, now](const QString &latest, const QString &errorMsg) {
+        nam->deleteLater();
+        m_checkingUpdate = false;
+        if (!errorMsg.isEmpty()) {
+            if (!automatic)
+                m_updateStatus = errorMsg;
+            emit updateStateChanged();
+            return;
+        }
+        m_lastUpdateCheck = now;
+        saveSettings();
+        m_latestVersion = latest;
+        m_updateAvailable = isNewerVersion(latest, appVersion());
+        if (m_updateAvailable) {
+            m_updateStatus = tr("Update available: v%1").arg(latest);
+        } else if (!automatic) {
+            m_updateStatus = tr("You're on the latest version (v%1).").arg(appVersion());
+        }
+        emit updateStateChanged();
+    };
+
+    auto fetchUrl = [this, nam](const QUrl &url) {
+        QNetworkRequest req(url);
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("TrackDrop/%1").arg(appVersion()));
+        req.setRawHeader("Accept", "application/vnd.github+json");
+        req.setTransferTimeout(6000);
+        return nam->get(req);
+    };
+
+    QNetworkReply *reply = fetchUrl(QUrl(QStringLiteral("https://api.github.com/repos/gskumar-lab/track-drop/releases/latest")));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, fetchUrl, finishWith]() {
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QByteArray body = reply->readAll();
+        const auto err = reply->error();
+        const QString errStr = reply->errorString();
+        reply->deleteLater();
+
+        if (err == QNetworkReply::NoError) {
+            const QString ver = parseLatestVersionFromGithubJson(body);
+            if (!ver.isEmpty()) {
+                finishWith(ver, {});
+                return;
+            }
+        }
+        if (status == 404 || err == QNetworkReply::NoError) {
+            QNetworkReply *tagReply = fetchUrl(QUrl(QStringLiteral("https://api.github.com/repos/gskumar-lab/track-drop/tags?per_page=10")));
+            connect(tagReply, &QNetworkReply::finished, this, [tagReply, finishWith]() {
+                const QByteArray tagBody = tagReply->readAll();
+                const auto tagErr = tagReply->error();
+                const QString tagErrStr = tagReply->errorString();
+                tagReply->deleteLater();
+                if (tagErr != QNetworkReply::NoError) {
+                    finishWith({}, tr("Could not check for updates: %1").arg(tagErrStr));
+                    return;
+                }
+                const QString ver = parseLatestVersionFromGithubJson(tagBody);
+                if (ver.isEmpty()) {
+                    finishWith({}, tr("Could not parse release version."));
+                    return;
+                }
+                finishWith(ver, {});
+            });
+            return;
+        }
+        finishWith({}, tr("Could not check for updates: %1").arg(errStr));
+    });
+}
+
+void Backend::applyUpdate() {
+    if (m_busy || m_updatingApp || m_checkingUpdate)
+        return;
+    const QString repoDir = QStringLiteral(TRACKDROP_SOURCE_DIR);
+    if (repoDir.isEmpty() || !QDir(repoDir + QStringLiteral("/.git")).exists()) {
+        m_updateStatus = tr("Source repository not found. Update by running ./bin/install from your clone.");
+        emit updateStateChanged();
+        return;
+    }
+
+    m_updatingApp = true;
+    m_updateInstalled = false;
+    m_updateStatus = tr("Pulling latest changes and rebuilding…");
+    emit updateStateChanged();
+
+    delete m_updateProcess;
+    m_updateProcess = new QProcess(this);
+    m_updateProcess->setProcessChannelMode(QProcess::MergedChannels);
+    connect(m_updateProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, repoDir](int exitCode, QProcess::ExitStatus status) {
+        const QString out = QString::fromUtf8(m_updateProcess->readAllStandardOutput()).trimmed();
+        m_updatingApp = false;
+        if (status == QProcess::NormalExit && exitCode == 0) {
+            m_updateInstalled = true;
+            m_updateAvailable = false;
+            const QString targetVer = m_latestVersion.isEmpty() ? appVersion() : m_latestVersion;
+            m_updateStatus = tr("Updated to v%1. Restart TrackDrop to apply.").arg(targetVer);
+        } else if (exitCode == 2 || out.contains(QStringLiteral("TRACKDROP_DIRTY_REPO"))) {
+            m_updateStatus = tr("Local changes detected in %1. Commit or stash them before updating.").arg(repoDir);
+        } else {
+            const QStringList lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            const QString tail = lines.isEmpty() ? tr("Update failed.") : lines.last();
+            m_updateStatus = tr("Update failed: %1").arg(tail);
+        }
+        emit updateStateChanged();
+    });
+
+    const QString script = QStringLiteral(
+        "set -e\n"
+        "repo=\"$1\"\n"
+        "if [ -n \"$(git -C \"$repo\" status --porcelain)\" ]; then\n"
+        "  echo TRACKDROP_DIRTY_REPO\n"
+        "  exit 2\n"
+        "fi\n"
+        "git -C \"$repo\" fetch --tags origin\n"
+        "git -C \"$repo\" pull --ff-only origin master\n"
+        "\"$repo/bin/install\"\n");
+    m_updateProcess->start(QStringLiteral("bash"), {QStringLiteral("-c"), script, QStringLiteral("trackdrop-update"), repoDir});
+}
+
+void Backend::restartApp() {
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+    QCoreApplication::quit();
 }
