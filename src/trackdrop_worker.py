@@ -2319,13 +2319,16 @@ def find_candidates(track):
 
 def find_second_opinion_candidates(track, seen_urls):
     """Run broader YTM/YouTube queries when initial candidates only yield low confidence."""
-    lead = (track.get("artist") or "").split(",")[0].strip()
+    artists = [p.strip() for p in (track.get("artist") or "").split(",") if p.strip()]
+    lead = artists[0] if artists else ""
     raw_title = (track.get("title") or "").strip()
     title = _search_title(raw_title) or raw_title
     album = (track.get("album") or "").strip()
     extra = []
     ytm_ids = set()
 
+    if len(artists) > 1:
+        _search_ytm(f"{title} {artists[1]}".strip(), extra, ytm_ids, songs_only=True)
     if album:
         _search_ytm(f"{title} {album}".strip(), extra, ytm_ids, songs_only=True)
     _search_ytm(f"{title} {lead} audio".strip(), extra, ytm_ids, songs_only=False)
@@ -3256,7 +3259,7 @@ def ranked_matches(track, candidates):
             else (
                 "JioSaavn"
                 if candidate.get("jiosaavn_enc")
-                else ("YouTube Music" if "music.youtube.com" in cand_url else "YouTube")
+                else ("YouTube Music" if (candidate.get("from_ytm") or "music.youtube.com" in cand_url) else "YouTube")
             )
         )
         entry = {

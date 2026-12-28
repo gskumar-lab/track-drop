@@ -1394,91 +1394,6 @@ ApplicationWindow {
                     }
 
                     Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: controlsCol.implicitHeight + 24
-                        radius: Math.min(4, theme.radius)
-                        color: theme.colors.lighter_background || theme.background
-                        border.color: theme.colors.selection
-                        border.width: 1
-
-                        ColumnLayout {
-                            id: controlsCol
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 10
-
-                            ProgressBar {
-                                objectName: "progressBar"
-                                Layout.fillWidth: true
-                                indeterminate: backend.statusCode === "fetching"
-                                value: backend.progress / 100.0
-                                visible: backend.busy || backend.progress > 0
-                                Material.accent: theme.accent
-                            }
-
-                            Label {
-                                objectName: "statusLabel"
-                                Layout.fillWidth: true
-                                wrapMode: Text.Wrap
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                                text: win.statusText()
-                                color: win.statusColor()
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                ActionButton {
-                                    id: retryButton
-                                    objectName: "retryButton"
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    text: qsTr("Retry failed")
-                                    visible: !backend.busy && backend.failedCount > 0 && backend.ready
-                                    onClicked: backend.retryFailed()
-                                }
-
-                                ActionButton {
-                                    id: matchOnlyButton
-                                    objectName: "matchOnlyButton"
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    text: qsTr("Match only")
-                                    visible: !backend.busy && !backend.paused && backend.tracks.length > 0
-                                             && backend.linkType !== "podcast"
-                                             && backend.failedCount === 0
-                                             && backend.statusCode !== "matched"
-                                             && backend.statusCode !== "done"
-                                    enabled: backend.ready
-                                    onClicked: backend.matchOnly()
-                                }
-
-                                ActionButton {
-                                    id: pauseButton
-                                    objectName: "pauseButton"
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    text: qsTr("Pause")
-                                    visible: backend.busy && backend.statusCode === "downloading"
-                                    onClicked: backend.pauseDownload()
-                                }
-
-                                PrimaryButton {
-                                    id: downloadButton
-                                    objectName: "downloadButton"
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    text: backend.paused ? qsTr("Resume") : qsTr("Download")
-                                    enabled: !backend.busy && backend.ready && backend.tracks.length > 0
-                                    onClicked: backend.paused ? backend.resumeDownload() : backend.downloadAll()
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
                         objectName: "dependencyBanner"
                         Layout.fillWidth: true
                         visible: !backend.ready || backend.installingDeps || backend.installStatus !== ""
@@ -1535,13 +1450,117 @@ ApplicationWindow {
                     }
 
                     Item { Layout.fillHeight: true }
+                }
+            }
 
-                    Label {
+            Rectangle {
+                id: footerBar
+                objectName: "footerBar"
+                Layout.fillWidth: true
+                implicitHeight: footerRow.implicitHeight + 20
+                radius: Math.min(4, theme.radius)
+                color: theme.colors.lighter_background || theme.background
+                border.color: theme.colors.selection
+                border.width: 1
+
+                ProgressBar {
+                    objectName: "progressBar"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: 1
+                    anchors.rightMargin: 1
+                    implicitHeight: 4
+                    indeterminate: backend.statusCode === "fetching"
+                    value: backend.progress / 100.0
+                    visible: backend.busy || backend.progress > 0
+                    Material.accent: theme.accent
+                }
+
+                RowLayout {
+                    id: footerRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 10
+                    spacing: 14
+
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: win.subtleText
-                        font.pixelSize: 11
-                        text: qsTr("Music & public RSS podcasts. Use only with audio you are entitled to download.")
+                        spacing: 2
+
+                        Label {
+                            id: statusLabel
+                            objectName: "statusLabel"
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            text: win.statusText()
+                            color: win.statusColor()
+                            ToolTip.visible: statusHover.containsMouse && truncated
+                            ToolTip.text: text
+                            MouseArea {
+                                id: statusHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: win.subtleText
+                            font.pixelSize: 11
+                            text: qsTr("Music & public RSS podcasts. Use only with audio you are entitled to download.")
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: 8
+
+                        ActionButton {
+                            id: retryButton
+                            objectName: "retryButton"
+                            implicitWidth: Math.max(106, implicitContentWidth + 24)
+                            text: qsTr("Retry failed")
+                            visible: !backend.busy && backend.failedCount > 0 && backend.ready
+                            onClicked: backend.retryFailed()
+                        }
+
+                        ActionButton {
+                            id: matchOnlyButton
+                            objectName: "matchOnlyButton"
+                            implicitWidth: Math.max(106, implicitContentWidth + 24)
+                            text: qsTr("Match only")
+                            visible: !backend.busy && !backend.paused && backend.tracks.length > 0
+                                     && backend.linkType !== "podcast"
+                                     && backend.failedCount === 0
+                                     && backend.statusCode !== "matched"
+                                     && backend.statusCode !== "done"
+                            enabled: backend.ready
+                            onClicked: backend.matchOnly()
+                        }
+
+                        ActionButton {
+                            id: pauseButton
+                            objectName: "pauseButton"
+                            implicitWidth: Math.max(92, implicitContentWidth + 24)
+                            text: qsTr("Pause")
+                            visible: backend.busy && backend.statusCode === "downloading"
+                            onClicked: backend.pauseDownload()
+                        }
+
+                        PrimaryButton {
+                            id: downloadButton
+                            objectName: "downloadButton"
+                            implicitWidth: Math.max(136, implicitContentWidth + 32)
+                            text: backend.paused ? qsTr("Resume") : qsTr("Download")
+                            enabled: !backend.busy && backend.ready && backend.tracks.length > 0
+                            onClicked: backend.paused ? backend.resumeDownload() : backend.downloadAll()
+                        }
                     }
                 }
             }
