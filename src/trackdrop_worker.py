@@ -38,6 +38,18 @@ from email.utils import parsedate_to_datetime
 
 YTDLP = os.environ.get("TRACKDROP_YTDLP") or shutil.which("yt-dlp") or "yt-dlp"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+_WIN_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_REAL_GETADDRINFO = socket.getaddrinfo
+_ADDRINFO_TLS = threading.local()
+
+
+def _scoped_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+    if getattr(_ADDRINFO_TLS, "ipv4_only", False):
+        return _REAL_GETADDRINFO(host, port, socket.AF_INET, type, proto, flags)
+    return _REAL_GETADDRINFO(host, port, family, type, proto, flags)
+
+
+socket.getaddrinfo = _scoped_getaddrinfo
 
 SHORT_SPOTIFY_PATTERN = re.compile(
     r"https?://spotify\.link/[A-Za-z0-9]+",
@@ -171,21 +183,16 @@ def urlopen_with_fallback(request, timeout=10):
             return opener.open(request, timeout=timeout)
         # Default to IPv4 first to avoid multi-second IPv6 blackhole stalls;
         # fall back to system default (IPv6/dual-stack) if IPv4 fails.
-        orig_getaddrinfo = socket.getaddrinfo
-
-        def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
-            return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
-
-        socket.getaddrinfo = ipv4_only
+        _ADDRINFO_TLS.ipv4_only = True
         try:
             return urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError:
             raise
         except Exception:
-            socket.getaddrinfo = orig_getaddrinfo
+            _ADDRINFO_TLS.ipv4_only = False
             return urllib.request.urlopen(request, timeout=timeout)
         finally:
-            socket.getaddrinfo = orig_getaddrinfo
+            _ADDRINFO_TLS.ipv4_only = False
 
     for attempt in range(3):
         try:
@@ -210,7 +217,8 @@ def fetch_html_curl(url):
             res = subprocess.run(
                 [curl, "-fsSL", *extra, "--max-time", "12", "-A", USER_AGENT,
                  "-H", "Accept-Language: en", url],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=15,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace", creationflags=_WIN_NO_WINDOW, timeout=15,
             )
             if res.returncode == 0 and res.stdout:
                 return res.stdout
@@ -619,7 +627,8 @@ def fetch_youtube(url):
     args.append(cleaned)
     result = subprocess.run(
         [YTDLP, "--no-warnings", "--force-ipv4", *_ytdlp_extra_args(), *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", creationflags=_WIN_NO_WINDOW, timeout=60,
     )
     if result.returncode != 0 and any(
         msg in (result.stderr or "").lower()
@@ -627,7 +636,8 @@ def fetch_youtube(url):
     ):
         result = subprocess.run(
             [YTDLP, "--no-warnings", *_ytdlp_extra_args(), *args],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace", creationflags=_WIN_NO_WINDOW, timeout=60,
         )
     if result.returncode != 0 or not result.stdout.strip():
         err = result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Could not read link"
@@ -2086,6 +2096,9 @@ def run_ytdlp(args, timeout=120):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=_WIN_NO_WINDOW,
         timeout=timeout,
     )
     if res.returncode != 0 and any(
@@ -2097,6 +2110,9 @@ def run_ytdlp(args, timeout=120):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=_WIN_NO_WINDOW,
             timeout=timeout,
         )
     return res
@@ -3153,6 +3169,9 @@ def download_track(track, match, out_dir, audio_format, embed_art=True, force=Fa
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=_WIN_NO_WINDOW,
         ) as process:
             percent = 0
             for line in process.stdout:
