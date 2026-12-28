@@ -33,7 +33,11 @@ target_link_libraries(trackdrop_core PUBLIC
 if(WIN32)
   target_link_libraries(trackdrop_core PUBLIC ole32 shell32 uuid)
 endif()
-target_compile_options(trackdrop_core PUBLIC -Wall -Wextra)
+if(MSVC)
+  target_compile_options(trackdrop_core PUBLIC /W4)
+else()
+  target_compile_options(trackdrop_core PUBLIC -Wall -Wextra)
+endif()
 target_compile_definitions(trackdrop_core PUBLIC
   TRACKDROP_VERSION="${PROJECT_VERSION}"
   TRACKDROP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
