@@ -35,6 +35,9 @@ jobs:
           arch: win64_msvc2022_64
           modules: qtshadertools
 
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Configure and Build
         shell: pwsh
         run: |

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "filepicker.h"
 
 #include <algorithm>
 #include <cmath>
