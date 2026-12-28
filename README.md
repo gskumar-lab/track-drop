@@ -55,8 +55,8 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 
 ### Windows
 
-1. Download **`trackdrop-windows-x64.zip`** from the [latest GitHub Release](https://github.com/gskumar-lab/track-drop/releases/latest) and extract it.
-2. Run **`trackdrop.exe`**.
+1. Download **`trackdrop-setup-x64.exe`** *(installer)* or **`trackdrop-windows-x64.zip`** *(portable)* from the [latest GitHub Release](https://github.com/gskumar-lab/track-drop/releases/latest).
+2. Run the installer (or extract the zip and run **`trackdrop.exe`**).
 3. If `python`, `yt-dlp`, or `ffmpeg` is missing, click **Install missing** inside the app (uses `winget`) or install them manually with `winget install Python.Python.3.12 yt-dlp.yt-dlp Gyan.FFmpeg`.
 
 ## How to use it

@@ -73,14 +73,30 @@ jobs:
           windeployqt --release --qmldir src dist/trackdrop/trackdrop.exe
           Compress-Archive -Path dist/trackdrop/* -DestinationPath trackdrop-windows-x64.zip -Force
 
-      - name: Upload Windows Artifact
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          } else {
+            $iscc = $iscc.Source
+          }
+          $ver = (Select-String -Path CMakeLists.txt -Pattern 'VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" packaging/windows/trackdrop.iss
+
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: trackdrop-windows-x64
-          path: trackdrop-windows-x64.zip
+          path: |
+            trackdrop-windows-x64.zip
+            trackdrop-setup-x64.exe
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: trackdrop-windows-x64.zip
+          files: |
+            trackdrop-windows-x64.zip
+            trackdrop-setup-x64.exe
