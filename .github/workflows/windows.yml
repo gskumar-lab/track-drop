@@ -46,7 +46,10 @@ jobs:
 
       - name: Run Tests
         shell: pwsh
-        run: ctest --test-dir build --output-on-failure --verbose
+        run: |
+          windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop_tests.exe
+          windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop.exe
+          ctest --test-dir build --output-on-failure
 
       - name: Dump Test Log on Failure
         if: failure()
