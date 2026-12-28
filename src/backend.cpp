@@ -17,6 +17,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 #endif
 #include <QDesktopServices>
@@ -1051,21 +1052,47 @@ void Backend::removeHistoryItem(const QString &url) {
 void Backend::notifyFinished() const {
     if (QCoreApplication::applicationName() != QStringLiteral("trackdrop"))
         return;
-#ifdef Q_OS_LINUX
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QStringLiteral("org.freedesktop.Notifications"),
-        QStringLiteral("/org/freedesktop/Notifications"),
-        QStringLiteral("org.freedesktop.Notifications"),
-        QStringLiteral("Notify"));
     const QString body = m_matchOnlyJob
                              ? tr("Matched: %1 found, %2 failed").arg(m_downloaded).arg(m_failed)
                              : tr("Finished: %1 downloaded, %2 already present, %3 failed")
                                    .arg(m_downloaded)
                                    .arg(m_skipped)
                                    .arg(m_failed);
+#ifdef Q_OS_LINUX
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
     msg << QStringLiteral("TrackDrop") << uint(0) << QStringLiteral("trackdrop")
         << QStringLiteral("TrackDrop") << body << QStringList{} << QVariantMap{} << int(5000);
     QDBusConnection::sessionBus().send(msg);
+#elif defined(Q_OS_WIN)
+    HWND hwnd = CreateWindowExW(0, L"STATIC", L"TrackDropNotify", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    if (!hwnd)
+        return;
+    NOTIFYICONDATAW nid{};
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_ICON | NIF_INFO | NIF_TIP;
+    nid.hIcon = LoadIconW(GetModuleHandleW(nullptr), L"IDI_ICON1");
+    if (!nid.hIcon)
+        nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    nid.dwInfoFlags = NIIF_INFO;
+    wcsncpy_s(nid.szTip, L"TrackDrop", _TRUNCATE);
+    wcsncpy_s(nid.szInfoTitle, L"TrackDrop", _TRUNCATE);
+    const std::wstring wbody = body.toStdWString();
+    wcsncpy_s(nid.szInfo, wbody.c_str(), _TRUNCATE);
+    Shell_NotifyIconW(NIM_ADD, &nid);
+    QTimer::singleShot(6000, qApp, [hwnd]() {
+        NOTIFYICONDATAW del{};
+        del.cbSize = sizeof(del);
+        del.hWnd = hwnd;
+        del.uID = 1;
+        Shell_NotifyIconW(NIM_DELETE, &del);
+        DestroyWindow(hwnd);
+    });
 #endif
 }
 
