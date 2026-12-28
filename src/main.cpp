@@ -338,22 +338,27 @@ int main(int argc, char *argv[]) {
     if (cli) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
 #ifdef Q_OS_WIN
-        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
+        const bool hasOut = hOut && hOut != INVALID_HANDLE_VALUE && GetFileType(hOut) != FILE_TYPE_UNKNOWN;
+        const bool hasErr = hErr && hErr != INVALID_HANDLE_VALUE && GetFileType(hErr) != FILE_TYPE_UNKNOWN;
+        if (!hasOut && !hasErr && AttachConsole(ATTACH_PARENT_PROCESS)) {
             freopen("CONOUT$", "w", stdout);
             freopen("CONOUT$", "w", stderr);
         } else {
-            auto bindPipe = [](DWORD stdHandle, FILE *stream) {
-                HANDLE h = GetStdHandle(stdHandle);
-                if (h && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN) {
-                    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_TEXT);
-                    if (fd != -1) {
-                        _dup2(fd, _fileno(stream));
-                        setvbuf(stream, nullptr, _IONBF, 0);
-                    }
+            auto bindPipe = [](HANDLE h, FILE *stream) {
+                if (!h || h == INVALID_HANDLE_VALUE || GetFileType(h) == FILE_TYPE_UNKNOWN)
+                    return;
+                if (_fileno(stream) < 0)
+                    freopen("NUL", "w", stream);
+                const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_TEXT);
+                if (fd != -1 && _fileno(stream) >= 0) {
+                    _dup2(fd, _fileno(stream));
+                    setvbuf(stream, nullptr, _IONBF, 0);
                 }
             };
-            bindPipe(STD_OUTPUT_HANDLE, stdout);
-            bindPipe(STD_ERROR_HANDLE, stderr);
+            bindPipe(hOut, stdout);
+            bindPipe(hErr, stderr);
         }
 #endif
     }
