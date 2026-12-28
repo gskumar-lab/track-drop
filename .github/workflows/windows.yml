@@ -50,7 +50,11 @@ jobs:
           windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop_tests.exe
           windeployqt --release --no-compiler-runtime --qmldir src build/trackdrop.exe
           $env:QT_QPA_PLATFORM = "offscreen"
-          .\build\trackdrop_tests.exe -v1 -o -,txt
+          & .\build\trackdrop_tests.exe -v1 -o "test_out.txt,txt"
+          $code = $LASTEXITCODE
+          if (Test-Path test_out.txt) { Get-Content test_out.txt }
+          Write-Host "Exit code: $code"
+          exit $code
 
       - name: Dump Test Log on Failure
         if: failure()
