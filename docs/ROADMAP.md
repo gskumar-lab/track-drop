@@ -16,6 +16,3 @@ Planned medium and large features for future releases:
 - **Playlist metadata backup (`trackdrop save`)**: Export a playlist's tracklist and matched URLs to `.json` or `.csv` without downloading audio.
 - **Batch URL / `.txt` file queue**: Paste multiple links or drop a `.txt` file of URLs to queue and process them in one session.
 - **Scheduled playlist auto-sync (`systemd --user` timer)**: Auto-sync favorite playlists daily/weekly in the background using `--sync`.
-
-## 4. Updates & Maintenance
-- **Automatic / Manual update checker & updater**: Check GitHub releases (`vX.Y.Z`) manually from Settings (or optionally on startup) and pull, rebuild, and reinstall TrackDrop in-place with one click.
