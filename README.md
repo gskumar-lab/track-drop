@@ -16,20 +16,31 @@ Just search by name or paste/drop a link from **Spotify**, **Apple Music / Podca
 - **Library-ready tags & lyrics** — Embeds cover art, `.lrc` / embedded lyrics, and MusicBrainz metadata, plus a one-click **Plex / Jellyfin / Navidrome** folder preset.
 - **Built for real playlists** — **Pause & Resume** anytime (even across restarts), **Finish in background** with desktop notifications, and automatic duplicate skipping.
 
-## One-step install
+## Download & Install
 
-Open your terminal, copy-paste this single command, and press **Enter**:
+### Windows (1-Click Installer)
 
-```sh
-git clone https://github.com/gskumar-lab/track-drop.git && cd track-drop && ./bin/install
-```
+1. **[Download TrackDrop Installer (`trackdrop-setup-x64.exe`)](https://github.com/gskumar-lab/track-drop/releases/latest/download/trackdrop-setup-x64.exe)** *(or grab the [portable `.zip`](https://github.com/gskumar-lab/track-drop/releases/latest/download/trackdrop-windows-x64.zip) if you don't want an installer)*.
+2. Double-click the downloaded file to install (no administrator password required).
+3. Open **TrackDrop** from the Start Menu.
+4. On first launch, if `python`, `yt-dlp`, or `ffmpeg` is missing, click **Install missing** right inside the app — TrackDrop installs them automatically.
 
-That's it! TrackDrop will build and appear in your app launcher (or run `~/.local/bin/trackdrop`).
+### Linux
 
-> **First time?** TrackDrop needs `python3`, `yt-dlp`, and `ffmpeg` to download audio. If any of them are missing when you open the app, click **Install missing** right inside the window (or in **Settings**).
+- **Ubuntu / Debian / Mint / Fedora**: Download the `.deb` or `.rpm` from the **[Latest Release](https://github.com/gskumar-lab/track-drop/releases/latest)** and open it with your software installer.
+- **Arch / Omarchy / Any Linux (1-line terminal install)**:
+  ```sh
+  git clone https://github.com/gskumar-lab/track-drop.git && cd track-drop && ./bin/install
+  ```
+  TrackDrop will build and appear in your app launcher (or run `~/.local/bin/trackdrop`). If `python3`, `yt-dlp`, or `ffmpeg` is missing, click **Install missing** inside the app.
 
 <details>
 <summary>Manual dependency install commands (optional)</summary>
+
+**Windows (`winget`):**
+```powershell
+winget install Python.Python.3.12 yt-dlp.yt-dlp Gyan.FFmpeg
+```
 
 **Arch Linux / Omarchy:**
 ```sh
@@ -52,12 +63,6 @@ sudo zypper install -y gcc-c++ cmake qt6-base-devel qt6-declarative-devel qt6-sv
 ```
 
 </details>
-
-### Windows
-
-1. Download **`trackdrop-setup-x64.exe`** *(installer)* or **`trackdrop-windows-x64.zip`** *(portable)* from the [latest GitHub Release](https://github.com/gskumar-lab/track-drop/releases/latest).
-2. Run the installer (or extract the zip and run **`trackdrop.exe`**).
-3. If `python`, `yt-dlp`, or `ffmpeg` is missing, click **Install missing** inside the app (uses `winget`) or install them manually with `winget install Python.Python.3.12 yt-dlp.yt-dlp Gyan.FFmpeg`.
 
 ## How to use it
 
