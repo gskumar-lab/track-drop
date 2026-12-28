@@ -3259,7 +3259,7 @@ def ranked_matches(track, candidates):
             else (
                 "JioSaavn"
                 if candidate.get("jiosaavn_enc")
-                else ("YouTube Music" if "music.youtube.com" in cand_url else "YouTube")
+                else ("YouTube Music" if (candidate.get("from_ytm") or "music.youtube.com" in cand_url) else "YouTube")
             )
         )
         entry = {
