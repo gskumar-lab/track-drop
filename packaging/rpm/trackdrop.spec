@@ -36,3 +36,4 @@ song, album, or playlist link and save the music as tagged m4a, mp3, or opus.
 %{_bindir}/trackdrop
 %{_datadir}/applications/trackdrop.desktop
 %{_datadir}/icons/hicolor/scalable/apps/trackdrop.svg
+%{_datadir}/trackdrop/
