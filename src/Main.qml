@@ -294,6 +294,11 @@ ApplicationWindow {
             win.trackFilterKind = "all"
             win.hideFinished = false
         }
+        function onImportReceived() {
+            win.show()
+            win.raise()
+            win.requestActivate()
+        }
         function onTracksChanged() {
             if (backend.tracks.length === 0) {
                 win.trackFilterText = ""

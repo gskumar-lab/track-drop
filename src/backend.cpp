@@ -36,6 +36,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVersionNumber>
@@ -281,8 +283,10 @@ Backend::Backend(QString workerScript, QObject *parent)
     loadSettings();
     checkTools();
     loadPendingResume();
-    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop") && m_autoCheckUpdates) {
-        QTimer::singleShot(2500, this, [this]() { checkForUpdates(true); });
+    if (QCoreApplication::applicationName() == QStringLiteral("trackdrop")) {
+        startImportServer(38472);
+        if (m_autoCheckUpdates)
+            QTimer::singleShot(2500, this, [this]() { checkForUpdates(true); });
     }
 }
 
@@ -2375,4 +2379,133 @@ void Backend::applyUpdate() {
 void Backend::restartApp() {
     QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
     QCoreApplication::quit();
+}
+
+quint16 Backend::startImportServer(quint16 preferredPort) {
+    if (m_importServer && m_importServer->isListening())
+        return m_importServer->serverPort();
+    if (!m_importServer) {
+        m_importServer = new QTcpServer(this);
+        connect(m_importServer, &QTcpServer::newConnection, this, [this]() {
+            while (QTcpSocket *sock = m_importServer->nextPendingConnection()) {
+                auto *buf = new QByteArray();
+                connect(sock, &QTcpSocket::readyRead, this, [this, sock, buf]() {
+                    buf->append(sock->readAll());
+                    const int hdrEnd = buf->indexOf("\r\n\r\n");
+                    if (hdrEnd < 0)
+                        return;
+                    const QByteArray hdrs = buf->left(hdrEnd);
+                    int contentLen = 0;
+                    for (const QByteArray &line : hdrs.split('\n')) {
+                        const int colon = line.indexOf(':');
+                        if (colon > 0 && line.left(colon).trimmed().compare("content-length", Qt::CaseInsensitive) == 0)
+                            contentLen = line.mid(colon + 1).trimmed().toInt();
+                    }
+                    if (buf->size() < hdrEnd + 4 + contentLen)
+                        return;
+                    const QByteArray req = *buf;
+                    buf->clear();
+                    handleImportRequest(sock, req);
+                });
+                connect(sock, &QTcpSocket::disconnected, sock, [sock, buf]() {
+                    delete buf;
+                    sock->deleteLater();
+                });
+            }
+        });
+    }
+    if (preferredPort == 0) {
+        return m_importServer->listen(QHostAddress::LocalHost, 0) ? m_importServer->serverPort() : 0;
+    }
+    for (quint16 p = preferredPort; p < preferredPort + 9; ++p) {
+        if (m_importServer->listen(QHostAddress::LocalHost, p))
+            return m_importServer->serverPort();
+    }
+    return 0;
+}
+
+void Backend::handleImportRequest(QTcpSocket *socket, const QByteArray &raw) {
+    auto sendResp = [socket](int code, const QByteArray &statusText, const QByteArray &body) {
+        QByteArray out;
+        out += "HTTP/1.1 " + QByteArray::number(code) + " " + statusText + "\r\n";
+        out += "Access-Control-Allow-Origin: *\r\n";
+        out += "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n";
+        out += "Access-Control-Allow-Headers: Content-Type\r\n";
+        out += "Content-Type: application/json; charset=utf-8\r\n";
+        out += "Content-Length: " + QByteArray::number(body.size()) + "\r\n";
+        out += "Connection: close\r\n\r\n";
+        out += body;
+        socket->write(out);
+        socket->disconnectFromHost();
+    };
+
+    const int hdrEnd = raw.indexOf("\r\n\r\n");
+    const QByteArray firstLine = raw.left(raw.indexOf('\n')).trimmed();
+    const QList<QByteArray> parts = firstLine.split(' ');
+    const QByteArray method = parts.value(0).toUpper();
+    const QByteArray path = parts.value(1);
+
+    if (method == "OPTIONS") {
+        sendResp(204, "No Content", {});
+        return;
+    }
+    if (method == "GET" && path == "/ping") {
+        const QJsonObject obj{
+            {QStringLiteral("app"), QStringLiteral("trackdrop")},
+            {QStringLiteral("version"), appVersion()},
+        };
+        sendResp(200, "OK", QJsonDocument(obj).toJson(QJsonDocument::Compact));
+        return;
+    }
+    if (method == "POST" && path == "/import") {
+        if (m_busy) {
+            sendResp(409, "Conflict", R"({"error":"TrackDrop is busy with an active job."})");
+            return;
+        }
+        const QByteArray body = hdrEnd >= 0 ? raw.mid(hdrEnd + 4) : QByteArray{};
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
+        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+            sendResp(400, "Bad Request", R"({"error":"Invalid JSON payload."})");
+            return;
+        }
+        QJsonObject obj = doc.object();
+        const QJsonArray rawTracks = obj.value(QStringLiteral("tracks")).toArray();
+        if (rawTracks.isEmpty()) {
+            sendResp(400, "Bad Request", R"({"error":"No tracks found in import payload."})");
+            return;
+        }
+        QJsonArray normalized;
+        for (int i = 0; i < rawTracks.size(); ++i) {
+            QJsonObject t = rawTracks[i].toObject();
+            if (!t.contains(QStringLiteral("index")))
+                t.insert(QStringLiteral("index"), i + 1);
+            if (!t.contains(QStringLiteral("disc")))
+                t.insert(QStringLiteral("disc"), 1);
+            normalized.append(t);
+        }
+        obj.insert(QStringLiteral("tracks"), normalized);
+        if (obj.value(QStringLiteral("type")).toString().isEmpty())
+            obj.insert(QStringLiteral("type"), QStringLiteral("playlist"));
+
+        const QString url = obj.value(QStringLiteral("url")).toString().trimmed();
+        if (!url.isEmpty() && m_playlistUrl != url) {
+            m_playlistUrl = url;
+            emit playlistUrlChanged();
+        }
+        m_downloaded = m_failed = m_skipped = 0;
+        m_progress = 100;
+        emit countsChanged();
+        emit progressChanged();
+        handleFetchLine(obj);
+        emit importReceived();
+
+        const QJsonObject okResp{
+            {QStringLiteral("ok"), true},
+            {QStringLiteral("count"), normalized.size()},
+        };
+        sendResp(200, "OK", QJsonDocument(okResp).toJson(QJsonDocument::Compact));
+        return;
+    }
+    sendResp(404, "Not Found", R"({"error":"Not found"})");
 }

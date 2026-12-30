@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body {
+      width: 280px;
+      margin: 0;
+      padding: 14px;
+      background: #141820;
+      color: #e6edf3;
+      font: 13px/1.4 system-ui, -apple-system, sans-serif;
+    }
+    .hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .hdr img { width: 24px; height: 24px; }
+    .title { font-weight: 700; font-size: 14px; }
+    .status { font-size: 12px; color: #9aa5b4; margin-bottom: 12px; }
+    .ok { color: #7ee787; }
+    .err { color: #f87171; }
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 6px;
+      background: #1db954;
+      color: #0b1116;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <img src="icon48.png" alt="TrackDrop" />
+    <div class="title">TrackDrop</div>
+  </div>
+  <div id="status" class="status">Checking TrackDrop…</div>
+  <button id="sendBtn" disabled>Send to TrackDrop</button>
+  <script src="popup.js"></script>
+</body>
+</html>
