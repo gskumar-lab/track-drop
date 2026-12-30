@@ -4,8 +4,7 @@ Planned medium and large features for future releases:
 
 ## 1. Private Playlists & Personal Mixes
 - **Spotify OAuth (PKCE) login**: Add browser-based OAuth PKCE sign-in to unlock private playlists, Liked Songs, Discover Weekly, and Release Radar (while keeping zero-setup embed mode and Client Credentials as options).
-- **Bookmarklet large-playlist completeness**: Improve Spotify Web Player virtual-scroll handling (longer settle wait for lazy-loaded chunks, `aria-rowindex` tracking, and duplicate/local-row handling) so large playlists export all tracks reliably.
-- **Full Spotify playlist import (replacing bookmarklet)**: Evaluate a cleaner replacement for the manual bookmarklet + JSON workflow — either an in-app Spotify web sheet, a one-click browser extension posting to a local TrackDrop endpoint, or direct anonymous Web Player API fetching.
+- **In-app Spotify web sheet (optional `QtWebEngine`)**: Embedded Spotify Web Player sheet inside TrackDrop for zero-extension 1,000+ track and private playlist imports (kept optional in CMake to avoid Chromium runtime size bloat by default).
 
 ## 2. Matching & Additional Sources
 - **Gaana support**: Secondary Indian/film music source alongside JioSaavn for links and fallback matching.
