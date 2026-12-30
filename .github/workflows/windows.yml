@@ -73,9 +73,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/trackdrop | Out-Null
           Copy-Item build/trackdrop.exe dist/trackdrop/
           Copy-Item LICENSE dist/trackdrop/
+          Copy-Item -Recurse -Force extension dist/trackdrop/extension
           windeployqt --release --no-compiler-runtime --qmldir src dist/trackdrop/trackdrop.exe
           Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" dist/trackdrop/ -Force
           Compress-Archive -Path dist/trackdrop/* -DestinationPath trackdrop-windows-x64.zip -Force
+          Compress-Archive -Path extension/* -DestinationPath trackdrop-extension.zip -Force
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
@@ -96,6 +98,7 @@ jobs:
           path: |
             trackdrop-windows-x64.zip
             trackdrop-setup-x64.exe
+            trackdrop-extension.zip
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -104,3 +107,4 @@ jobs:
           files: |
             trackdrop-windows-x64.zip
             trackdrop-setup-x64.exe
+            trackdrop-extension.zip

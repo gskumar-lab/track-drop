@@ -2381,6 +2381,29 @@ void Backend::restartApp() {
     QCoreApplication::quit();
 }
 
+QString Backend::extensionFolderPath() const {
+    const QString appLocal = QCoreApplication::applicationDirPath() + QStringLiteral("/extension");
+    if (QDir(appLocal).exists() && QFileInfo::exists(appLocal + QStringLiteral("/manifest.json")))
+        return appLocal;
+    const QString installed = QStandardPaths::locate(
+        QStandardPaths::GenericDataLocation, QStringLiteral("trackdrop/extension"), QStandardPaths::LocateDirectory);
+    if (!installed.isEmpty() && QFileInfo::exists(installed + QStringLiteral("/manifest.json")))
+        return installed;
+    const QString srcExt = QStringLiteral(TRACKDROP_SOURCE_DIR) + QStringLiteral("/extension");
+    if (QDir(srcExt).exists() && QFileInfo::exists(srcExt + QStringLiteral("/manifest.json")))
+        return srcExt;
+    return {};
+}
+
+void Backend::openExtensionFolder() {
+    const QString path = extensionFolderPath();
+    if (path.isEmpty()) {
+        setStatus(QStringLiteral("error"), tr("Browser extension folder was not found."));
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
 quint16 Backend::startImportServer(quint16 preferredPort) {
     if (m_importServer && m_importServer->isListening())
         return m_importServer->serverPort();

@@ -892,6 +892,12 @@ ApplicationWindow {
                                 ActionButton {
                                     implicitHeight: 28
                                     font.pixelSize: 12
+                                    text: qsTr("Browser extension")
+                                    onClicked: backend.openExtensionFolder()
+                                }
+                                ActionButton {
+                                    implicitHeight: 28
+                                    font.pixelSize: 12
                                     text: qsTr("Open Settings")
                                     onClicked: settingsPopup.open()
                                 }
@@ -1722,13 +1728,19 @@ ApplicationWindow {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Layout.topMargin: 4
-                                    spacing: 10
+                                    spacing: 8
                                     Label {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
                                         font.pixelSize: 13
                                         color: win.subtleText
-                                        text: qsTr("Browser bookmarklet: export full playlists from your logged-in browser tab.")
+                                        text: qsTr("Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop (Load unpacked in chrome://extensions or about:debugging).")
+                                    }
+                                    ActionButton {
+                                        implicitHeight: 30
+                                        font.pixelSize: 13
+                                        text: qsTr("Open extension folder")
+                                        onClicked: backend.openExtensionFolder()
                                     }
                                     ActionButton {
                                         implicitHeight: 30

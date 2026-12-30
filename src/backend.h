@@ -224,6 +224,8 @@ public:
     Q_INVOKABLE void installDependencies();
     Q_INVOKABLE void copyDiagnostics();
     Q_INVOKABLE void copyBookmarklet();
+    Q_INVOKABLE QString extensionFolderPath() const;
+    Q_INVOKABLE void openExtensionFolder();
     Q_INVOKABLE void checkForUpdates(bool automatic = false);
     Q_INVOKABLE void applyUpdate();
     Q_INVOKABLE void restartApp();
