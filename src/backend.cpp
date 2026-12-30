@@ -2404,6 +2404,11 @@ void Backend::openExtensionFolder() {
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
+void Backend::copyText(const QString &text) {
+    if (QClipboard *cb = QGuiApplication::clipboard())
+        cb->setText(text);
+}
+
 quint16 Backend::startImportServer(quint16 preferredPort) {
     if (m_importServer && m_importServer->isListening())
         return m_importServer->serverPort();

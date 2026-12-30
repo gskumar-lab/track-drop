@@ -226,6 +226,7 @@ public:
     Q_INVOKABLE void copyBookmarklet();
     Q_INVOKABLE QString extensionFolderPath() const;
     Q_INVOKABLE void openExtensionFolder();
+    Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void checkForUpdates(bool automatic = false);
     Q_INVOKABLE void applyUpdate();
     Q_INVOKABLE void restartApp();

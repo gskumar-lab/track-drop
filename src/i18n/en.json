@@ -217,7 +217,7 @@
   "Opened the GitHub releases page to download the latest Windows build.": "Opened the GitHub releases page to download the latest Windows build.",
   "Browser extension folder was not found.": "Browser extension folder was not found.",
   "Browser extension": "Browser extension",
-  "Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop (Load unpacked in chrome://extensions or about:debugging).": "Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop (Load unpacked in chrome://extensions or about:debugging).",
+  "Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop.": "Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop.",
   "Open extension folder": "Open extension folder",
   "Updates": "Updates",
   "Check for updates on startup": "Check for updates on startup",
@@ -225,5 +225,17 @@
   "Check for updates": "Check for updates",
   "Updating…": "Updating…",
   "Update & Restart": "Update & Restart",
-  "Restart TrackDrop": "Restart TrackDrop"
+  "Restart TrackDrop": "Restart TrackDrop",
+  "Install Browser Extension": "Install Browser Extension",
+  "Send full Spotify playlists, albums, and Liked Songs straight to TrackDrop in one click.": "Send full Spotify playlists, albums, and Liked Songs straight to TrackDrop in one click.",
+  "1. Open your browser's Extensions page": "1. Open your browser's Extensions page",
+  "In Chrome, Brave, or Edge, paste chrome://extensions in the address bar and turn on Developer mode (top-right).": "In Chrome, Brave, or Edge, paste chrome://extensions in the address bar and turn on Developer mode (top-right).",
+  "Copy chrome://extensions": "Copy chrome://extensions",
+  "Copied chrome://extensions — paste it in your browser address bar.": "Copied chrome://extensions — paste it in your browser address bar.",
+  "Copy about:debugging": "Copy about:debugging",
+  "Copied Firefox URL — paste it in Firefox and click Load Temporary Add-on.": "Copied Firefox URL — paste it in Firefox and click Load Temporary Add-on.",
+  "2. Load the extension folder": "2. Load the extension folder",
+  "Click Open extension folder below, then click Load unpacked in your browser and select that folder.": "Click Open extension folder below, then click Load unpacked in your browser and select that folder.",
+  "3. Send from Spotify": "3. Send from Spotify",
+  "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.": "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button."
 }
