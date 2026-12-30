@@ -1725,7 +1725,7 @@ ApplicationWindow {
                                     color: win.subtleText
                                     text: qsTr("Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.")
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.topMargin: 4
                                     spacing: 8
@@ -1736,17 +1736,21 @@ ApplicationWindow {
                                         color: win.subtleText
                                         text: qsTr("Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop (Load unpacked in chrome://extensions or about:debugging).")
                                     }
-                                    ActionButton {
-                                        implicitHeight: 30
-                                        font.pixelSize: 13
-                                        text: qsTr("Open extension folder")
-                                        onClicked: backend.openExtensionFolder()
-                                    }
-                                    ActionButton {
-                                        implicitHeight: 30
-                                        font.pixelSize: 13
-                                        text: qsTr("Copy bookmarklet")
-                                        onClicked: backend.copyBookmarklet()
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        ActionButton {
+                                            implicitHeight: 30
+                                            font.pixelSize: 13
+                                            text: qsTr("Open extension folder")
+                                            onClicked: backend.openExtensionFolder()
+                                        }
+                                        ActionButton {
+                                            implicitHeight: 30
+                                            font.pixelSize: 13
+                                            text: qsTr("Copy bookmarklet")
+                                            onClicked: backend.copyBookmarklet()
+                                        }
                                     }
                                 }
                             }
