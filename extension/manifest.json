@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "TrackDrop — Send from Spotify",
+  "version": "1.0.0",
+  "description": "Send full Spotify playlists, albums, and Liked Songs directly to TrackDrop with one click.",
+  "icons": {
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": ["activeTab"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://open.spotify.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://open.spotify.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "trackdrop@gskumar-lab.github.io",
+      "strict_min_version": "109.0"
+    }
+  }
+}

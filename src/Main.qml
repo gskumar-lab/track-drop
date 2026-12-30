@@ -294,6 +294,11 @@ ApplicationWindow {
             win.trackFilterKind = "all"
             win.hideFinished = false
         }
+        function onImportReceived() {
+            win.show()
+            win.raise()
+            win.requestActivate()
+        }
         function onTracksChanged() {
             if (backend.tracks.length === 0) {
                 win.trackFilterText = ""
@@ -883,6 +888,12 @@ ApplicationWindow {
                                     text: "⚠ " + backend.playlistWarning
                                     color: theme.colors.yellow || theme.foreground
                                     font.pixelSize: 13
+                                }
+                                ActionButton {
+                                    implicitHeight: 28
+                                    font.pixelSize: 12
+                                    text: qsTr("Browser extension")
+                                    onClicked: extensionPopup.open()
                                 }
                                 ActionButton {
                                     implicitHeight: 28
@@ -1714,22 +1725,35 @@ ApplicationWindow {
                                     color: win.subtleText
                                     text: qsTr("Type any song, album, artist, or podcast name to search JioSaavn, Deezer, YouTube Music, Apple Podcasts, and Spotify — or paste/drop a link or .csv/.txt/.json file.")
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.topMargin: 4
-                                    spacing: 10
+                                    spacing: 8
                                     Label {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
                                         font.pixelSize: 13
                                         color: win.subtleText
-                                        text: qsTr("Browser bookmarklet: export full playlists from your logged-in browser tab.")
+                                        text: qsTr("Browser extension: send full Spotify playlists & Liked Songs straight to TrackDrop.")
                                     }
-                                    ActionButton {
-                                        implicitHeight: 30
-                                        font.pixelSize: 13
-                                        text: qsTr("Copy bookmarklet")
-                                        onClicked: backend.copyBookmarklet()
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        ActionButton {
+                                            implicitHeight: 30
+                                            font.pixelSize: 13
+                                            text: qsTr("Browser extension")
+                                            onClicked: {
+                                                help.close()
+                                                extensionPopup.open()
+                                            }
+                                        }
+                                        ActionButton {
+                                            implicitHeight: 30
+                                            font.pixelSize: 13
+                                            text: qsTr("Copy bookmarklet")
+                                            onClicked: backend.copyBookmarklet()
+                                        }
                                     }
                                 }
                             }
@@ -1803,6 +1827,184 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Popup {
+        id: extensionPopup
+        objectName: "extensionPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 22
+        font.pixelSize: 15
+        width: Math.min(560, win.width - 36)
+        height: Math.min(win.height - 40, extCol.implicitHeight + 44)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        property string copiedNotice: ""
+        onOpened: copiedNotice = ""
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: extCol
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Install Browser Extension")
+                    font.bold: true
+                    font.pixelSize: 19
+                }
+                ActionButton {
+                    text: qsTr("Close")
+                    onClicked: extensionPopup.close()
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: 13
+                color: win.subtleText
+                text: qsTr("Send full Spotify playlists, albums, and Liked Songs straight to TrackDrop in one click.")
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: step1Col.implicitHeight + 24
+                radius: theme.radius
+                color: "transparent"
+                border.color: theme.colors.selection
+                border.width: 1
+                ColumnLayout {
+                    id: step1Col
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        font.pixelSize: 14
+                        color: theme.accent
+                        text: qsTr("1. Open your browser's Extensions page")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 13
+                        color: win.subtleText
+                        text: qsTr("In Chrome, Brave, or Edge, paste chrome://extensions in the address bar and turn on Developer mode (top-right).")
+                    }
+                    RowLayout {
+                        spacing: 8
+                        ActionButton {
+                            implicitHeight: 30
+                            font.pixelSize: 13
+                            text: qsTr("Copy chrome://extensions")
+                            onClicked: {
+                                backend.copyText("chrome://extensions")
+                                extensionPopup.copiedNotice = qsTr("Copied chrome://extensions — paste it in your browser address bar.")
+                            }
+                        }
+                        ActionButton {
+                            implicitHeight: 30
+                            font.pixelSize: 13
+                            text: qsTr("Copy about:debugging")
+                            onClicked: {
+                                backend.copyText("about:debugging#/runtime/this-firefox")
+                                extensionPopup.copiedNotice = qsTr("Copied Firefox URL — paste it in Firefox and click Load Temporary Add-on.")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: step2Col.implicitHeight + 24
+                radius: theme.radius
+                color: "transparent"
+                border.color: theme.colors.selection
+                border.width: 1
+                ColumnLayout {
+                    id: step2Col
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        font.pixelSize: 14
+                        color: theme.accent
+                        text: qsTr("2. Load the extension folder")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 13
+                        color: win.subtleText
+                        text: qsTr("Click Open extension folder below, then click Load unpacked in your browser and select that folder.")
+                    }
+                    PrimaryButton {
+                        implicitHeight: 32
+                        text: qsTr("Open extension folder")
+                        onClicked: backend.openExtensionFolder()
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: step3Col.implicitHeight + 24
+                radius: theme.radius
+                color: "transparent"
+                border.color: theme.colors.selection
+                border.width: 1
+                ColumnLayout {
+                    id: step3Col
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        font.pixelSize: 14
+                        color: theme.accent
+                        text: qsTr("3. Send from Spotify")
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 13
+                        color: win.subtleText
+                        text: qsTr("Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.")
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: extensionPopup.copiedNotice !== ""
+                wrapMode: Text.Wrap
+                font.pixelSize: 13
+                color: theme.colors.green || theme.foreground
+                text: extensionPopup.copiedNotice
             }
         }
     }

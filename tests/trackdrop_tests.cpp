@@ -11,6 +11,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -868,6 +869,32 @@ private slots:
         QVERIFY(Backend::isNewerVersion(QStringLiteral("0.15.0"), QStringLiteral("0.14.0")));
         QVERIFY(!Backend::isNewerVersion(QStringLiteral("0.14.0"), QStringLiteral("0.14.0")));
         QVERIFY(!Backend::isNewerVersion(QStringLiteral("0.13.9"), QStringLiteral("0.14.0")));
+    }
+
+    void importServerPingAndPost() {
+        Backend backend;
+        const quint16 port = backend.startImportServer(0);
+        QVERIFY(port > 0);
+
+        QTcpSocket pingSock;
+        pingSock.connectToHost(QHostAddress::LocalHost, port);
+        QVERIFY(pingSock.waitForConnected(2000));
+        pingSock.write("GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        QTRY_VERIFY(pingSock.bytesAvailable() > 0);
+        const QByteArray pingResp = pingSock.readAll();
+        QVERIFY(pingResp.contains("200 OK"));
+        QVERIFY(pingResp.contains("\"app\":\"trackdrop\""));
+
+        const QByteArray payload = R"({"title":"Browser Mix","tracks":[{"title":"Song A","artist":"Artist A","duration_ms":180000}]})";
+        QTcpSocket postSock;
+        postSock.connectToHost(QHostAddress::LocalHost, port);
+        QVERIFY(postSock.waitForConnected(2000));
+        postSock.write("POST /import HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: "
+                       + QByteArray::number(payload.size()) + "\r\n\r\n" + payload);
+        QTRY_COMPARE(backend.tracks().size(), 1);
+        QCOMPARE(backend.playlistTitle(), QStringLiteral("Browser Mix"));
+        QTRY_VERIFY(postSock.bytesAvailable() > 0);
+        QVERIFY(postSock.readAll().contains("\"ok\":true"));
     }
 
 private:

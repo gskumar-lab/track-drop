@@ -12,6 +12,8 @@
 #include <QVariantMap>
 
 class FilePicker;
+class QTcpServer;
+class QTcpSocket;
 class QTemporaryDir;
 
 // Owns the app's state and runs the Python worker off the GUI thread.
@@ -184,6 +186,7 @@ public:
     static QString parseLatestVersionFromGithubJson(const QByteArray &json);
     static bool isNewerVersion(const QString &candidate, const QString &current);
     static QString findPythonExecutable();
+    quint16 startImportServer(quint16 preferredPort = 38472);
 
     // Tests inject a fake yt-dlp and a fake picker instead of touching the desktop.
     void setYtDlp(const QString &path);
@@ -221,6 +224,9 @@ public:
     Q_INVOKABLE void installDependencies();
     Q_INVOKABLE void copyDiagnostics();
     Q_INVOKABLE void copyBookmarklet();
+    Q_INVOKABLE QString extensionFolderPath() const;
+    Q_INVOKABLE void openExtensionFolder();
+    Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void checkForUpdates(bool automatic = false);
     Q_INVOKABLE void applyUpdate();
     Q_INVOKABLE void restartApp();
@@ -254,6 +260,7 @@ signals:
     void downloadJobsChanged();
     void updateStateChanged();
     void autoCheckUpdatesChanged();
+    void importReceived();
     void embedArtChanged();
     void useSpotifyCoverChanged();
     void forceOverwriteChanged();
@@ -291,6 +298,7 @@ private:
     void handleFetchLine(const QJsonObject &object);
     void handleSearchLine(const QJsonObject &object);
     void handleDownloadLine(const QJsonObject &object);
+    void handleImportRequest(QTcpSocket *socket, const QByteArray &raw);
     void updateTrack(const QJsonObject &object);
     void setStatus(const QString &code, const QString &detail = {});
     void loadSettings();
@@ -390,4 +398,5 @@ private:
     bool m_autoCheckUpdates = true;
     qint64 m_lastUpdateCheck = 0;
     QProcess *m_updateProcess = nullptr;
+    QTcpServer *m_importServer = nullptr;
 };
