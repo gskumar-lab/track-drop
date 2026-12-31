@@ -213,7 +213,6 @@
   "Local changes detected in %1. Commit or stash them before updating.": "Lokale ændringer fundet i %1. Commit eller stash dem før opdatering.",
   "Update failed.": "Opdatering mislykkedes.",
   "Update failed: %1": "Opdatering mislykkedes: %1",
-  "Install python, yt-dlp, and ffmpeg (winget not found).": "Installer python, yt-dlp og ffmpeg (winget ikke fundet).",
   "Opened the GitHub releases page to download the latest Windows build.": "Åbnede GitHub-udgivelsessiden for at downloade den nyeste Windows-version.",
   "Browser extension folder was not found.": "Browserudvidelsesmappe blev ikke fundet.",
   "Browser extension": "Browserudvidelse",

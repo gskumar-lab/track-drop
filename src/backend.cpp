@@ -395,8 +395,38 @@ void Backend::setFilePicker(FilePicker *picker) {
     connect(picker, &FilePicker::failed, this, &Backend::onPickerFailed);
 }
 
+#ifdef Q_OS_WIN
+static QString windowsToolsRoot() {
+    const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+    if (!localAppData.isEmpty())
+        return QDir::cleanPath(localAppData + QStringLiteral("/trackdrop/tools"));
+    return QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                           + QStringLiteral("/tools"));
+}
+
+static void ensureWindowsToolsOnPath() {
+    const QString root = windowsToolsRoot();
+    if (root.isEmpty())
+        return;
+    const QString binDir = QDir::toNativeSeparators(root + QStringLiteral("/bin"));
+    const QString pyDir = QDir::toNativeSeparators(root + QStringLiteral("/python"));
+    const QString currentPath = qEnvironmentVariable("PATH");
+    QStringList parts = currentPath.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    bool changed = false;
+    for (const QString &dir : {pyDir, binDir}) {
+        if (QDir(dir).exists() && !parts.contains(dir, Qt::CaseInsensitive)) {
+            parts.prepend(dir);
+            changed = true;
+        }
+    }
+    if (changed)
+        qputenv("PATH", parts.join(QLatin1Char(';')).toLocal8Bit());
+}
+#endif
+
 QString Backend::findPythonExecutable() {
 #ifdef Q_OS_WIN
+    ensureWindowsToolsOnPath();
     for (const QString &name : {QStringLiteral("python"), QStringLiteral("python3"), QStringLiteral("py")}) {
         const QString exe = QStandardPaths::findExecutable(name);
         if (!exe.isEmpty() && !exe.contains(QStringLiteral("WindowsApps"), Qt::CaseInsensitive))
@@ -412,6 +442,9 @@ QString Backend::findPythonExecutable() {
 }
 
 void Backend::checkTools() {
+#ifdef Q_OS_WIN
+    ensureWindowsToolsOnPath();
+#endif
     const QString python = findPythonExecutable();
     const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
     // A path injected by tests is taken literally; the default name is looked
@@ -521,9 +554,50 @@ void Backend::installDependencies() {
         program = pip;
         args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
     } else {
-        m_installStatus = tr("Install python, yt-dlp, and ffmpeg (winget not found).");
-        emit installingDepsChanged();
-        return;
+        auto psQuote = [](QString value) {
+            return QLatin1Char('\'') + value.replace(QLatin1Char('\''), QStringLiteral("''")) + QLatin1Char('\'');
+        };
+        const QString root = windowsToolsRoot();
+        const QString pyDir = QDir::toNativeSeparators(root + QStringLiteral("/python"));
+        const QString binDir = QDir::toNativeSeparators(root + QStringLiteral("/bin"));
+        QStringList steps;
+        steps << QStringLiteral("$ErrorActionPreference = 'Stop'")
+              << QStringLiteral("$ProgressPreference = 'SilentlyContinue'")
+              << QStringLiteral("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12")
+              << QStringLiteral("function Download-File($url, $dest) { "
+                                "if (Get-Command curl.exe -ErrorAction SilentlyContinue) { "
+                                "& curl.exe -fL --retry 2 -o $dest $url; "
+                                "if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return } "
+                                "} "
+                                "Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing "
+                                "}")
+              << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(binDir));
+
+        if (missingPkgs.contains(QStringLiteral("python3"))) {
+            steps << QStringLiteral("$pyZip = Join-Path $env:TEMP 'trackdrop-python.zip'")
+                  << QStringLiteral("Download-File 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip' $pyZip")
+                  << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(pyDir))
+                  << QStringLiteral("Expand-Archive -Path $pyZip -DestinationPath %1 -Force").arg(psQuote(pyDir))
+                  << QStringLiteral("Remove-Item -Force $pyZip -ErrorAction SilentlyContinue");
+        }
+        if (missingPkgs.contains(QStringLiteral("yt-dlp"))) {
+            steps << QStringLiteral("Download-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' %1")
+                         .arg(psQuote(QDir::toNativeSeparators(binDir + QStringLiteral("/yt-dlp.exe"))));
+        }
+        if (missingPkgs.contains(QStringLiteral("ffmpeg"))) {
+            steps << QStringLiteral("$ffZip = Join-Path $env:TEMP 'trackdrop-ffmpeg.zip'")
+                  << QStringLiteral("$ffTmp = Join-Path $env:TEMP 'trackdrop-ffmpeg'")
+                  << QStringLiteral("Download-File 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $ffZip")
+                  << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
+                  << QStringLiteral("Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force")
+                  << QStringLiteral("Get-ChildItem -Path $ffTmp -Recurse -Include ffmpeg.exe,ffprobe.exe | "
+                                    "ForEach-Object { Copy-Item -Force $_.FullName %1 }").arg(psQuote(binDir))
+                  << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
+                  << QStringLiteral("Remove-Item -Force $ffZip -ErrorAction SilentlyContinue");
+        }
+        program = QStringLiteral("powershell");
+        args = {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
+                QStringLiteral("-Command"), steps.join(QStringLiteral("; "))};
     }
 #else
     const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
