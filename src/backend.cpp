@@ -484,6 +484,15 @@ void Backend::checkTools() {
     m_toolError = m_ready ? QString()
                           : tr("Missing %1 — install yt-dlp and ffmpeg to download audio.")
                                 .arg(missing.join(QStringLiteral(", ")));
+    if (!m_installingDeps) {
+        if (m_ready && !m_installStatus.isEmpty()) {
+            m_installStatus = tr("All dependencies are installed.");
+            emit installingDepsChanged();
+        } else if (!m_ready && m_installStatus == tr("All dependencies are installed.")) {
+            m_installStatus.clear();
+            emit installingDepsChanged();
+        }
+    }
     emit readyChanged();
 }
 
@@ -566,7 +575,7 @@ void Backend::installDependencies() {
               << QStringLiteral("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12")
               << QStringLiteral("function Download-File($url, $dest) { "
                                 "if (Get-Command curl.exe -ErrorAction SilentlyContinue) { "
-                                "& curl.exe -fL --retry 2 -o $dest $url; "
+                                "& curl.exe -fsSL --retry 2 -o $dest $url; "
                                 "if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return } "
                                 "} "
                                 "Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing "
@@ -574,20 +583,25 @@ void Backend::installDependencies() {
               << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(binDir));
 
         if (missingPkgs.contains(QStringLiteral("python3"))) {
-            steps << QStringLiteral("$pyZip = Join-Path $env:TEMP 'trackdrop-python.zip'")
+            steps << QStringLiteral("Write-Output 'Downloading Python 3.12…'")
+                  << QStringLiteral("$pyZip = Join-Path $env:TEMP 'trackdrop-python.zip'")
                   << QStringLiteral("Download-File 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip' $pyZip")
+                  << QStringLiteral("Write-Output 'Extracting Python 3.12…'")
                   << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(pyDir))
                   << QStringLiteral("Expand-Archive -Path $pyZip -DestinationPath %1 -Force").arg(psQuote(pyDir))
                   << QStringLiteral("Remove-Item -Force $pyZip -ErrorAction SilentlyContinue");
         }
         if (missingPkgs.contains(QStringLiteral("yt-dlp"))) {
-            steps << QStringLiteral("Download-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' %1")
+            steps << QStringLiteral("Write-Output 'Downloading yt-dlp…'")
+                  << QStringLiteral("Download-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' %1")
                          .arg(psQuote(QDir::toNativeSeparators(binDir + QStringLiteral("/yt-dlp.exe"))));
         }
         if (missingPkgs.contains(QStringLiteral("ffmpeg"))) {
-            steps << QStringLiteral("$ffZip = Join-Path $env:TEMP 'trackdrop-ffmpeg.zip'")
+            steps << QStringLiteral("Write-Output 'Downloading ffmpeg…'")
+                  << QStringLiteral("$ffZip = Join-Path $env:TEMP 'trackdrop-ffmpeg.zip'")
                   << QStringLiteral("$ffTmp = Join-Path $env:TEMP 'trackdrop-ffmpeg'")
                   << QStringLiteral("Download-File 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $ffZip")
+                  << QStringLiteral("Write-Output 'Extracting ffmpeg…'")
                   << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
                   << QStringLiteral("Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force")
                   << QStringLiteral("Get-ChildItem -Path $ffTmp -Recurse -Include ffmpeg.exe,ffprobe.exe | "
@@ -595,6 +609,7 @@ void Backend::installDependencies() {
                   << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
                   << QStringLiteral("Remove-Item -Force $ffZip -ErrorAction SilentlyContinue");
         }
+        steps << QStringLiteral("Write-Output 'Verifying installation…'");
         program = QStringLiteral("powershell");
         args = {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
                 QStringLiteral("-Command"), steps.join(QStringLiteral("; "))};
@@ -638,8 +653,26 @@ void Backend::installDependencies() {
 
     delete m_installProcess;
     m_installProcess = new QProcess(this);
+    m_installProcess->setProcessChannelMode(QProcess::MergedChannels);
+    auto installLog = std::make_shared<QString>();
+    connect(m_installProcess, &QProcess::readyReadStandardOutput, this, [this, installLog]() {
+        const QString chunk = QString::fromUtf8(m_installProcess->readAllStandardOutput());
+        if (chunk.isEmpty())
+            return;
+        *installLog += chunk;
+        const QStringList lines = chunk.split(QRegularExpression(QStringLiteral("[\r\n]+")), Qt::SkipEmptyParts);
+        for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+            const QString line = it->trimmed();
+            if (!line.isEmpty()) {
+                m_installStatus = line;
+                emit installingDepsChanged();
+                break;
+            }
+        }
+    });
     connect(m_installProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this](int exitCode, QProcess::ExitStatus status) {
+            this, [this, installLog](int exitCode, QProcess::ExitStatus status) {
+        *installLog += QString::fromUtf8(m_installProcess->readAllStandardOutput());
         m_installingDeps = false;
 #ifdef Q_OS_WIN
         auto readRegPath = [](const QString &key) {
@@ -665,10 +698,11 @@ void Backend::installDependencies() {
         if (exitCode == 0 && status == QProcess::NormalExit && m_ready) {
             m_installStatus = tr("All dependencies are installed.");
         } else {
-            const QString err = QString::fromUtf8(m_installProcess->readAllStandardError()).trimmed();
-            m_installStatus = err.isEmpty()
+            const QStringList lines = installLog->split(QRegularExpression(QStringLiteral("[\r\n]+")), Qt::SkipEmptyParts);
+            const QString lastLine = lines.isEmpty() ? QString() : lines.last().trimmed();
+            m_installStatus = lastLine.isEmpty()
                                   ? tr("Installation failed (exit code %1).").arg(exitCode)
-                                  : err.section('\n', -1).trimmed();
+                                  : lastLine;
         }
         emit installingDepsChanged();
     });

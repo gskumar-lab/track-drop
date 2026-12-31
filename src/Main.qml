@@ -443,6 +443,26 @@ ApplicationWindow {
         }
     }
 
+    property bool highlightDeps: false
+    Timer {
+        id: depsHighlightTimer
+        interval: 2200
+        onTriggered: win.highlightDeps = false
+    }
+    function openDependencies() {
+        backend.checkTools()
+        win.highlightDeps = true
+        depsHighlightTimer.restart()
+        settingsPopup.open()
+        Qt.callLater(function() {
+            if (settingsPopupScroll.contentItem) {
+                var pos = dependenciesCard.mapToItem(settingsCol, 0, 0)
+                var maxY = Math.max(0, settingsCol.height - settingsPopupScroll.height)
+                settingsPopupScroll.contentItem.contentY = Math.min(maxY, Math.max(0, pos.y - 12))
+            }
+        })
+    }
+
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Ctrl+?"; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Ctrl+,"; onActivated: settingsPopup.opened ? settingsPopup.close() : settingsPopup.open() }
@@ -532,6 +552,23 @@ ApplicationWindow {
                     enabled: !backend.busy
                     text: qsTr("Recent")
                     onClicked: recentPopup.open()
+                }
+
+                ActionButton {
+                    id: depsButton
+                    objectName: "depsButton"
+                    text: qsTr("Dependencies")
+                    onClicked: win.openDependencies()
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: backend.ready ? (theme.colors.green || "#98c379") : (theme.colors.red || "#e55353")
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 5
+                        anchors.rightMargin: 5
+                    }
                 }
 
                 ActionButton {
@@ -1452,6 +1489,10 @@ ApplicationWindow {
                                 spacing: 8
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
+                                    text: qsTr("Details")
+                                    onClicked: win.openDependencies()
+                                }
+                                ActionButton {
                                     text: qsTr("Recheck")
                                     enabled: !backend.installingDeps
                                     onClicked: backend.checkTools()
@@ -1605,6 +1646,7 @@ ApplicationWindow {
         }
 
         ScrollView {
+            id: settingsScroll
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
@@ -2036,6 +2078,7 @@ ApplicationWindow {
         }
 
         ScrollView {
+            id: settingsPopupScroll
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth
@@ -2587,13 +2630,15 @@ ApplicationWindow {
                         }
 
                         Rectangle {
+                            id: dependenciesCard
+                            objectName: "dependenciesCard"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             implicitHeight: depCardCol.implicitHeight + 32
                             radius: theme.radius
                             color: "transparent"
-                            border.color: theme.colors.selection
-                            border.width: 1
+                            border.color: win.highlightDeps ? theme.accent : theme.colors.selection
+                            border.width: win.highlightDeps ? 2 : 1
 
                             ColumnLayout {
                                 id: depCardCol
@@ -2619,6 +2664,9 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     text: modelData.name
                                     font.pixelSize: 15
+                                    ToolTip.visible: hoverHandler.hovered && !!modelData.path
+                                    ToolTip.text: modelData.path || ""
+                                    HoverHandler { id: hoverHandler }
                                 }
                                 Label {
                                     text: modelData.installed ? qsTr("Installed")
@@ -2633,13 +2681,23 @@ ApplicationWindow {
                             }
                         }
 
-                        Label {
+                        RowLayout {
                             Layout.fillWidth: true
-                            visible: backend.installStatus !== ""
-                            wrapMode: Text.Wrap
-                            text: backend.installStatus
-                            color: theme.colors.muted || theme.foreground
-                            font.pixelSize: 14
+                            visible: backend.installingDeps || backend.installStatus !== ""
+                            spacing: 8
+                            BusyIndicator {
+                                running: backend.installingDeps
+                                visible: backend.installingDeps
+                                implicitWidth: 18
+                                implicitHeight: 18
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: backend.installStatus
+                                color: theme.colors.muted || theme.foreground
+                                font.pixelSize: 14
+                            }
                         }
 
                         RowLayout {
