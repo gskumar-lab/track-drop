@@ -1957,8 +1957,10 @@ void Backend::copyDiagnostics() {
     }
     if (QClipboard *cb = QGuiApplication::clipboard())
         cb->setText(lines.join(QLatin1Char('\n')));
-    m_installStatus = tr("Diagnostics copied to clipboard.");
-    emit installingDepsChanged();
+    if (!m_installingDeps) {
+        m_installStatus = tr("Diagnostics copied to clipboard.");
+        emit installingDepsChanged();
+    }
 }
 
 void Backend::copyBookmarklet() {

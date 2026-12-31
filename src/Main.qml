@@ -443,24 +443,9 @@ ApplicationWindow {
         }
     }
 
-    property bool highlightDeps: false
-    Timer {
-        id: depsHighlightTimer
-        interval: 2200
-        onTriggered: win.highlightDeps = false
-    }
     function openDependencies() {
         backend.checkTools()
-        win.highlightDeps = true
-        depsHighlightTimer.restart()
-        settingsPopup.open()
-        Qt.callLater(function() {
-            if (settingsPopupScroll.contentItem) {
-                var pos = dependenciesCard.mapToItem(settingsCol, 0, 0)
-                var maxY = Math.max(0, settingsCol.height - settingsPopupScroll.height)
-                settingsPopupScroll.contentItem.contentY = Math.min(maxY, Math.max(0, pos.y - 12))
-            }
-        })
+        dependenciesPopup.open()
     }
 
     Shortcut { sequence: "F1"; onActivated: help.opened ? help.close() : help.open() }
@@ -476,8 +461,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+S"; enabled: !backend.busy && backend.tracks.length > 0 && backend.ready; onActivated: backend.downloadAll() }
     Shortcut { sequence: "Ctrl+O"; onActivated: backend.chooseOutputDir() }
     Shortcut { sequence: "Ctrl+E"; onActivated: backend.openOutputFolder() }
-    Shortcut { sequence: "Escape"; enabled: help.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || closeConfirmPopup.opened || backend.busy;
-               onActivated: help.opened ? help.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : (closeConfirmPopup.opened ? closeConfirmPopup.close() : backend.cancel()))))) }
+    Shortcut { sequence: "Escape"; enabled: help.opened || dependenciesPopup.opened || settingsPopup.opened || searchPopup.opened || overridePopup.opened || recentPopup.opened || closeConfirmPopup.opened || backend.busy;
+               onActivated: help.opened ? help.close() : (dependenciesPopup.opened ? dependenciesPopup.close() : (settingsPopup.opened ? settingsPopup.close() : (searchPopup.opened ? searchPopup.close() : (overridePopup.opened ? overridePopup.close() : (recentPopup.opened ? recentPopup.close() : (closeConfirmPopup.opened ? closeConfirmPopup.close() : backend.cancel())))))) }
 
     Item {
         objectName: "rootContent"
@@ -584,7 +569,7 @@ ApplicationWindow {
                     text: qsTr("Settings")
                     onClicked: settingsPopup.open()
                     Rectangle {
-                        visible: !backend.ready || backend.updateAvailable || backend.updateInstalled
+                        visible: backend.updateAvailable || backend.updateInstalled
                         width: 8
                         height: 8
                         radius: 4
@@ -2058,6 +2043,121 @@ ApplicationWindow {
     }
 
     Popup {
+        id: dependenciesPopup
+        objectName: "dependenciesPopup"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 22
+        font.pixelSize: 16
+        width: Math.min(480, win.width - 32)
+        height: Math.min(win.height - 36, depPopupCol.implicitHeight + 44)
+        Material.theme: theme.light ? Material.Light : Material.Dark
+        Material.accent: theme.accent
+        Material.background: theme.background
+        Material.foreground: theme.foreground
+        background: Rectangle {
+            color: theme.background
+            border.color: theme.colors.selection
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            id: depPopupCol
+            anchors.fill: parent
+            spacing: 12
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Dependencies")
+                    font.bold: true
+                    font.pixelSize: 20
+                    color: theme.accent
+                }
+                ActionButton {
+                    text: qsTr("Close")
+                    onClicked: dependenciesPopup.close()
+                }
+            }
+
+            Repeater {
+                model: backend.dependencies
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        font.pixelSize: 15
+                        ToolTip.visible: depHover.hovered && !!modelData.path
+                        ToolTip.text: modelData.path || ""
+                        HoverHandler { id: depHover }
+                    }
+                    Label {
+                        text: modelData.installed ? qsTr("Installed")
+                                                  : (modelData.optional ? qsTr("Optional") : qsTr("Missing"))
+                        color: modelData.installed
+                               ? (theme.colors.green || theme.foreground)
+                               : (modelData.optional ? (theme.colors.yellow || win.subtleText)
+                                                     : (theme.colors.red || theme.foreground))
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: backend.installingDeps || backend.installStatus !== "" || !backend.ready
+                spacing: 8
+                BusyIndicator {
+                    running: backend.installingDeps
+                    visible: backend.installingDeps
+                    implicitWidth: 18
+                    implicitHeight: 18
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: backend.installStatus !== "" ? backend.installStatus : backend.toolError
+                    color: !backend.ready && !backend.installingDeps
+                           ? (theme.colors.red || theme.foreground)
+                           : (theme.colors.muted || theme.foreground)
+                    font.pixelSize: 14
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 8
+                ActionButton {
+                    font.pixelSize: 14
+                    text: qsTr("Copy log")
+                    onClicked: backend.copyDiagnostics()
+                }
+                ActionButton {
+                    Layout.fillWidth: true
+                    font.pixelSize: 14
+                    text: qsTr("Recheck")
+                    enabled: !backend.installingDeps
+                    onClicked: backend.checkTools()
+                }
+                ActionButton {
+                    font.pixelSize: 14
+                    text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
+                    enabled: !backend.ready && !backend.installingDeps
+                    onClicked: backend.installDependencies()
+                }
+            }
+        }
+    }
+
+    Popup {
         id: settingsPopup
         objectName: "settingsPopup"
         anchors.centerIn: Overlay.overlay
@@ -2624,103 +2724,6 @@ ApplicationWindow {
                                 text: backend.deezerArl
                                 onTextChanged: if (backend.deezerArl !== text) backend.deezerArl = text
                                 selectByMouse: true
-                            }
-                        }
-                            }
-                        }
-
-                        Rectangle {
-                            id: dependenciesCard
-                            objectName: "dependenciesCard"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            implicitHeight: depCardCol.implicitHeight + 32
-                            radius: theme.radius
-                            color: "transparent"
-                            border.color: win.highlightDeps ? theme.accent : theme.colors.selection
-                            border.width: win.highlightDeps ? 2 : 1
-
-                            ColumnLayout {
-                                id: depCardCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 16
-                                spacing: 8
-
-                                Label {
-                                    text: qsTr("Dependencies")
-                                    font.bold: true
-                                    font.pixelSize: 18
-                                    color: theme.accent
-                                }
-
-                        Repeater {
-                            model: backend.dependencies
-                            delegate: RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: modelData.name
-                                    font.pixelSize: 15
-                                    ToolTip.visible: hoverHandler.hovered && !!modelData.path
-                                    ToolTip.text: modelData.path || ""
-                                    HoverHandler { id: hoverHandler }
-                                }
-                                Label {
-                                    text: modelData.installed ? qsTr("Installed")
-                                                              : (modelData.optional ? qsTr("Optional") : qsTr("Missing"))
-                                    color: modelData.installed
-                                           ? (theme.colors.green || theme.foreground)
-                                           : (modelData.optional ? (theme.colors.yellow || win.subtleText)
-                                                                 : (theme.colors.red || theme.foreground))
-                                    font.pixelSize: 15
-                                    font.bold: true
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            visible: backend.installingDeps || backend.installStatus !== ""
-                            spacing: 8
-                            BusyIndicator {
-                                running: backend.installingDeps
-                                visible: backend.installingDeps
-                                implicitWidth: 18
-                                implicitHeight: 18
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.Wrap
-                                text: backend.installStatus
-                                color: theme.colors.muted || theme.foreground
-                                font.pixelSize: 14
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 4
-                            spacing: 6
-                            ActionButton {
-                                font.pixelSize: 14
-                                text: qsTr("Copy log")
-                                onClicked: backend.copyDiagnostics()
-                            }
-                            ActionButton {
-                                Layout.fillWidth: true
-                                font.pixelSize: 14
-                                text: qsTr("Recheck")
-                                enabled: !backend.installingDeps
-                                onClicked: backend.checkTools()
-                            }
-                            ActionButton {
-                                font.pixelSize: 14
-                                text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
-                                enabled: !backend.ready && !backend.installingDeps
-                                onClicked: backend.installDependencies()
                             }
                         }
                             }
