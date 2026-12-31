@@ -1409,6 +1409,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         visible: !backend.ready || backend.installingDeps || backend.installStatus !== ""
                         implicitHeight: depCol.implicitHeight + 20
+                        clip: true
                         radius: Math.min(4, theme.radius)
                         color: theme.colors.lighter_background || theme.background
                         border.color: !backend.ready ? (theme.colors.red || theme.colors.selection) : theme.colors.selection
@@ -1427,7 +1428,7 @@ ApplicationWindow {
                                 color: !backend.ready ? (theme.colors.red || theme.foreground) : theme.foreground
                             }
 
-                            RowLayout {
+                            Flow {
                                 Layout.fillWidth: true
                                 spacing: 8
                                 Repeater {
@@ -1444,6 +1445,11 @@ ApplicationWindow {
                                         font.pixelSize: 12
                                     }
                                 }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
                                     text: qsTr("Recheck")

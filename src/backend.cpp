@@ -474,7 +474,17 @@ void Backend::installDependencies() {
     QString program;
     QStringList args;
 #ifdef Q_OS_WIN
-    const QString winget = QStandardPaths::findExecutable(QStringLiteral("winget"));
+    QString winget = QStandardPaths::findExecutable(QStringLiteral("winget"));
+    if (winget.isEmpty()) {
+        const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
+        if (!localAppData.isEmpty()) {
+            const QString candidate = localAppData + QStringLiteral("/Microsoft/WindowsApps/winget.exe");
+            if (QFileInfo::exists(candidate))
+                winget = candidate;
+        }
+    }
+    const QString choco = QStandardPaths::findExecutable(QStringLiteral("choco"));
+    const QString scoop = QStandardPaths::findExecutable(QStringLiteral("scoop"));
     const QString pip = QStandardPaths::findExecutable(QStringLiteral("pip"));
     if (!winget.isEmpty()) {
         QStringList ids;
@@ -486,12 +496,27 @@ void Backend::installDependencies() {
             else if (name == QStringLiteral("ffmpeg"))
                 ids << QStringLiteral("Gyan.FFmpeg");
         }
+        QString quotedWinget = winget;
+        quotedWinget.replace(QLatin1Char('\''), QStringLiteral("''"));
         QStringList cmds;
         for (const QString &id : ids) {
-            cmds << QStringLiteral("winget install --id %1 -e --accept-package-agreements --accept-source-agreements").arg(id);
+            cmds << QStringLiteral("& '%1' install --id %2 -e --accept-package-agreements --accept-source-agreements")
+                        .arg(quotedWinget, id);
         }
         program = QStringLiteral("powershell");
         args = {QStringLiteral("-NoProfile"), QStringLiteral("-Command"), cmds.join(QStringLiteral("; "))};
+    } else if (!choco.isEmpty()) {
+        QStringList chocoPkgs;
+        for (const QString &name : missingPkgs)
+            chocoPkgs << (name == QStringLiteral("python3") ? QStringLiteral("python") : name);
+        program = choco;
+        args = QStringList{QStringLiteral("install"), QStringLiteral("-y")} + chocoPkgs;
+    } else if (!scoop.isEmpty()) {
+        QStringList scoopPkgs;
+        for (const QString &name : missingPkgs)
+            scoopPkgs << (name == QStringLiteral("python3") ? QStringLiteral("python") : name);
+        program = scoop;
+        args = QStringList{QStringLiteral("install")} + scoopPkgs;
     } else if (!pip.isEmpty() && missingPkgs == QStringList{QStringLiteral("yt-dlp")}) {
         program = pip;
         args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
