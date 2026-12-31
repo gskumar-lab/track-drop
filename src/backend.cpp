@@ -575,7 +575,7 @@ void Backend::installDependencies() {
               << QStringLiteral("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12")
               << QStringLiteral("function Download-File($url, $dest) { "
                                 "if (Get-Command curl.exe -ErrorAction SilentlyContinue) { "
-                                "& curl.exe -fsSL --retry 2 -o $dest $url; "
+                                "& curl.exe -fsSL --connect-timeout 15 --speed-time 20 --speed-limit 10240 --retry 1 -o $dest $url; "
                                 "if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return } "
                                 "} "
                                 "Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing "
@@ -597,16 +597,23 @@ void Backend::installDependencies() {
                          .arg(psQuote(QDir::toNativeSeparators(binDir + QStringLiteral("/yt-dlp.exe"))));
         }
         if (missingPkgs.contains(QStringLiteral("ffmpeg"))) {
-            steps << QStringLiteral("Write-Output 'Downloading ffmpeg…'")
+            steps << QStringLiteral("Write-Output 'Downloading ffmpeg (~115 MB)…'")
                   << QStringLiteral("$ffZip = Join-Path $env:TEMP 'trackdrop-ffmpeg.zip'")
-                  << QStringLiteral("$ffTmp = Join-Path $env:TEMP 'trackdrop-ffmpeg'")
-                  << QStringLiteral("Download-File 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $ffZip")
+                  << QStringLiteral("try { Download-File 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $ffZip } "
+                                    "catch { "
+                                    "Write-Output 'Retrying ffmpeg from GitHub mirror…'; "
+                                    "Download-File 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' $ffZip "
+                                    "}")
                   << QStringLiteral("Write-Output 'Extracting ffmpeg…'")
-                  << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
-                  << QStringLiteral("Expand-Archive -Path $ffZip -DestinationPath $ffTmp -Force")
-                  << QStringLiteral("Get-ChildItem -Path $ffTmp -Recurse -Include ffmpeg.exe,ffprobe.exe | "
-                                    "ForEach-Object { Copy-Item -Force $_.FullName %1 }").arg(psQuote(binDir))
-                  << QStringLiteral("Remove-Item -Recurse -Force $ffTmp -ErrorAction SilentlyContinue")
+                  << QStringLiteral("Add-Type -AssemblyName System.IO.Compression.FileSystem")
+                  << QStringLiteral("$zip = [System.IO.Compression.ZipFile]::OpenRead($ffZip)")
+                  << QStringLiteral("try { "
+                                    "foreach ($entry in $zip.Entries) { "
+                                    "if ($entry.Name -eq 'ffmpeg.exe' -or $entry.Name -eq 'ffprobe.exe') { "
+                                    "[System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path %1 $entry.Name), $true) "
+                                    "} "
+                                    "} "
+                                    "} finally { $zip.Dispose() }").arg(psQuote(binDir))
                   << QStringLiteral("Remove-Item -Force $ffZip -ErrorAction SilentlyContinue");
         }
         steps << QStringLiteral("Write-Output 'Verifying installation…'");
