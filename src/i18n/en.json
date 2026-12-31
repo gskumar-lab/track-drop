@@ -237,5 +237,17 @@
   "2. Load the extension folder": "2. Load the extension folder",
   "Click Open extension folder below, then click Load unpacked in your browser and select that folder.": "Click Open extension folder below, then click Load unpacked in your browser and select that folder.",
   "3. Send from Spotify": "3. Send from Spotify",
-  "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.": "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button."
+  "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.": "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.",
+  "Installation cancelled.": "Installation cancelled.",
+  "Preparing download…": "Preparing download…",
+  "Failed to download %1.": "Failed to download %1.",
+  "Downloading %1…": "Downloading %1…",
+  "Retrying %1 from backup mirror…": "Retrying %1 from backup mirror…",
+  "Cannot write %1: %2": "Cannot write %1: %2",
+  "Downloading %1… %2 / %3 MB (%4% · %5)": "Downloading %1… %2 / %3 MB (%4% · %5)",
+  "Downloading %1… %2 MB (%3)": "Downloading %1… %2 MB (%3)",
+  "Download stalled for %1.": "Download stalled for %1.",
+  "Failed to save %1: %2": "Failed to save %1: %2",
+  "Extracting %1…": "Extracting %1…",
+  "Failed to extract %1 (exit code %2).": "Failed to extract %1 (exit code %2)."
 }

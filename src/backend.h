@@ -12,6 +12,7 @@
 #include <QVariantMap>
 
 class FilePicker;
+class QNetworkReply;
 class QTcpServer;
 class QTcpSocket;
 class QTemporaryDir;
@@ -66,6 +67,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList dependencies READ dependencies NOTIFY readyChanged)
     Q_PROPERTY(bool installingDeps READ installingDeps NOTIFY installingDepsChanged)
     Q_PROPERTY(QString installStatus READ installStatus NOTIFY installingDepsChanged)
+    Q_PROPERTY(int installProgress READ installProgress NOTIFY installingDepsChanged)
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY countsChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY countsChanged)
     Q_PROPERTY(int skippedCount READ skippedCount NOTIFY countsChanged)
@@ -166,6 +168,7 @@ public:
     QVariantList dependencies() const { return m_dependencies; }
     bool installingDeps() const { return m_installingDeps; }
     QString installStatus() const { return m_installStatus; }
+    int installProgress() const { return m_installProgress; }
     int downloadedCount() const { return m_downloaded; }
     int failedCount() const { return m_failed; }
     int skippedCount() const { return m_skipped; }
@@ -222,6 +225,7 @@ public:
     Q_INVOKABLE void openOutputFolder();
     Q_INVOKABLE void checkTools();
     Q_INVOKABLE void installDependencies();
+    Q_INVOKABLE void cancelInstallDependencies();
     Q_INVOKABLE void copyDiagnostics();
     Q_INVOKABLE void copyBookmarklet();
     Q_INVOKABLE QString extensionFolderPath() const;
@@ -364,7 +368,13 @@ private:
     QVariantList m_dependencies;
     bool m_installingDeps = false;
     QString m_installStatus;
+    int m_installProgress = -1;
+    bool m_installCancelled = false;
+    QNetworkReply *m_installReply = nullptr;
     QProcess *m_installProcess = nullptr;
+#ifdef Q_OS_WIN
+    void startWindowsDirectInstall(const QStringList &missingPkgs);
+#endif
     int m_downloaded = 0, m_failed = 0, m_skipped = 0;
     int m_jobTotal = 0;
     bool m_matchOnlyJob = false;

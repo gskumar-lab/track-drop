@@ -22,6 +22,7 @@
 #endif
 #include <QDesktopServices>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -563,63 +564,8 @@ void Backend::installDependencies() {
         program = pip;
         args = {QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("yt-dlp")};
     } else {
-        auto psQuote = [](QString value) {
-            return QLatin1Char('\'') + value.replace(QLatin1Char('\''), QStringLiteral("''")) + QLatin1Char('\'');
-        };
-        const QString root = windowsToolsRoot();
-        const QString pyDir = QDir::toNativeSeparators(root + QStringLiteral("/python"));
-        const QString binDir = QDir::toNativeSeparators(root + QStringLiteral("/bin"));
-        QStringList steps;
-        steps << QStringLiteral("$ErrorActionPreference = 'Stop'")
-              << QStringLiteral("$ProgressPreference = 'SilentlyContinue'")
-              << QStringLiteral("[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12")
-              << QStringLiteral("function Download-File($url, $dest) { "
-                                "if (Get-Command curl.exe -ErrorAction SilentlyContinue) { "
-                                "& curl.exe -fsSL --connect-timeout 15 --speed-time 20 --speed-limit 10240 --retry 1 -o $dest $url; "
-                                "if ($LASTEXITCODE -eq 0 -and (Test-Path $dest)) { return } "
-                                "} "
-                                "Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing "
-                                "}")
-              << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(binDir));
-
-        if (missingPkgs.contains(QStringLiteral("python3"))) {
-            steps << QStringLiteral("Write-Output 'Downloading Python 3.12…'")
-                  << QStringLiteral("$pyZip = Join-Path $env:TEMP 'trackdrop-python.zip'")
-                  << QStringLiteral("Download-File 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip' $pyZip")
-                  << QStringLiteral("Write-Output 'Extracting Python 3.12…'")
-                  << QStringLiteral("New-Item -ItemType Directory -Force -Path %1 | Out-Null").arg(psQuote(pyDir))
-                  << QStringLiteral("Expand-Archive -Path $pyZip -DestinationPath %1 -Force").arg(psQuote(pyDir))
-                  << QStringLiteral("Remove-Item -Force $pyZip -ErrorAction SilentlyContinue");
-        }
-        if (missingPkgs.contains(QStringLiteral("yt-dlp"))) {
-            steps << QStringLiteral("Write-Output 'Downloading yt-dlp…'")
-                  << QStringLiteral("Download-File 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' %1")
-                         .arg(psQuote(QDir::toNativeSeparators(binDir + QStringLiteral("/yt-dlp.exe"))));
-        }
-        if (missingPkgs.contains(QStringLiteral("ffmpeg"))) {
-            steps << QStringLiteral("Write-Output 'Downloading ffmpeg (~115 MB)…'")
-                  << QStringLiteral("$ffZip = Join-Path $env:TEMP 'trackdrop-ffmpeg.zip'")
-                  << QStringLiteral("try { Download-File 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' $ffZip } "
-                                    "catch { "
-                                    "Write-Output 'Retrying ffmpeg from GitHub mirror…'; "
-                                    "Download-File 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' $ffZip "
-                                    "}")
-                  << QStringLiteral("Write-Output 'Extracting ffmpeg…'")
-                  << QStringLiteral("Add-Type -AssemblyName System.IO.Compression.FileSystem")
-                  << QStringLiteral("$zip = [System.IO.Compression.ZipFile]::OpenRead($ffZip)")
-                  << QStringLiteral("try { "
-                                    "foreach ($entry in $zip.Entries) { "
-                                    "if ($entry.Name -eq 'ffmpeg.exe' -or $entry.Name -eq 'ffprobe.exe') { "
-                                    "[System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path %1 $entry.Name), $true) "
-                                    "} "
-                                    "} "
-                                    "} finally { $zip.Dispose() }").arg(psQuote(binDir))
-                  << QStringLiteral("Remove-Item -Force $ffZip -ErrorAction SilentlyContinue");
-        }
-        steps << QStringLiteral("Write-Output 'Verifying installation…'");
-        program = QStringLiteral("powershell");
-        args = {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
-                QStringLiteral("-Command"), steps.join(QStringLiteral("; "))};
+        startWindowsDirectInstall(missingPkgs);
+        return;
     }
 #else
     const QString pkexec = QStandardPaths::findExecutable(QStringLiteral("pkexec"));
@@ -655,6 +601,8 @@ void Backend::installDependencies() {
 #endif
 
     m_installingDeps = true;
+    m_installCancelled = false;
+    m_installProgress = -1;
     m_installStatus = tr("Installing…");
     emit installingDepsChanged();
 
@@ -702,7 +650,10 @@ void Backend::installDependencies() {
             qputenv("PATH", combined.toLocal8Bit());
 #endif
         checkTools();
-        if (exitCode == 0 && status == QProcess::NormalExit && m_ready) {
+        m_installProgress = (exitCode == 0 && status == QProcess::NormalExit && m_ready) ? 100 : -1;
+        if (m_installCancelled) {
+            m_installStatus = tr("Installation cancelled.");
+        } else if (exitCode == 0 && status == QProcess::NormalExit && m_ready) {
             m_installStatus = tr("All dependencies are installed.");
         } else {
             const QStringList lines = installLog->split(QRegularExpression(QStringLiteral("[\r\n]+")), Qt::SkipEmptyParts);
@@ -715,11 +666,294 @@ void Backend::installDependencies() {
     });
     connect(m_installProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
         m_installingDeps = false;
-        m_installStatus = m_installProcess->errorString();
+        m_installProgress = -1;
+        if (!m_installCancelled)
+            m_installStatus = m_installProcess->errorString();
         emit installingDepsChanged();
     });
     m_installProcess->start(program, args);
 }
+
+void Backend::cancelInstallDependencies() {
+    if (!m_installingDeps)
+        return;
+    m_installCancelled = true;
+    if (m_installReply)
+        m_installReply->abort();
+    if (m_installProcess && m_installProcess->state() != QProcess::NotRunning)
+        m_installProcess->kill();
+    m_installingDeps = false;
+    m_installProgress = -1;
+    m_installStatus = tr("Installation cancelled.");
+    emit installingDepsChanged();
+}
+
+#ifdef Q_OS_WIN
+void Backend::startWindowsDirectInstall(const QStringList &missingPkgs) {
+    struct DepTask {
+        QString label;
+        QStringList urls;
+        QString destPath;
+        QString extractDir;
+        bool extractFfmpegOnly = false;
+    };
+
+    const QString root = windowsToolsRoot();
+    const QString pyDir = QDir::toNativeSeparators(root + QStringLiteral("/python"));
+    const QString binDir = QDir::toNativeSeparators(root + QStringLiteral("/bin"));
+    const QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    QDir().mkpath(binDir);
+
+    auto tasks = std::make_shared<QList<DepTask>>();
+    if (missingPkgs.contains(QStringLiteral("python3"))) {
+        QDir().mkpath(pyDir);
+        tasks->append({
+            QStringLiteral("Python 3.12"),
+            {QStringLiteral("https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-amd64.zip")},
+            QDir::toNativeSeparators(tmpDir + QStringLiteral("/trackdrop-python.zip")),
+            pyDir,
+            false
+        });
+    }
+    if (missingPkgs.contains(QStringLiteral("yt-dlp"))) {
+        tasks->append({
+            QStringLiteral("yt-dlp"),
+            {QStringLiteral("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")},
+            QDir::toNativeSeparators(binDir + QStringLiteral("/yt-dlp.exe")),
+            QString(),
+            false
+        });
+    }
+    if (missingPkgs.contains(QStringLiteral("ffmpeg"))) {
+        tasks->append({
+            QStringLiteral("ffmpeg"),
+            {
+                QStringLiteral("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"),
+                QStringLiteral("https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip")
+            },
+            QDir::toNativeSeparators(tmpDir + QStringLiteral("/trackdrop-ffmpeg.zip")),
+            binDir,
+            true
+        });
+    }
+
+    if (tasks->isEmpty()) {
+        checkTools();
+        m_installProgress = m_ready ? 100 : -1;
+        m_installStatus = m_ready ? tr("All dependencies are installed.") : m_toolError;
+        emit installingDepsChanged();
+        return;
+    }
+
+    m_installingDeps = true;
+    m_installCancelled = false;
+    m_installProgress = 0;
+    m_installStatus = tr("Preparing download…");
+    emit installingDepsChanged();
+
+    auto *nam = new QNetworkAccessManager(this);
+    auto runStep = std::make_shared<std::function<void(int, int)>>();
+
+    auto finishInstall = [this, nam](bool ok, const QString &errorMsg) {
+        m_installReply = nullptr;
+        nam->deleteLater();
+        m_installingDeps = false;
+        if (m_installCancelled) {
+            m_installProgress = -1;
+            m_installStatus = tr("Installation cancelled.");
+            emit installingDepsChanged();
+            return;
+        }
+        checkTools();
+        if (ok && m_ready) {
+            m_installProgress = 100;
+            m_installStatus = tr("All dependencies are installed.");
+        } else {
+            m_installProgress = -1;
+            m_installStatus = errorMsg.isEmpty() ? m_toolError : errorMsg;
+        }
+        emit installingDepsChanged();
+    };
+
+    *runStep = [this, nam, tasks, runStep, finishInstall](int taskIdx, int urlIdx) {
+        if (m_installCancelled) {
+            finishInstall(false, QString());
+            return;
+        }
+        if (taskIdx >= tasks->size()) {
+            finishInstall(true, QString());
+            return;
+        }
+        const DepTask task = tasks->at(taskIdx);
+        if (urlIdx >= task.urls.size()) {
+            finishInstall(false, tr("Failed to download %1.").arg(task.label));
+            return;
+        }
+
+        m_installProgress = 0;
+        m_installStatus = urlIdx == 0
+                              ? tr("Downloading %1…").arg(task.label)
+                              : tr("Retrying %1 from backup mirror…").arg(task.label);
+        emit installingDepsChanged();
+
+        auto file = std::make_shared<QSaveFile>(task.destPath);
+        if (!file->open(QIODevice::WriteOnly)) {
+            finishInstall(false, tr("Cannot write %1: %2").arg(task.destPath, file->errorString()));
+            return;
+        }
+
+        QNetworkRequest req(QUrl(task.urls.at(urlIdx)));
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("TrackDrop/%1").arg(appVersion()));
+        QNetworkReply *reply = nam->get(req);
+        m_installReply = reply;
+
+        auto speedTimer = std::make_shared<QElapsedTimer>();
+        speedTimer->start();
+        auto emitTimer = std::make_shared<QElapsedTimer>();
+        emitTimer->start();
+        auto stalled = std::make_shared<bool>(false);
+        auto *stallTimer = new QTimer(reply);
+        stallTimer->setInterval(20000);
+        stallTimer->setSingleShot(true);
+        connect(stallTimer, &QTimer::timeout, reply, [reply, stalled]() {
+            *stalled = true;
+            reply->abort();
+        });
+        stallTimer->start();
+
+        connect(reply, &QNetworkReply::readyRead, reply, [reply, file, stallTimer]() {
+            stallTimer->start();
+            file->write(reply->readAll());
+        });
+
+        connect(reply, &QNetworkReply::downloadProgress, this,
+                [this, task, speedTimer, emitTimer](qint64 received, qint64 total) {
+            if (m_installCancelled || received <= 0)
+                return;
+            if (emitTimer->elapsed() < 150 && received < total)
+                return;
+            emitTimer->restart();
+
+            const double secs = std::max(0.1, speedTimer->elapsed() / 1000.0);
+            const double bytesPerSec = received / secs;
+            const QString speedStr = bytesPerSec >= 1024.0 * 1024.0
+                                         ? QStringLiteral("%1 MB/s").arg(bytesPerSec / (1024.0 * 1024.0), 0, 'f', 1)
+                                         : QStringLiteral("%1 KB/s").arg(bytesPerSec / 1024.0, 0, 'f', 0);
+            const double recMb = received / (1024.0 * 1024.0);
+            if (total > 0) {
+                const int pct = qBound(0, static_cast<int>((received * 100) / total), 100);
+                const double totMb = total / (1024.0 * 1024.0);
+                m_installProgress = pct;
+                m_installStatus = tr("Downloading %1… %2 / %3 MB (%4% · %5)")
+                                      .arg(task.label)
+                                      .arg(recMb, 0, 'f', 1)
+                                      .arg(totMb, 0, 'f', 1)
+                                      .arg(pct)
+                                      .arg(speedStr);
+            } else {
+                m_installProgress = -1;
+                m_installStatus = tr("Downloading %1… %2 MB (%3)")
+                                      .arg(task.label)
+                                      .arg(recMb, 0, 'f', 1)
+                                      .arg(speedStr);
+            }
+            emit installingDepsChanged();
+        });
+
+        connect(reply, &QNetworkReply::finished, this,
+                [this, reply, file, stallTimer, stalled, task, taskIdx, urlIdx, runStep, finishInstall]() {
+            stallTimer->stop();
+            if (m_installReply == reply)
+                m_installReply = nullptr;
+            const QNetworkReply::NetworkError err = reply->error();
+            const QString errStr = reply->errorString();
+            if (err == QNetworkReply::NoError && !m_installCancelled)
+                file->write(reply->readAll());
+            reply->deleteLater();
+
+            if (m_installCancelled) {
+                file->cancelWriting();
+                finishInstall(false, QString());
+                return;
+            }
+            if (err != QNetworkReply::NoError) {
+                file->cancelWriting();
+                if (urlIdx + 1 < task.urls.size()) {
+                    (*runStep)(taskIdx, urlIdx + 1);
+                } else {
+                    finishInstall(false, *stalled
+                                             ? tr("Download stalled for %1.").arg(task.label)
+                                             : errStr);
+                }
+                return;
+            }
+            if (!file->commit()) {
+                finishInstall(false, tr("Failed to save %1: %2").arg(task.label, file->errorString()));
+                return;
+            }
+
+            if (task.extractDir.isEmpty()) {
+                (*runStep)(taskIdx + 1, 0);
+                return;
+            }
+
+            m_installProgress = -1;
+            m_installStatus = tr("Extracting %1…").arg(task.label);
+            emit installingDepsChanged();
+
+            auto psQuote = [](QString value) {
+                return QLatin1Char('\'') + value.replace(QLatin1Char('\''), QStringLiteral("''")) + QLatin1Char('\'');
+            };
+            QString psCmd;
+            if (task.extractFfmpegOnly) {
+                psCmd = QStringLiteral(
+                    "$ErrorActionPreference = 'Stop'; "
+                    "Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+                    "$zip = [System.IO.Compression.ZipFile]::OpenRead(%1); "
+                    "try { "
+                    "foreach ($entry in $zip.Entries) { "
+                    "if ($entry.Name -eq 'ffmpeg.exe' -or $entry.Name -eq 'ffprobe.exe') { "
+                    "[System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path %2 $entry.Name), $true) "
+                    "} "
+                    "} "
+                    "} finally { $zip.Dispose() }")
+                    .arg(psQuote(task.destPath), psQuote(task.extractDir));
+            } else {
+                psCmd = QStringLiteral(
+                    "$ErrorActionPreference = 'Stop'; "
+                    "Expand-Archive -Path %1 -DestinationPath %2 -Force")
+                    .arg(psQuote(task.destPath), psQuote(task.extractDir));
+            }
+
+            delete m_installProcess;
+            m_installProcess = new QProcess(this);
+            m_installProcess->setProcessChannelMode(QProcess::MergedChannels);
+            connect(m_installProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                    this, [this, task, taskIdx, runStep, finishInstall](int exitCode, QProcess::ExitStatus status) {
+                QFile::remove(task.destPath);
+                if (m_installCancelled) {
+                    finishInstall(false, QString());
+                    return;
+                }
+                if (exitCode == 0 && status == QProcess::NormalExit) {
+                    (*runStep)(taskIdx + 1, 0);
+                } else {
+                    const QString out = QString::fromUtf8(m_installProcess->readAllStandardOutput()).trimmed();
+                    finishInstall(false, out.isEmpty()
+                                             ? tr("Failed to extract %1 (exit code %2).").arg(task.label).arg(exitCode)
+                                             : out.section(QLatin1Char('\n'), -1).trimmed());
+                }
+            });
+            m_installProcess->start(QStringLiteral("powershell"),
+                                    {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"),
+                                     QStringLiteral("Bypass"), QStringLiteral("-Command"), psCmd});
+        });
+    };
+
+    (*runStep)(0, 0);
+}
+#endif
 
 void Backend::setPlaylistUrl(const QString &url) {
     const QString trimmed = url.trimmed();

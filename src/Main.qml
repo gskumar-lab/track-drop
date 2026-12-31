@@ -1447,7 +1447,18 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 text: backend.installStatus !== "" ? backend.installStatus : backend.toolError
-                                color: !backend.ready ? (theme.colors.red || theme.foreground) : theme.foreground
+                                color: !backend.ready && !backend.installingDeps
+                                       ? (theme.colors.red || theme.foreground)
+                                       : theme.foreground
+                            }
+
+                            ProgressBar {
+                                Layout.fillWidth: true
+                                visible: backend.installingDeps
+                                indeterminate: backend.installProgress < 0
+                                from: 0
+                                to: 100
+                                value: Math.max(0, backend.installProgress)
                             }
 
                             Flow {
@@ -1483,10 +1494,9 @@ ApplicationWindow {
                                     onClicked: backend.checkTools()
                                 }
                                 ActionButton {
-                                    text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
+                                    text: backend.installingDeps ? qsTr("Cancel") : qsTr("Install missing")
                                     visible: !backend.ready || backend.installingDeps
-                                    enabled: !backend.installingDeps
-                                    onClicked: backend.installDependencies()
+                                    onClicked: backend.installingDeps ? backend.cancelInstallDependencies() : backend.installDependencies()
                                 }
                             }
                         }
@@ -2131,6 +2141,15 @@ ApplicationWindow {
                 }
             }
 
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: backend.installingDeps
+                indeterminate: backend.installProgress < 0
+                from: 0
+                to: 100
+                value: Math.max(0, backend.installProgress)
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
@@ -2149,9 +2168,9 @@ ApplicationWindow {
                 }
                 ActionButton {
                     font.pixelSize: 14
-                    text: backend.installingDeps ? qsTr("Installing…") : qsTr("Install missing")
-                    enabled: !backend.ready && !backend.installingDeps
-                    onClicked: backend.installDependencies()
+                    text: backend.installingDeps ? qsTr("Cancel") : qsTr("Install missing")
+                    enabled: backend.installingDeps || !backend.ready
+                    onClicked: backend.installingDeps ? backend.cancelInstallDependencies() : backend.installDependencies()
                 }
             }
         }

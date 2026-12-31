@@ -237,5 +237,17 @@
   "2. Load the extension folder": "2. Indlæs udvidelsesmappen",
   "Click Open extension folder below, then click Load unpacked in your browser and select that folder.": "Klik på Åbn udvidelsesmappe nedenfor, og klik derefter på Indlæs udpakket i din browser og vælg mappen.",
   "3. Send from Spotify": "3. Send fra Spotify",
-  "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.": "Åbn en Spotify-playliste, et album eller Liked Songs, og klik på den grønne knap Send til TrackDrop."
+  "Open any Spotify playlist, album, or Liked Songs page and click the green Send to TrackDrop button.": "Åbn en Spotify-playliste, et album eller Liked Songs, og klik på den grønne knap Send til TrackDrop.",
+  "Installation cancelled.": "Installation annulleret.",
+  "Preparing download…": "Forbereder download…",
+  "Failed to download %1.": "Kunne ikke downloade %1.",
+  "Downloading %1…": "Downloader %1…",
+  "Retrying %1 from backup mirror…": "Prøver igen at downloade %1 fra reservespejl…",
+  "Cannot write %1: %2": "Kan ikke skrive %1: %2",
+  "Downloading %1… %2 / %3 MB (%4% · %5)": "Downloader %1… %2 / %3 MB (%4% · %5)",
+  "Downloading %1… %2 MB (%3)": "Downloader %1… %2 MB (%3)",
+  "Download stalled for %1.": "Download gik i stå for %1.",
+  "Failed to save %1: %2": "Kunne ikke gemme %1: %2",
+  "Extracting %1…": "Udpakker %1…",
+  "Failed to extract %1 (exit code %2).": "Kunne ikke udpakke %1 (exitkode %2)."
 }
